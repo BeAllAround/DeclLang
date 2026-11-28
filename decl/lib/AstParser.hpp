@@ -1801,6 +1801,7 @@ namespace AstParser {
           // for(size_t i = block_stack.size() - 1; i >= 0; i--) { // PLEASE NEVER USE the size_t in this loop like this
           for(size_t i = block_stack.size(); i > 0; i--) {
             BlockFrame& block_frame = block_stack[i - 1];
+            // The first loop statement found in the outer block wins! Same logic is applied for the continue keyword
             if(block_frame.block_type == BlockType::WHILE) {
               control_flow_loop_found = true;
               break;
