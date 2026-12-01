@@ -2351,6 +2351,10 @@ namespace DeclAPI {
 
                 break;
             }
+            case ValueType::Null: {
+                O << "null";
+                break;
+            }
             default: {
                 break;
             }

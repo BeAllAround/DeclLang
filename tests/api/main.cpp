@@ -2422,6 +2422,20 @@ make: *** [Makefile:11: run_api_tests] Error 1
                 "Prints ObjFunction",
                 ss.str().find("ObjFunction at") != std::string::npos
             );
+        }
+
+        TEST_BLOCK("Null OK") {
+
+            std::stringstream ss;
+
+            printValue(ss, Null());
+
+            std::cout << ss.str() << std::endl;
+
+            assertm(
+                "Prints Null",
+                ss.str() == "null"
+            );
         } 
 
     }
