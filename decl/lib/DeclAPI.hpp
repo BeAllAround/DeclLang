@@ -666,7 +666,7 @@ namespace DeclAPI
 
 
             inline Value(const Value& value);
-            inline Value(Value&&);
+            inline Value(Value&&) noexcept;
 
             // NOTE: Constructors for Value Primitives are needed for implicit creation
             // NOTE that these implicit constructors are always of rvalue since once you store a primitive into a Value, it is always of (class Value).
@@ -1764,7 +1764,7 @@ namespace DeclAPI {
 
     }
 
-    inline Value::Value(Value&& rvalue) {
+    inline Value::Value(Value&& rvalue) noexcept {
         type = rvalue.type;
         switch (type)
         {
