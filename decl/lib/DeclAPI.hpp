@@ -425,6 +425,10 @@ namespace DeclAPI
         String(std::string&& str) : _str{std::move(str)} {};
         String(const std::string& str) : _str{str} {};
 
+        const std::string& to_base_string() {
+            return _str;
+        }
+
     };
 
     /*
@@ -631,8 +635,8 @@ namespace DeclAPI
     class Value {
 
         public:
-            ValueType type { ValueType::Null };
 
+            /* Largest to smallest */
             union {
                 // void* _null;
                 Boolean boolean;
@@ -647,6 +651,8 @@ namespace DeclAPI
                 // NOT NEEDED - WE MOVED ONTO the ObjAstRuntime* functionality
                 // void* ast_func_def; // weak pointer reference for the Function definition AST Node
             };
+
+            ValueType type { ValueType::Null };
 
 
 
@@ -790,6 +796,15 @@ namespace DeclAPI
             // NOTE: While we can do something like this, it is not necessary since all of the members are public. Perhaps, down the line, this changes.
             // friend Value plus(Value&&, Value&&);
     };
+
+
+    using OsStream = std::iostream;
+
+    Value printValue(OsStream&, const Value&, bool);
+    Value printValues(OsStream&, func_args);
+
+    Value printValueLn(OsStream&, const Value&);
+
 
 
     inline Value FunctionBind::invoke(const char* message, func_args args) const {
@@ -2262,6 +2277,67 @@ namespace DeclAPI {
 
         return Null();
 
+    }
+
+
+    // TODO: Refactor the quotes parameter logic as it adds up to the recursion frame stack
+    Value printValue(OsStream& O, const Value& value, bool quotes = false) {
+        ValueType t = value.type;
+
+        switch(t) {
+            case ValueType::Number: {
+
+                O << value.num.n;
+                break;
+
+            }
+            case ValueType::Boolean: {
+                O << (value.boolean._bool ? "true" : "false");
+                break;
+            }
+            case ValueType::String: {
+                ObjString* obj_str = obj_cast<ObjString*>(value.obj.get_ptr());
+
+                if(quotes) { O << '"'; }
+
+                O << obj_str->str.to_base_string();
+
+                if(quotes) { O << '"'; }
+
+                break;
+            }
+            case ValueType::Array: {
+                ObjArray* obj_arr = obj_cast<ObjArray*>(value.obj.get_ptr());
+
+                const array_container& arr = obj_arr->arr;
+
+                O << '[';
+                for(size_t i = 0; i < arr.size(); i++) {
+                    printValue(O, arr.at(i), true);
+                    if(i < arr.size() - 1) {
+                        O << ", ";
+                    }
+                }
+                O << ']';
+
+                break;
+            }
+            default: {
+                break;
+            }
+        }
+
+        // TODO: Is this needed?
+        O.flush();
+
+        return Null();
+
+    }
+
+    Value printValueLn(OsStream& O, const Value& value) {
+        printValue(O, value);
+        O << '\n';
+        return Null();
     }
 
 }

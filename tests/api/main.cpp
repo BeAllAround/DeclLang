@@ -1,6 +1,7 @@
 #include <iostream>
 #include <string>
 #include <vector>
+#include <sstream>
 
 #include <cassert>
 
@@ -1528,6 +1529,7 @@ make: *** [Makefile:11: run_api_tests] Error 1
                         r_value.type == ValueType::Null
                     );
 
+                    // Ref_count == 1 due to the "str = main_context->makeString(String("1234"));" above 
                     assertm(
                         "Value String PERSISTS",
                         str_ptr->ref_count() == 1 &&
@@ -2263,6 +2265,129 @@ make: *** [Makefile:11: run_api_tests] Error 1
 
         }
 
+
+    }
+
+
+    TEST_BLOCK("Decl printValue OK") {
+
+        TEST_BLOCK("Number OK") {
+
+            Value v = makeNumber(11);
+
+            std::stringstream ss;
+
+            printValue(ss, v);
+
+            std::cout << ss.str() << std::endl;
+
+            assertm(
+                "Prints Number",
+                ss.str() == "11"
+            );
+
+        }
+
+        TEST_BLOCK("Boolean OK") {
+
+            Value v = makeBoolean(true);
+
+            std::stringstream ss;
+
+            printValue(ss, v);
+
+            std::cout << ss.str() << std::endl;
+
+            assertm(
+                "Prints Boolean",
+                ss.str() == "true"
+            );
+
+
+        }
+
+        TEST_BLOCK("String OK") {
+
+            Value v = main_context->makeString(String("MyString"));
+
+            std::stringstream ss;
+
+            printValue(ss, v);
+
+            std::cout << ss.str() << std::endl;
+
+            assertm(
+                "Prints String",
+                ss.str() == "MyString"
+            );
+
+        }
+
+        TEST_BLOCK("Array OK") {
+
+            Value v = main_context->makeArray();
+
+            ObjArray* arr_ptr = obj_cast<ObjArray*>(v.obj.get_ptr());
+
+
+            for(num_type i = 0; i < 10; i++) {
+                arr_ptr->arr.push_back(makeNumber(i));
+            }
+
+            std::stringstream ss;
+
+            printValue(ss, v);
+
+            std::cout << ss.str() << std::endl;
+
+            assertm(
+                "Prints Array",
+                ss.str() == "[0, 1, 2, 3, 4, 5, 6, 7, 8, 9]"
+            );
+
+
+        }
+
+        TEST_BLOCK("Nested Array OK") {
+
+            Value v = main_context->makeArray();
+
+            ObjArray* arr_ptr = obj_cast<ObjArray*>(v.obj.get_ptr());
+
+
+            for(num_type i = 0; i < 10; i++) {
+                Value nested_arr = main_context->makeArray();
+
+                ObjArray* nested_arr_ptr = obj_cast<ObjArray*>(nested_arr.obj.get_ptr());
+                nested_arr_ptr->arr.push_back(makeNumber(i));
+
+                arr_ptr->arr.push_back(nested_arr);
+            }
+
+            Value nested_arr = main_context->makeArray();
+            arr_ptr->arr.push_back(nested_arr);
+
+            arr_ptr->arr.push_back(
+                main_context->makeString(String("stringvalue"))
+            );
+
+            arr_ptr->arr.push_back(
+                makeBoolean(false)
+            );
+
+            std::stringstream ss;
+
+            printValue(ss, v);
+
+            std::cout << ss.str() << std::endl;
+
+            assertm(
+                "Prints Nested Array",
+                ss.str() == R"([[0], [1], [2], [3], [4], [5], [6], [7], [8], [9], [], "stringvalue", false])"
+            );
+
+
+        }
 
     }
 
