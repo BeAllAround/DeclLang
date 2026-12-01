@@ -16,6 +16,7 @@
 #include <string>
 
 
+// g++ -I ~/Project/skarupke/flat_hash_map -I ~/Project/emhash/include/ -I ~/Project/LITTLE_API/ benchmark01.cpp -o out.out -O0 && ./out.out
 
 template<class K, class V>
 // using hash_table = std::vector<K>;
