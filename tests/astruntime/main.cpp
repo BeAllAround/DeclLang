@@ -93,18 +93,19 @@ bool compareValues(const Value& left, const Value& right) {
       /* NOTE: Try/Catch NOT allowed in a statement expression */                   \
       ([&]() {                                                                      \
       try {                                                                         \
+        Value val = (VALUE);                                                        \
         RuntimeEntry output = ast_evaluator.evaluateProgramNode(ast_root);          \
         assertm("Scope Stack zero emptied if eval OK",                              \
             ast_evaluator.runtime_scope_stack.size() == 0                           \
         );                                                                          \
         /* Printing Output Value */                                                 \
         std::cout << "Output Value: ";printValue(std::cout,  output.val);           \
-        std::cout << " Compare Value: ";printValue(std::cout,  (VALUE));            \
+        std::cout << " Compare Value: ";printValue(std::cout,  val);                \
         std::cout << '\n';                                                          \
                                                                                     \
         assertm(                                                                    \
             "Ouput Matches",                                                        \
-            compareValues(output.val, (VALUE))                                      \
+            compareValues(output.val, val)                                          \
         );                                                                          \
       }                                                                             \
       catch(const Exception& error) {                                               \
