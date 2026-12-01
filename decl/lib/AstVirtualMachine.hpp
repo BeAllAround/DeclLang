@@ -88,6 +88,69 @@ namespace AstVirtualMachine {
 
   }
 
+    inline Value getMember(const LexAnalysis::Token& token, const Value& value, size_t member_offset) {
+
+        ValueType t = value.type;
+
+        switch(t) {
+            case ValueType::String: {
+                ObjString* obj_str = obj_cast<ObjString*>(value.obj.get_ptr());
+
+                MemberFunctions::offset_table& string_members = obj_str->context->member_functions.string_members;
+
+                MemberFunctions::offset_table::iterator entry = string_members.find(member_offset);
+
+                if(entry != string_members.end()) {
+                    return FunctionBind(value.obj, entry->second);
+                }
+
+                // TODO: THROW message?
+                // return FunctionBind();
+                return Null();
+
+            }
+            case ValueType::Array: {
+                ObjArray* obj_arr = obj_cast<ObjArray*>(value.obj.get_ptr());
+
+                MemberFunctions::offset_table& array_members = obj_arr->context->member_functions.array_members;
+
+                MemberFunctions::offset_table::iterator entry = array_members.find(member_offset);
+
+                if(entry != array_members.end()) {
+                    return FunctionBind(value.obj, entry->second);
+                }
+
+                // TODO: THROW message?
+                // return FunctionBind();
+                return Null();
+
+            }
+            case ValueType::HashTable: {
+                break;
+            }
+            case ValueType::Namespace: {
+                ObjNamespace* _namespace = obj_cast<ObjNamespace*>(value.obj.get_ptr());
+                namespace_look_up_table& namespace_table = _namespace->namespace_table;
+
+                namespace_look_up_table::iterator entry = namespace_table.find(member_offset);
+
+                if(entry != namespace_table.end()) {
+                    // COPY CONSTRUCTOR INVOKED HERE
+                    return entry->second;
+                }
+
+                return Null();
+            }
+            default: {
+                // TODO: THROW message
+                break;
+            }
+        }
+
+        return Null();
+
+    }
+
 }
 
 namespace AstRuntime {
@@ -126,6 +189,10 @@ namespace AstRuntime {
         scope[sym] = value;
       }
 
+      scope_table::iterator find(size_t symbol_ref) {
+        return scope.find(symbol_ref);
+      }
+
   };
 
 }
@@ -155,11 +222,13 @@ namespace AstVirtualMachine {
 
       }
 
-      RuntimeEntry(RuntimeEntryWhence whence, Value&& val) : whence{whence}, val{std::move(val)} {}
+      RuntimeEntry(RuntimeEntryWhence whence, Value&& val) noexcept : whence{whence}, val{std::move(val)} {}
+
+      RuntimeEntry(RuntimeEntryWhence whence, const Value& val) : whence{whence}, val{val} {}
 
       RuntimeEntry(const RuntimeEntry& other) : whence{other.whence}, val{other.val} {}
 
-      RuntimeEntry(RuntimeEntry&& other) : whence{other.whence}, val{std::move(other.val)} {}
+      RuntimeEntry(RuntimeEntry&& other) noexcept : whence{other.whence}, val{std::move(other.val)} {}
 
 
       RuntimeEntry& operator=(const RuntimeEntry& other) {
@@ -237,6 +306,7 @@ namespace AstVirtualMachine {
         NodeType t = node->node_type;
 
         switch(t) {
+
           case NodeType::BLOCK: {
             NodeBlock* node_block = node_cast<NodeBlock*>(node);
 
@@ -303,6 +373,53 @@ namespace AstVirtualMachine {
               Value(makeNumber(num_val))
             );
 
+          }
+          case NodeType::CONST_ID: {
+            NodeId* node_id = node_cast<NodeId *> (node);
+
+            /*
+            {
+              let a;
+              {
+                // Look up one level up in reverse
+                {
+                  a; // Look up one level up in reverse
+                }
+              }
+            }
+            */
+
+            for(size_t i = runtime_scope_stack.size(); i > 0; i--) {
+              RuntimeScopeFrame& runtime_scope = runtime_scope_stack[i - 1];
+              scope_table::iterator def_entry = runtime_scope.find(node_id->symbol_ref);
+
+              if(def_entry != runtime_scope.out_of_reach()) {
+                return RuntimeEntry(
+                  RuntimeEntryWhence::IGNORED,
+                  def_entry->second
+                );
+              }
+            }
+
+            // TODO: Throw "NOT DEFINED" at runtime. However, we are looking to move the variable lookup to the static compilation (at compile-time).
+
+            break;
+          }
+          case NodeType::MEMBER_ACCESS: {
+            NodeGetMember *node_member = node_cast<NodeGetMember*>(node);
+
+            const Value& obj = evaluateNode(
+              node_member->obj.get()
+            ).val;
+
+            NodeId* member_id = node_cast<NodeId *> (node_member->member_identifier.get());
+
+            Value accessed = getMember(node_member->token, obj, member_id->symbol_ref);
+
+            return RuntimeEntry(
+              RuntimeEntryWhence::IGNORED,
+              std::move(accessed)
+            );
           }
           default: {
             break;

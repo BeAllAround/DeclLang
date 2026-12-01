@@ -78,6 +78,7 @@ int main()
     auto shrd_context = makeUniqueContext();
     Context* main_context = obj_cast<Context*>(shrd_context.get());
     setUpContext(main_context);
+    setUpBuilts(main_context);
     assertm("Context Initialized", main_context->initialized == true);
 
 
@@ -2388,6 +2389,40 @@ make: *** [Makefile:11: run_api_tests] Error 1
 
 
         }
+
+
+        TEST_BLOCK("Namespace OK") {
+            Value namespace1 = main_context->makeNamespace();
+
+            std::stringstream ss;
+
+            printValue(ss, namespace1);
+
+            std::cout << ss.str() << std::endl;
+
+            assertm(
+                "Prints Namespace",
+                ss.str().find("namespace at") != std::string::npos
+            );
+        }
+
+        TEST_BLOCK("ObjFunction* OK") {
+            Value zoo_func = obj_cast<ObjFunction*>(
+                main_context->builtins.get_func("zoo_func").get_ptr()
+            );
+
+
+            std::stringstream ss;
+
+            printValue(ss, zoo_func);
+
+            std::cout << ss.str() << std::endl;
+
+            assertm(
+                "Prints ObjFunction",
+                ss.str().find("ObjFunction at") != std::string::npos
+            );
+        } 
 
     }
 

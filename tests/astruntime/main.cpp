@@ -35,6 +35,20 @@ bool compareValues(const Value& left, const Value& right) {
         return left.get_num().n == right.get_num().n;
     }
 
+    if(left.type == ValueType::Namespace) {
+        ObjNamespace* namespace_a =  obj_cast<ObjNamespace*>(left.obj.get_ptr());
+        ObjNamespace* namespace_b =  obj_cast<ObjNamespace*>(right.obj.get_ptr());
+
+        return namespace_a == namespace_b;
+    }
+
+    if(left.type == ValueType::Function) {
+        ObjFunction* function_a = left.func;
+        ObjFunction* function_b = right.func;
+
+        return function_a == function_b;
+    }
+
     return left.type == right.type;
 }
 
@@ -83,8 +97,10 @@ bool compareValues(const Value& left, const Value& right) {
         assertm("Scope Stack zero emptied if eval OK",                              \
             ast_evaluator.runtime_scope_stack.size() == 0                           \
         );                                                                          \
-        /* TODO: Replace this with printValue */                                    \
-        /* Logger::info("output.val", output.val.get_num().n); */                   \
+        /* Printing Output Value */                                                 \
+        std::cout << "Output Value: ";printValue(std::cout,  output.val);           \
+        std::cout << " Compare Value: ";printValue(std::cout,  (VALUE));            \
+        std::cout << '\n';                                                          \
                                                                                     \
         assertm(                                                                    \
             "Ouput Matches",                                                        \
@@ -195,14 +211,24 @@ int main() {
 
   }
 
-  /*
   TEST_BLOCK("Basic Expressions") {
-    TEST_DECL_PROGRAM_AND_COMPARE("R()", Null()); // Empty String as a Program OK
+    TEST_DECL_PROGRAM_AND_COMPARE(R"()", Null()); // Empty String as a Program OK
 
     TEST_DECL_PROGRAM_AND_COMPARE(R"(5 + 5)", makeNumber(10));
 
+    TEST_DECL_PROGRAM_AND_COMPARE(R"(sys)", context->builtins.get_sym(
+                                                context->insert_if_not_and_get_symbol_offset("sys")
+                                            )
+    );
+
+    TEST_DECL_PROGRAM_AND_COMPARE(R"(sys.stdout)",  obj_cast<ObjFunction* >(
+                                                        context->builtins.get_func("stdout").get_ptr()
+                                                    ));
+
+
+    // TEST_DECL_PROGRAM_AND_COMPARE(R"(sys.stdout)", makeNumber(10));
+
   }
-  */
 
 
   return 0;

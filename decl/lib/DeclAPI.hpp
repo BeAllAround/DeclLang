@@ -17,6 +17,8 @@
 #include <vector>
 #include <memory>
 
+#include <sstream>
+
 
 #include <skarupke/flat_hash_map/flat_hash_map.hpp>
 #include <unordered_map>
@@ -798,7 +800,7 @@ namespace DeclAPI
     };
 
 
-    using OsStream = std::iostream;
+    using OsStream = std::ostream;
 
     Value printValue(OsStream&, const Value&, bool);
     Value printValues(OsStream&, func_args);
@@ -1165,6 +1167,8 @@ namespace DeclAPI
         namespace_look_up_table namespace_table;
         // Context* context { nullptr };
 
+        // TODO: Add the namespace Metadata such as "struct Metadata { const char* name {nullptr}; };"
+
         ObjNamespace() : ObjBase() {
             namespace_table = namespace_look_up_table();
         }
@@ -1206,6 +1210,8 @@ namespace DeclAPI
     // END: NAMESPACE DEF
 
 
+    // START: STRING DEF
+
     template<>
     inline ObjString* Context::makeObjString(String&& str) {
         Context* current_context = this;
@@ -1234,6 +1240,8 @@ namespace DeclAPI
             makeSharedString(std::move(str))
         );
     }
+
+    // END: STRING DEF
 
     template<class T>
     using UniquePtr = std::unique_ptr<T>;
@@ -1527,7 +1535,6 @@ make: *** [Makefile:22: run_api_tests] Error 1
         Context::BuiltIns& builtins = context->builtins; // alias
 
         // START: FUNCTIONS
-
         builtins.add_func(
             "zoo_func",
             context->makeSharedFunction(NamespaceFunctions::zoo)
@@ -2322,6 +2329,28 @@ namespace DeclAPI {
 
                 break;
             }
+            case ValueType::Namespace: {
+                ObjNamespace* obj_namespace = obj_cast<ObjNamespace*>(value.obj.get_ptr());
+                O << '[';
+
+                O << "namespace at ";
+
+                O << obj_namespace;
+
+                O << ']';
+
+                break;
+            }
+            case ValueType::Function: {
+                ObjFunction* func = value.func;
+
+                O << '[';
+                O << "ObjFunction at ";
+                O << func;
+                O << ']';
+
+                break;
+            }
             default: {
                 break;
             }
@@ -2338,6 +2367,15 @@ namespace DeclAPI {
         printValue(O, value);
         O << '\n';
         return Null();
+    }
+
+
+    std::string ValueToStdString(const Value& value) {
+        std::stringstream ss;
+
+        printValue(ss, value);
+
+        return ss.str();
     }
 
 }
