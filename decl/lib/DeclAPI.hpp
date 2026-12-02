@@ -1589,7 +1589,7 @@ make: *** [Makefile:22: run_api_tests] Error 1
         // END: Sys namespace
 
 
-        // START: ADDING SYMBOLS
+        // START: ADDING SYMBOLS FOR THE BUILT-IN TOP-LEVEL(GLOBAL) SCOPE
 
         builtins.add_sym(
             context->insert_if_not_and_get_symbol_offset("sys"),
@@ -1604,7 +1604,8 @@ make: *** [Makefile:22: run_api_tests] Error 1
         );
 
 
-        // END: ADDING SYMBOLS
+        // END: ADDING SYMBOLS FOR THE BUILT-IN TOP-LEVEL(GLOBAL) SCOPE
+
 
         context->built_ins_set = true;
     }

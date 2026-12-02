@@ -389,10 +389,13 @@ namespace AstVirtualMachine {
             }
             */
 
+            // TODO: WRITE THIS LOOP AS POINTER INCREMENT AND DECREMENT FOR BETTER/EXTRA PERFORMANCE - CONFIRM THAT THIS IS THE CASE FOR RBEGIN() SO THAT THERE IS A PERFORMANCE IMPROVEMENT
+            // See: https://en.cppreference.com/cpp/container/vector/rbegin
             for(size_t i = runtime_scope_stack.size(); i > 0; i--) {
               RuntimeScopeFrame& runtime_scope = runtime_scope_stack[i - 1];
               scope_table::iterator def_entry = runtime_scope.find(node_id->symbol_ref);
 
+              // The first variable found wins.
               if(def_entry != runtime_scope.out_of_reach()) {
                 return RuntimeEntry(
                   RuntimeEntryWhence::IGNORED,
