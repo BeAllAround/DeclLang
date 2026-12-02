@@ -802,7 +802,7 @@ namespace DeclAPI
 
     using OsStream = std::ostream;
 
-    Value printValue(OsStream&, const Value&, bool);
+    Value printValue(OsStream&, const Value&, bool quotes = false);
     Value printValues(OsStream&, func_args);
 
     Value printValueLn(OsStream&, const Value&);
@@ -1427,12 +1427,16 @@ make: *** [Makefile:22: run_api_tests] Error 1
 
         Value _sys_stdout(ObjFunction* _this, func_args args) {
             for(size_t i = 0; i < args.size(); i++) {
-                Value item = DECL_ARGS_GET(args, i);
-                // TODO: print(item)
+                const Value& item = DECL_ARGS_GET(args, i);
+                printValue(std::cout, item);
+                if(i < args.size() - 1) {
+                    std::cout << ' ';
+                }
             }
+            std::cout << '\n';
 
-            // TODO: Decide if we want to return 1 in this case ...
-            return makeNumber(1);
+            // TODO: Decide if we want to return 0 in this case ...
+            return makeNumber(0);
             // return Null();
         }
 
@@ -2289,7 +2293,7 @@ namespace DeclAPI {
 
 
     // TODO: Refactor the quotes parameter logic as it adds up to the recursion frame stack
-    Value printValue(OsStream& O, const Value& value, bool quotes = false) {
+    Value printValue(OsStream& O, const Value& value, bool quotes) {
         ValueType t = value.type;
 
         switch(t) {

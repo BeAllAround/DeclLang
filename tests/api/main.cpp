@@ -2150,7 +2150,7 @@ make: *** [Makefile:11: run_api_tests] Error 1
             );
 
             assertm("Function returns",
-                v.get_num().n == 1
+                v.get_num().n == 0
             );
 
             // the namespace() function NOT TO BE CONFUSED!

@@ -227,7 +227,8 @@ int main() {
                                                     ));
 
 
-    TEST_DECL_PROGRAM_AND_COMPARE(R"(sys.stdout(1))", Null());
+    TEST_DECL_PROGRAM_AND_COMPARE(R"(sys.stdout(1))", makeNumber(0));
+    TEST_DECL_PROGRAM_AND_COMPARE(R"(sys.stdout(11, 2, 3))", makeNumber(0));
 
   }
 

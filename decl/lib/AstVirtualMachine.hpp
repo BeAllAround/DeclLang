@@ -88,6 +88,38 @@ namespace AstVirtualMachine {
 
   }
 
+  // using ast_eval_func_args = const std::vector<Value>&;
+
+    inline Value callFunc(const LexAnalysis::Token& token, const Value& value, func_args args) {
+        ValueType t = value.type;
+
+        switch(t) {
+            case ValueType::FunctionBind: {
+                const FunctionBind& function_bind = value.function_bind;
+
+                // TODO: HANDLE MESSAGE BY THROWING AN EXCEPTION and message
+                assert(function_bind.function_bind_p != nullptr);
+
+                function_bind.invoke("", args);
+            }
+            case ValueType::Function: {
+                ObjFunction* func = value.func;
+
+                // TODO: HANDLE MESSAGE BY THROWING AN EXCEPTION and message
+                assert(func->func_ptr != nullptr);
+
+                return func->call(args);
+            }
+            default: {
+                break;
+            }
+        }
+
+        // TODO: THROW: NOT A FUNCTION
+        return Value(Null());
+
+    }
+
     inline Value getMember(const LexAnalysis::Token& token, const Value& value, size_t member_offset) {
 
         ValueType t = value.type;
@@ -423,6 +455,33 @@ namespace AstVirtualMachine {
               RuntimeEntryWhence::IGNORED,
               std::move(accessed)
             );
+          }
+
+          case NodeType::CALL_FUNC: {
+             NodeFuncCall* node_func_call = node_cast<NodeFuncCall *>(node);
+
+             const Value& callee = evaluateNode(node_func_call->callee.get()).val;
+
+             std::vector<Value> args;
+
+             ListType *list = node_cast<ListType *>(node_func_call->args.get());
+
+             args.reserve(list->size());
+
+             // Evaluate Function Arguments
+             for(auto start = list->begin(); start != list->end(); start++) {
+                Value&& arg_value = evaluateNode((*start).get()).val;
+
+                args.push_back(std::move(arg_value));
+
+             }
+
+             Value function_evaluated = callFunc(node_func_call->token, callee, args);
+
+             return RuntimeEntry(
+              RuntimeEntryWhence::IGNORED,
+              std::move(function_evaluated)
+             );
           }
           default: {
             break;
