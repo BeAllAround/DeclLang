@@ -404,7 +404,7 @@ namespace AstVirtualMachine {
               }
             }
 
-            // TODO: Throw "NOT DEFINED" at runtime. However, we are looking to move the variable lookup to the static compilation (at compile-time).
+            // TODO: Throw "NOT DEFINED" at runtime. However, we are looking to move the variable lookup to happen during the static compilation stage (at compile-time).
 
             break;
           }
