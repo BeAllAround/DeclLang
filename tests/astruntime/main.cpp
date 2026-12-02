@@ -217,6 +217,7 @@ int main() {
 
     TEST_DECL_PROGRAM_AND_COMPARE(R"(5 + 5)", makeNumber(10));
 
+    // Note that refering to the context like this might be hard to understand but the macro is simply cut and replace so this is fine.
     TEST_DECL_PROGRAM_AND_COMPARE(R"(sys)", context->builtins.get_sym(
                                                 context->insert_if_not_and_get_symbol_offset("sys")
                                             )

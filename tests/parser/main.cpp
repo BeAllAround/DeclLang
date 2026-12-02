@@ -23,9 +23,13 @@ using namespace AstParser;
 
 // TODO: Maybe a function? BUT THIS IS, BY FAR, MORE EFFECTIVE AS WE GET THE EXACT LINE IN THE CASE OF THE FAILED ASSERTION AFTER THE MACRO GETS REPLACED
 #define BASIC_AST_TEST(_source, _ast_output) ({                  \
-  UniquePtr<Context> shrd_context = makeUniqueContext();                   \
+  /* START: SETTING UP CONTEXT */                                 \
+  UniquePtr<Context> shrd_context = makeUniqueContext();          \
   Context* main_context = obj_cast<Context*>(shrd_context.get()); \
   setUpContext(main_context);                                    \
+   /* END: SETTING UP CONTEXT */                                 \
+                                                                 \
+  /* START: SETTING UP AST PARSER AND ERROR HANDLING */          \
   AstGenerator ast_generator;                                    \
   NodeParser node_parser;                                        \
   const std::string &source_code = (_source);                    \
@@ -47,6 +51,7 @@ using namespace AstParser;
   Logger::info(result);                                          \
   result = strip_white_space(result);                            \
   assertm("Must NOT Contain Errors", errors.size() == 0);        \
+  /* END: SETTING UP AST PARSER AND ERROR HANDLING */            \
   assertm("AST Structure MUST MATCH", result == ast_output);     \
 })
 
