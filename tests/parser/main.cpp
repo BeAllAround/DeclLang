@@ -2542,7 +2542,7 @@ Block=[
           R"(
 Block=[
   GetMember(
-    obj=Id(value="a"), 
+    obj_or_expr=Id(value="a"), 
     member_id=Id(value="b")
   )
 ]
@@ -2560,13 +2560,30 @@ Block=[
           R"(
 Block=[
   GetMember(
-    obj=Id(value="a"), 
+    obj_or_expr=Id(value="a"), 
     member_id=Id(value="b")
   )
 ]
 
       )");
 
+      // EXPRESSION GET MEMBER OK
+      BASIC_AST_TEST(
+      R"(
+        (a+b).b;
+      )",
+      R"(
+Block=[
+  GetMember(
+    obj_or_expr=Add(
+      left=Id(value="a"), 
+      right=Id(value="b")
+    ), 
+    member_id=Id(value="b")
+  )
+]
+      )"
+    );
 
       // Treated as expression
       BASIC_AST_TEST(
@@ -2578,7 +2595,7 @@ Block=[
 Block=[
   Add(
     left=GetMember(
-      obj=Id(value="a"), 
+      obj_or_expr=Id(value="a"), 
       member_id=Id(value="b")
     ), 
     right=Id(value="b")
@@ -2596,8 +2613,8 @@ Block=[
           R"(
 Block=[
   GetMember(
-    obj=GetMember(
-      obj=Id(value="a"), 
+    obj_or_expr=GetMember(
+      obj_or_expr=Id(value="a"), 
       member_id=Id(value="b")
     ), 
     member_id=Id(value="c")
@@ -2613,9 +2630,9 @@ Block=[
           R"(
 Block=[
   GetMember(
-    obj=GetMember(
-      obj=GetMember(
-        obj=Id(value="a"), 
+    obj_or_expr=GetMember(
+      obj_or_expr=GetMember(
+        obj_or_expr=Id(value="a"), 
         member_id=Id(value="b")
       ), 
       member_id=Id(value="c")
@@ -2634,9 +2651,9 @@ Block=[
           R"(
 Block=[
   GetMember(
-    obj=GetMember(
-      obj=GetMember(
-        obj=Add(
+    obj_or_expr=GetMember(
+      obj_or_expr=GetMember(
+        obj_or_expr=Add(
           left=Num(value="1"), 
           right=Num(value="1")
         ), 
@@ -2660,9 +2677,9 @@ Block=[
   FuncCall=(
     Callee=(FuncCall=(
       Callee=(GetMember(
-        obj=FuncCall=(
+        obj_or_expr=FuncCall=(
           Callee=(GetMember(
-            obj=Id(value="a"), 
+            obj_or_expr=Id(value="a"), 
             member_id=Id(value="b")
           ))
           Args=()
@@ -2703,6 +2720,14 @@ Block=[
               a
               .
               1
+            )",
+          },
+
+          {
+            R"(
+
+            a(.b)
+
             )",
           },
 
@@ -2759,6 +2784,7 @@ Block=[
 
 
     }
+
 
 
     TEST_BLOCK("Postfix Expressions | Basic Tests | Function Call") {
@@ -3361,6 +3387,153 @@ Block=[
 
   }
 
+
+  TEST_BLOCK("Postfix Expressions | Basic Tests | Store Member Subscript") {
+
+    BASIC_AST_TEST(
+      R"(
+        a.b = 1;
+      )",
+      R"(
+Block=[
+  StoreMemberSubscript(
+    obj_or_expr=Id(value="a"), 
+    subscript_member_id=Id(value="b"), 
+    expr_to_store=Num(value="1")
+  )
+]
+      )"
+    );
+
+    // ISOLATED WITHIN THE PARENTHESIS EXPRESSION OK
+    BASIC_AST_TEST(
+      R"(
+        (a.b) = 1;
+      )",
+      R"(
+Block=[
+  StoreMemberSubscript(
+    obj_or_expr=Id(value="a"), 
+    subscript_member_id=Id(value="b"), 
+    expr_to_store=Num(value="1")
+  )
+]
+      )"
+    );
+    
+    
+    // NESTED MEMBER ACCESS OK
+    BASIC_AST_TEST(
+      R"(
+        a.b.c = 1;
+      )",
+      R"(
+Block=[
+  StoreMemberSubscript(
+    obj_or_expr=GetMember(
+      obj_or_expr=Id(value="a"), 
+      member_id=Id(value="b")
+    ), 
+    subscript_member_id=Id(value="c"), 
+    expr_to_store=Num(value="1")
+  )
+]
+      )"
+    );
+
+    BASIC_AST_TEST(
+      R"(
+        (a.b).c = 1;
+      )",
+      R"(
+Block=[
+  StoreMemberSubscript(
+    obj_or_expr=GetMember(
+      obj_or_expr=Id(value="a"), 
+      member_id=Id(value="b")
+    ), 
+    subscript_member_id=Id(value="c"), 
+    expr_to_store=Num(value="1")
+  )
+]
+      )"
+    );
+
+      // EXPRESSION STORE MEMBER OK
+      BASIC_AST_TEST(
+      R"(
+        (a+b).b = 1;
+      )",
+      R"(
+Block=[
+  StoreMemberSubscript(
+    obj_or_expr=Add(
+      left=Id(value="a"), 
+      right=Id(value="b")
+    ), 
+    subscript_member_id=Id(value="b"), 
+    expr_to_store=Num(value="1")
+  )
+]
+      )"
+    );
+
+
+    TEST_BLOCK("Store Member Subscript | Failing Tests")
+    {
+      const std::string source_arr[][1] = {
+          {
+
+            R"(
+              a(.b) = 1;
+            )",
+          },
+
+            // CANNOT STORE SUBSCRIPT ON THE RVALUE
+          {
+
+            R"(
+              a.b.func1() = 1;
+            )",
+
+          },
+
+      };
+
+      // IT IS OK FOR CONTEXT TO BE REUSED IN THIS CASE
+      UniquePtr<Context> shrd_context = makeUniqueContext();
+      Context *main_context = obj_cast<Context *>(shrd_context.get());
+      setUpContext(main_context);
+
+      for (size_t i = 0; i < get_arr_size(source_arr); i++)
+      {
+        AstGenerator ast_generator;
+        NodeParser node_parser;
+
+        const std::string &source_code = source_arr[i][0];
+
+        ast_generator.attach_context(main_context);
+        ast_generator.set_source(source_code.c_str());
+
+        SmartASTNode ast_root = ast_generator.parse();
+
+        const auto &errors = ast_generator.get_syntax_errors();
+
+        for (size_t i = 0; i < errors.size(); i++)
+        {
+          const SyntaxError &syntax_error = errors[i];
+          Logger::info(syntax_error.get_error());
+        }
+
+        std::string result = node_parser.node_to_string(ast_root);
+
+        Logger::info(result);
+
+        assertm("Must Contain Errors", errors.size() != 0);
+      }
+    }
+
+  }
 
   return 0;
 

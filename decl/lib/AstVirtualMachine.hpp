@@ -444,7 +444,7 @@ namespace AstVirtualMachine {
             NodeGetMember *node_member = node_cast<NodeGetMember*>(node);
 
             const Value& obj = evaluateNode(
-              node_member->obj.get()
+              node_member->obj_or_expr.get()
             ).val;
 
             NodeId* member_id = node_cast<NodeId *> (node_member->member_identifier.get());

@@ -338,6 +338,10 @@ namespace LexAnalysis
       return column;
     }
 
+    std::string get_loc() const {
+      return std::to_string(get_line()) + ':' + std::to_string(get_col());
+    }
+
     std::string to_string() const {
       return "Token(val=\"" + val + "\",line=" + std::to_string(line) + ",col=" + std::to_string(column) + ")";
     }
@@ -512,6 +516,10 @@ namespace LexAnalysis
 
       size_t get_line() const {
         return token.get_line();
+      }
+
+      std::string get_loc() const {
+        return token.get_loc();
       }
 
       const std::string& get_val() const {

@@ -121,6 +121,7 @@ namespace AstParser {
     // Postfix Expressions
     CALL_FUNC,
     MEMBER_ACCESS,
+    MEMBER_STORE_SUBSCRIPT,
 
 
 
@@ -188,6 +189,7 @@ namespace AstParser {
       }
       */
       case NodeType::CONST_ID:
+      case NodeType::MEMBER_ACCESS: // GetMember/member access is of the LVALUE type since we are using it to transform it into StoreMemberSubscript. This is done as an optimization in order to avoid the double lookup either that is a hash table or a namespace.
       {
         return ValueCategory::LVALUE;
       }
@@ -615,11 +617,22 @@ namespace AstParser {
   class NodeGetMember : public ASTNode
   {
     public:
-      SmartASTNode obj;
+      SmartASTNode obj_or_expr;
       SmartASTNode member_identifier;
 
       NodeGetMember(const Token& token) : ASTNode(NodeType::MEMBER_ACCESS, token) {}
 
+
+  };
+
+  class NodeStoreMember: public ASTNode
+  {
+    public:
+      SmartASTNode obj_or_expr;
+      SmartASTNode subscript_member_id;
+      SmartASTNode expr_to_store;
+
+      NodeStoreMember(const Token& token) : ASTNode(NodeType::MEMBER_STORE_SUBSCRIPT, token) {}
 
   };
 
@@ -1607,8 +1620,8 @@ namespace AstParser {
         std::string MEMBER_result = "GetMember(";
 
         MEMBER_result += "\n" + indent_string;
-        MEMBER_result += "obj=";
-        MEMBER_result += _node_to_string(node_member->obj, indent_count + indent_level);
+        MEMBER_result += "obj_or_expr=";
+        MEMBER_result += _node_to_string(node_member->obj_or_expr, indent_count + indent_level);
 
         MEMBER_result += ", \n" + indent_string;
         MEMBER_result += "member_id=";
@@ -1619,7 +1632,41 @@ namespace AstParser {
         MEMBER_result += ")";
 
         /*
-        // NOTE: node_member->member_identifier is NodeId already and we do this check
+        // NOTE: node_member->member_identifier is NodeId already. Meaning we already perform/apply this check
+        assert(
+          node_member->symbol_ref != 0
+        );
+        */
+
+        result += MEMBER_result;
+
+        break;
+      }
+      case NodeType::MEMBER_STORE_SUBSCRIPT: {
+        NodeStoreMember *node_store_member = node_cast<NodeStoreMember*>(node_ptr);
+
+        std::string indent_string = repeat_string(" ", indent_count);
+
+        std::string MEMBER_result = "StoreMemberSubscript(";
+
+        MEMBER_result += "\n" + indent_string;
+        MEMBER_result += "obj_or_expr=";
+        MEMBER_result += _node_to_string(node_store_member->obj_or_expr, indent_count + indent_level);
+
+        MEMBER_result += ", \n" + indent_string;
+        MEMBER_result += "subscript_member_id=";
+        MEMBER_result += _node_to_string(node_store_member->subscript_member_id, indent_count + indent_level);
+
+        MEMBER_result += ", \n" + indent_string;
+        MEMBER_result += "expr_to_store=";
+        MEMBER_result += _node_to_string(node_store_member->expr_to_store, indent_count + indent_level);
+
+        // Closing backwards indent_count - indent_level
+        MEMBER_result += "\n" + repeat_string(" ", indent_count - indent_level);
+        MEMBER_result += ")";
+
+        /*
+        // NOTE: node_member->member_identifier is NodeId already. Meaning we already perform/apply this check
         assert(
           node_member->symbol_ref != 0
         );
@@ -2330,25 +2377,66 @@ namespace AstParser {
 
         switch(op_token.get_type()) {
           case TokenType::OP_ASSIGNMENT: {
-            // TODO: storeSubscript and storeMember exceptions
+
+
             if(determineNodeValue(left) == ValueCategory::RVALUE) {
               error_queue.push_back(
-                SyntaxError("RValue not assignable at")
+                SyntaxError("RValue not assignable at " + op_token.get_loc())
               );
             }
 
             lexer.eat_peekable(op_token);
+            
+            ASTNode* left_node = left.get();
 
-            SmartASTNode right = logical_or_expression();
+            // TODO: MAP OUT THE DIFFERENCE BETWEEN STORE_BINARY_SUBSCRIPT AND STORE_MEMBER_SUBSCRIPT
+            // TODO: STORE_BINARY_SUBSCRIPT FOR A HASH TABLE
 
-            SmartASTNode left_assign = make_node<NodeAssignment>(op_token.token);
+            /*
+             Trasforming "a.b" -> GetMember(
+                          obj_or_expr=Id(value="a"),
+                          member_id="Id(value=b)
+                        )
+                        INTO
+                        "a.b = 1" -> StoreMemberSubscript(
+                          obj_or_expr=Id(value="a"), 
+                          subscript_member_id=Id(value="b"), 
+                          expr_to_store=Num(value="1")
+                        )
+                        // This is the case because these are two entirely separate operations in order to avoid double lookup problem and creating an in-memory place holder entry, that is non-existent.
+                        // This is a widely known issue of C++ operator[] for hash table implementations
+                        // For more, see: https://en.cppreference.com/cpp/container/unordered_map/operator_at
+                        // Also, see Material/01.py for more examples.
+             )
+            */
+            if(left_node->node_type == NodeType::MEMBER_ACCESS) {
+              NodeGetMember* get_member_node = node_cast<NodeGetMember*>(left_node);
 
-            NodeAssignment* raw_left = node_cast<NodeAssignment*>(left_assign.get());
+              SmartASTNode right = logical_or_expression();
 
-            raw_left->insert_left(std::move(left));
-            raw_left->insert_right(std::move(right));
+              SmartASTNode left_store_subscript = make_node<NodeStoreMember>(op_token.token);
 
-            left = std::move(left_assign);
+              NodeStoreMember* raw_left_store_subscript = node_cast<NodeStoreMember*>(left_store_subscript.get());
+
+              raw_left_store_subscript->obj_or_expr = std::move(get_member_node->obj_or_expr);
+              raw_left_store_subscript->subscript_member_id = std::move(get_member_node->member_identifier);
+              raw_left_store_subscript->expr_to_store = std::move(right);
+
+              left = std::move(left_store_subscript);
+
+            } else {
+              SmartASTNode right = logical_or_expression();
+
+              SmartASTNode left_assign = make_node<NodeAssignment>(op_token.token);
+
+              NodeAssignment* raw_left = node_cast<NodeAssignment*>(left_assign.get());
+
+              raw_left->insert_left(std::move(left));
+              raw_left->insert_right(std::move(right));
+
+              left = std::move(left_assign);
+            }
+
             break;
           }
           default: {
@@ -2802,7 +2890,7 @@ namespace AstParser {
             SmartASTNode node_member = make_node<NodeGetMember>(token_id.token);
             NodeGetMember* raw_node_member = node_cast<NodeGetMember*>(node_member.get());
 
-            raw_node_member->obj = std::move(prim_exp);
+            raw_node_member->obj_or_expr = std::move(prim_exp);
 
             raw_node_member->member_identifier = std::move(node_id);
 
