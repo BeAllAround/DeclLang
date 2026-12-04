@@ -1895,6 +1895,7 @@ namespace AstParser {
 
 
         // Note that the function definition is only possible at the TOP LEVEL
+        // or use (block_stack.back().block_type == BlockType::TOP_LEVEL) Logic since that is also a stack - just like a call frame of a recursive call
         if(!nested && keyword_token.get_type() == TokenType::KEYWORD_FUNC) {
           // Consume FUNC
           lexer.eat_peekable(keyword_token);
