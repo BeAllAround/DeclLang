@@ -32,6 +32,9 @@ run_api_tests:
 run_runtime_tests:
 	g++ tests/astruntime/main.cpp -o out.out -I ~/Project -I./ -Wunreachable-code -Wold-style-cast -Wall -Werror --std=c++11 -O1 && ./out.out
 
+run_bytecode_generator_tests:
+	g++ tests/bytecodegenerator/main.cpp -o out.out -I ~/Project -I./ -Wunreachable-code -Wold-style-cast -Wall --std=c++11 -O1 && ./out.out
+
 depth_run_parser_tests:
 	g++ tests/parser/main.cpp -o out.out -I ~/Project -I./ -Wunreachable-code -Wold-style-cast -Wall -Werror --std=c++11 -O3 && ./out.out
 

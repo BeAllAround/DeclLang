@@ -12,8 +12,6 @@
 
 #define DECL_COMPILER_VERBOSE
 
-#define DECL_VERBOSE_LOGGING
-
 #define DECL_LOG_INFO
 
 #include <decl/lib/Utility.hpp>
@@ -337,7 +335,7 @@ namespace AstVirtualMachine {
 
         NodeType t = node->node_type;
 
-        switch(t) {
+        switch(t) { // TODO: Re-order the switch case so that the values are densely packed for the proper jump table
 
           case NodeType::BLOCK: {
             NodeBlock* node_block = node_cast<NodeBlock*>(node);

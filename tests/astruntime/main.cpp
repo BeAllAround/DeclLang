@@ -6,8 +6,6 @@
 
 #define DECL_COMPILER_VERBOSE
 
-#define DECL_VERBOSE_LOGGING
-
 #define DECL_LOG_INFO
 
 // #define VALUE_SAFETY_CHECK
@@ -52,7 +50,13 @@ bool compareValues(const Value& left, const Value& right) {
     return left.type == right.type;
 }
 
-#define TEST_DECL_PROGRAM_AND_COMPARE(SOURCE_CODE, VALUE) ({ \
+// NOTE: Try/Catch NOT allowed in a statement expression 
+// Moreover, a statement expression is somewhat depricated and ill-advised in C++
+// Prefer the (in-place) immediately invoked lambda expression (IILE)
+// Yet and Still ... we need to wrap it in a statement expression because the VS code doesn't like it for some reason - even though it compiles
+
+#define TEST_DECL_PROGRAM_AND_COMPARE(SOURCE_CODE, VALUE, COMPARE_EXPR) ({ \
+([]() {  \
       /* START: SETTING UP CONTEXT */                        \
       UniquePtr<Context> shrd_context = makeUniqueContext(); \
       Context* context = obj_cast<Context*>(shrd_context.get()); \
@@ -90,8 +94,6 @@ bool compareValues(const Value& left, const Value& right) {
       /* END: SETTING UP AstEvaluator */                                            \
                                                                                     \
       std::string err_message;                                                      \
-      /* NOTE: Try/Catch NOT allowed in a statement expression */                   \
-      ([&]() {                                                                      \
       try {                                                                         \
         Value val = (VALUE);                                                        \
         RuntimeEntry output = ast_evaluator.evaluateProgramNode(ast_root);          \
@@ -105,7 +107,7 @@ bool compareValues(const Value& left, const Value& right) {
                                                                                     \
         assertm(                                                                    \
             "Ouput Matches",                                                        \
-            compareValues(output.val, val)                                          \
+            (COMPARE_EXPR)(output.val, val)                                         \
         );                                                                          \
       }                                                                             \
       catch(const Exception& error) {                                               \
@@ -118,12 +120,13 @@ bool compareValues(const Value& left, const Value& right) {
             ast_evaluator.runtime_scope_stack.size() != 0                           \
         );                                                                          \
       }                                                                             \
-      })();                                                                         \
                                                                                     \
       assertm("Program OK | Ensure No Exceptions thrown during runtime",            \
         err_message.size() == 0                                                     \
       );                                                                            \
+}()); \
 })
+
 
 int main() {
 
@@ -213,23 +216,30 @@ int main() {
   }
 
   TEST_BLOCK("Basic Expressions") {
-    TEST_DECL_PROGRAM_AND_COMPARE(R"()", Null()); // Empty String as a Program OK
+    TEST_DECL_PROGRAM_AND_COMPARE(R"()", Null(), compareValues); // Empty String as a Program OK
 
-    TEST_DECL_PROGRAM_AND_COMPARE(R"(5 + 5)", makeNumber(10));
+    TEST_DECL_PROGRAM_AND_COMPARE(R"(5 + 5)", makeNumber(10), compareValues);
 
     // Note that refering to the context like this might be hard to understand but the macro is simply cut and replace so this is fine.
     TEST_DECL_PROGRAM_AND_COMPARE(R"(sys)", context->builtins.get_sym(
                                                 context->insert_if_not_and_get_symbol_offset("sys")
-                                            )
+                                            ),
+                                            compareValues
     );
 
     TEST_DECL_PROGRAM_AND_COMPARE(R"(sys.stdout)",  obj_cast<ObjFunction* >(
                                                         context->builtins.get_func("stdout").get_ptr()
-                                                    ));
+                                                    ),
+                                                    compareValues
+    );
 
 
-    TEST_DECL_PROGRAM_AND_COMPARE(R"(sys.stdout(1))", makeNumber(0));
-    TEST_DECL_PROGRAM_AND_COMPARE(R"(sys.stdout(11, 2, 3))", makeNumber(0));
+    TEST_DECL_PROGRAM_AND_COMPARE(R"(sys.stdout(1))", makeNumber(0), compareValues);
+    TEST_DECL_PROGRAM_AND_COMPARE(R"(sys.stdout(11, 2, 3))", makeNumber(0), compareValues);
+
+    TEST_DECL_PROGRAM_AND_COMPARE(R"(namespace())", context->makeNamespace(), [](const Value& left, const Value& right) {
+        return left.type == right.type;
+    });
 
   }
 

@@ -210,6 +210,7 @@ namespace AstParser {
 
     size_t symbol_ref {0}; // NOTE: If symbol_ref is zero, that means it is NOT ASSIGNED SINCE THE SYMBOL INCREMENTAL STARTS FROM 1
 
+    // TODO: Token&& for performance
     NodeId(const Token& token) : ASTNode(NodeType::CONST_ID, token) {}
 
     void set_symbol_ref(size_t symbol_ref) {
@@ -879,18 +880,6 @@ namespace AstParser {
   public:
     NodeParser() = default;
 
-
-    std::string repeat_string(const std::string& str, size_t r) {
-      std::string result;
-
-      result.reserve(str.length() * r);
-
-      for(size_t i = 0; i < r; i++) {
-        result += str;
-      }
-
-      return result;
-    }
 
     std::string node_to_string(const SmartASTNode& node) {
 
@@ -3072,6 +3061,5 @@ namespace AstParser {
   };
 
 } // namespace AstParser
-
 
 #endif

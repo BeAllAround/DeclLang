@@ -1017,7 +1017,7 @@ namespace DeclAPI
         struct BuiltIns {
             using scope_table = hash_map<size_t, Value>;
             // Lightweight built-in functions 
-            // This is needed as the ObjFunction is referenced by pointer through Value so there is no ownership so we need to make sure all the funcs are still alive (lifecycle is still kept) in the running program without resulting in UB
+            // Built-in(TOP-LEVEL/GLOBAL) FUNCTIONS: This is needed as the ObjFunction is referenced by pointer through Value so there is no ownership so we need to make sure all the funcs are still alive (lifecycle is still kept) in the running program without resulting in UB
             hash_map<std::string, SharedPtr> funcs; 
             scope_table scope;
 

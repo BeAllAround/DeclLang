@@ -6,8 +6,6 @@
 
 #define DECL_COMPILER_VERBOSE
 
-#define DECL_VERBOSE_LOGGING
-
 #define DECL_LOG_INFO
 
 #include <decl/lib/Utility.hpp>
