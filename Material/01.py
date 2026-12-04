@@ -128,6 +128,7 @@ In [1]: import dis
 
 In [2]: def my_func(): return a * b + c * d;
 
+# Global Variables
 In [3]: dis.dis(my_func)
   1           0 RESUME                   0
               2 LOAD_GLOBAL              0 (a)
@@ -138,4 +139,19 @@ In [3]: dis.dis(my_func)
              46 BINARY_OP                5 (*)
              50 BINARY_OP                0 (+)
              54 RETURN_VALUE
+
+
+# Local Variables
+In [4]: def my_func(a, b, c, d): return a * b + c * d;
+
+In [5]: dis.dis(my_func)
+  1           0 RESUME                   0
+              2 LOAD_FAST                0 (a)
+              4 LOAD_FAST                1 (b)
+              6 BINARY_OP                5 (*)
+             10 LOAD_FAST                2 (c)
+             12 LOAD_FAST                3 (d)
+             14 BINARY_OP                5 (*)
+             18 BINARY_OP                0 (+)
+             22 RETURN_VALUE
 
