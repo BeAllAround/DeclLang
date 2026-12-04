@@ -241,6 +241,20 @@ int main() {
         return left.type == right.type;
     });
 
+
+    TEST_DECL_PROGRAM_AND_COMPARE(R"(
+        decl a = 1234;
+        a;
+    )", makeNumber(1234), compareValues);
+
+    TEST_DECL_PROGRAM_AND_COMPARE(R"(
+        decl a = 1234;
+        decl b = 12345;
+
+        sys.stdout(a, b)
+        b;
+    )", makeNumber(12345), compareValues);
+
   }
 
 

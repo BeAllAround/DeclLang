@@ -1305,6 +1305,11 @@ Block=[
           },
 
           {
+            R"(
+            a)" // End of Line
+          },
+
+          {
 
             R"(
               12;12;;;;
@@ -1395,6 +1400,42 @@ Block=[
         assertm("Must NOT Contain Errors", errors.size() == 0);
 
     }
+      // Combining semi-colon and new line
+      BASIC_AST_TEST(
+        R"(
+          decl a = 1;
+          decl b = 2;
+
+          sys.stdout(a, b)
+
+          b;
+        )",
+
+        R"(
+Block=[
+  Decl(
+    Name="a",
+    Init=Num(value="1")
+  ),
+  Decl(
+    Name="b",
+    Init=Num(value="2")
+  ),
+  FuncCall=(
+    Callee=(GetMember(
+      obj_or_expr=Id(value="sys"), 
+      member_id=Id(value="stdout")
+    ))
+    Args=(
+      Id(value="a"),
+      Id(value="b")
+    )
+  ),
+  Id(value="b")
+]
+        )"
+      );
+
     }
 
     TEST_BLOCK("RESERVED KEYWORD TESTS") {

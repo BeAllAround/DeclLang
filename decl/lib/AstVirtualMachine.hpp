@@ -335,8 +335,24 @@ namespace AstVirtualMachine {
 
         NodeType t = node->node_type;
 
-        switch(t) { // TODO: Re-order the switch case so that the values are densely packed for the proper jump table
+        switch(t) { // TODO: Rearrange the switch case so that the values are densely packed for the proper jump table
 
+          case NodeType::DECL: {
+            NodeDecl *node_decl = node_cast<NodeDecl *>(node);
+
+            // Score it in the scope - last in order
+            RuntimeScopeFrame& last = runtime_scope_stack.back();
+
+            const Value& decl_expr = evaluateNode(node_decl->expression.get()).val;
+
+            last.insert_def_entry(
+              node_decl->symbol_ref,
+              decl_expr // TODO: Move
+            );
+
+
+            break;
+          }
           case NodeType::BLOCK: {
             NodeBlock* node_block = node_cast<NodeBlock*>(node);
 
@@ -350,6 +366,9 @@ namespace AstVirtualMachine {
             }
 
             for(size_t i = 0; i < block_size - 1; i++) {
+              evaluateNode(
+                node_block->at(i).get()
+              ); // NOTE: RuntimeEntry IGNORED - FOR NOW
 
             }
 
