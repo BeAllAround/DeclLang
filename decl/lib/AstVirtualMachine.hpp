@@ -86,37 +86,6 @@ namespace AstVirtualMachine {
 
   }
 
-  // using ast_eval_func_args = const std::vector<Value>&;
-
-    inline Value callFunc(const LexAnalysis::Token& token, const Value& value, func_args args) {
-        ValueType t = value.type;
-
-        switch(t) {
-            case ValueType::FunctionBind: {
-                const FunctionBind& function_bind = value.function_bind;
-
-                // TODO: HANDLE MESSAGE BY THROWING AN EXCEPTION and message
-                assert(function_bind.function_bind_p != nullptr);
-
-                function_bind.invoke("", args);
-            }
-            case ValueType::Function: {
-                ObjFunction* func = value.func;
-
-                // TODO: HANDLE MESSAGE BY THROWING AN EXCEPTION and message
-                assert(func->func_ptr != nullptr);
-
-                return func->call(args);
-            }
-            default: {
-                break;
-            }
-        }
-
-        // TODO: THROW: NOT A FUNCTION
-        return Value(Null());
-
-    }
 
     inline Value getMember(const LexAnalysis::Token& token, const Value& value, size_t member_offset) {
 
@@ -353,6 +322,22 @@ namespace AstVirtualMachine {
 
             break;
           }
+          case NodeType::FUNCTION: {
+            NodeFunction* node_func = node_cast<NodeFunction *>(node);
+            Value func_v = context->makeObjAstRuntimeFuncDef(node_func);
+
+
+            // Score it in the scope - last in order
+            // Conversely, func can only be defined at the top level anyway
+            RuntimeScopeFrame& last = runtime_scope_stack.back();
+
+            last.insert_def_entry(
+              node_func->symbol_ref,
+              func_v
+            );
+
+            break;
+          }
           case NodeType::BLOCK: {
             NodeBlock* node_block = node_cast<NodeBlock*>(node);
 
@@ -500,6 +485,16 @@ namespace AstVirtualMachine {
               std::move(function_evaluated)
              );
           }
+          case NodeType::RETURN: {
+            NodeReturn *node_return = node_cast<NodeReturn *>(node);
+
+            Value&& expr = evaluateNode(node_return->expression.get()).val;
+
+            return RuntimeEntry(
+              RuntimeEntryWhence::RETURN,
+              std::move(expr)
+            );
+          }
           default: {
             break;
           }
@@ -512,7 +507,66 @@ namespace AstVirtualMachine {
 
       }
 
-      // RuntimeEntry eval(ASTNode* node);
+      // Note: Must be defined here due to the recursive (runtime) evaluation of the FuncDef parsed and stored in-memory by the the Parser
+      // using ast_eval_func_args = const std::vector<Value>&;
+      inline Value callFunc(const LexAnalysis::Token& token, const Value& value, func_args args) {
+        ValueType t = value.type;
+
+        switch(t) {
+            case ValueType::FunctionBind: {
+                const FunctionBind& function_bind = value.function_bind;
+
+                // TODO: HANDLE MESSAGE BY THROWING AN EXCEPTION and message
+                assert(function_bind.function_bind_p != nullptr);
+
+                function_bind.invoke("", args);
+            }
+            case ValueType::Function: {
+                ObjFunction* func = value.func;
+
+                // TODO: HANDLE MESSAGE BY THROWING AN EXCEPTION and message
+                assert(func->func_ptr != nullptr);
+
+                return func->call(args);
+            }
+            case ValueType::AstRuntimeFuncDef: {
+              std::cout << "FUNC HIT" << std::endl;
+
+              ObjAstRuntimeFuncDef* func = obj_cast<ObjAstRuntimeFuncDef*>(
+                value.obj.get_ptr()
+              );
+
+              NodeFunction* runtime_func = node_cast<NodeFunction*>(
+                func->ast_node
+              );
+
+              ListType *body = runtime_func->body.get();
+
+              for(auto start = body->begin(); start != body->end(); start++) {
+                RuntimeEntry runtime_entry = evaluateNode(
+                  start->get()
+                );
+
+                if(runtime_entry.whence == RuntimeEntryWhence::RETURN) {
+                  return runtime_entry.val;
+                }
+
+              }
+
+              return Null(); // Return Null Otherwise - no-return functions
+
+              // return evaluateNode(runtime_func->body.get()).val;
+
+            }
+            default: {
+                break;
+            }
+        }
+
+        // TODO: THROW: NOT A FUNCTION
+        return Value(Null());
+
+    }
 
   };
 

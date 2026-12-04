@@ -24,8 +24,9 @@
 
 // Consider using reinterpret_cast
 // TODO: Time it with reinterpret_cast
-#define node_cast dynamic_cast
-// #define node_cast reinterpret_cast
+// ./decl/lib/AstParser.hpp:27:19: error: cannot ‘dynamic_cast’ ‘func->DeclAPI::ObjAstRuntimeFuncDef::ast_node’ (of type ‘void*’) to type ‘class AstParser::NodeFunction*’ (source is not a pointer to clas
+// #define node_cast dynamic_cast
+#define node_cast reinterpret_cast
 
 
 // AstParser Namespace Declarations for potentially reusing "ASTNode*" in the DeclAPI namespace for the ASTNode as union member. However, we can just use a void ptr: (void*) and do the cast based on the enum value anyways. However, even using the "ASTNode*" causes the shared_ptr ownership problems IF that ownership matters at all, in which case SmartASTNode is preferable - HOWEVER, GIVEN that the strict shared ownership is not critical at this point, the ptr type is a preference when using a union unless the sizeof(union) is already > sizeof(SmartASTNode) as it takes the size of the largest member. In conclusion, all of the aforementioned MUST be taken into consideration before making a decision.

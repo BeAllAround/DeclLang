@@ -258,6 +258,20 @@ int main() {
   }
 
 
+  TEST_BLOCK("Function Definition OK") {
+
+    TEST_DECL_PROGRAM_AND_COMPARE(R"(
+        func func1() {
+            sys.stdout(819);
+            return 321;
+        }
+
+        func1();
+    )", makeNumber(321), compareValues);
+
+  }
+
+
   return 0;
 
 }
