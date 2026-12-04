@@ -121,3 +121,21 @@ f2()
 f0()
 f1()
 
+
+# Operator Precedence
+
+In [1]: import dis
+
+In [2]: def my_func(): return a * b + c * d;
+
+In [3]: dis.dis(my_func)
+  1           0 RESUME                   0
+              2 LOAD_GLOBAL              0 (a)
+             12 LOAD_GLOBAL              2 (b)
+             22 BINARY_OP                5 (*)
+             26 LOAD_GLOBAL              4 (c)
+             36 LOAD_GLOBAL              6 (d)
+             46 BINARY_OP                5 (*)
+             50 BINARY_OP                0 (+)
+             54 RETURN_VALUE
+
