@@ -269,6 +269,26 @@ int main() {
         func1();
     )", makeNumber(321), compareValues);
 
+    // (Local) Function Scope OK
+    TEST_DECL_PROGRAM_AND_COMPARE(R"(
+        func func1(a, b) {
+            return a + b;
+        }
+
+        func1(1, 2);
+    )", makeNumber(3), compareValues);
+
+    // Global Function + Local Function Scope OK
+    TEST_DECL_PROGRAM_AND_COMPARE(R"(
+        decl c = 4;
+
+        func func1(a, b) {
+            return a + b * c;
+        }
+
+        func1(1, 2);
+    )", makeNumber(9), compareValues);
+
   }
 
 

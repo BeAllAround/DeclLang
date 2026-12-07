@@ -38,7 +38,7 @@ namespace AstVirtualMachine {
           case ValueType::Number: {
             // THE SINGLE IF STATEMENT IS MORE EFFICIENT THAN THE SWITCH CASE IF WE DON'T NEED THE WHOLE SWITCH CASE. THIS IS BECAUSE THE SWITCH CASE IS "CONDITIONAL JMP + INDIRECT JMP" WHERE THE IF IS JUST A "CONDITIONAL JMP". PLUS, IT IS MUCH MORE EASIER TO MAINTAIN SINCE THERE IS NO NESTED SWITCH CASE.
             // WE CAN DO THIS SINCE THE RIGHT VALUE IS REQUIRED TO BE OF THE TYPE OF THE LEFT VALUE IN DECL WHEN USING BUILT-IN OPERATORS SUCH AS PLUS, MINUS, MULTIPICATION, ETC. IN OTHER WORDS, WE CAN'T DO THE FOLLOWING IN DECL: 12 + "100".
-            // THIS IS SPECIFIED FOR THE PURPOSES OF CONSISTENCY OF THE LANGUAGE ITSELF AND PERFORMANCE.
+            // THIS HAS BECOME A SPECIFICATION FOR THE PURPOSES OF CONSISTENCY OF THE LANGUAGE ITSELF AND PERFORMANCE.
             if(right.type != ValueType::Number) {
             }
           }
@@ -86,6 +86,46 @@ namespace AstVirtualMachine {
 
   }
 
+  inline Value multiply(const LexAnalysis::Token& token, const Value& left, const Value& right) {
+
+      ValueType t = left.type;
+
+      switch(t) {
+          case ValueType::Boolean: {
+              break;
+          }
+          case ValueType::Null: {
+              break;
+          }
+          case ValueType::Number: {
+              if(right.type != ValueType::Number) {
+                  throw RuntimeException(
+                    "Right operand not a number at " + std::to_string(token.get_line()) // TODO: PUT TOGETHER A BETTER ERROR MESSAGE
+                  );
+              }
+
+              return left.num.multiply(right.num);
+          }
+          case ValueType::String: {
+              break;
+          }
+          case ValueType::Array: {
+              break;
+          }
+          case ValueType::HashTable: {
+              break;
+          }
+          default: {
+              break;
+              // _BRANCH_UNREACHABLE();
+          }
+
+      }
+
+      // throw mayble?
+      return Null();
+
+  }
 
     inline Value getMember(const LexAnalysis::Token& token, const Value& value, size_t member_offset) {
 
@@ -397,6 +437,27 @@ namespace AstVirtualMachine {
               std::move(result)
             );
           }
+          case NodeType::OP_MULTIPLY: {
+            NodeMultiply *node_multiply = node_cast<NodeMultiply *>(node);
+
+            // NOTE: MAKING SURE TO EVALUATE FROM LEFT TO RIGHT
+            RuntimeEntry left = evaluateNode(node_multiply->left.get());
+            RuntimeEntry right = evaluateNode(node_multiply->right.get());
+            // NOTE: In case of left or right error handling or simliar - having it as RuntimeEntry
+
+            // Preventing the copy with using (const ref&) of val
+            Value result = multiply(
+              node_multiply->token, // TODO: Make an actual error message from the node token
+              left.val,
+              right.val
+            );
+
+            return RuntimeEntry(
+              RuntimeEntryWhence::IGNORED,
+              std::move(result)
+            );
+
+          }
           // END: OPERATORS
           case NodeType::CONST_NUM: {
             NodeNum* node_num = node_cast<NodeNum*>(node);
@@ -470,7 +531,7 @@ namespace AstVirtualMachine {
 
              args.reserve(list->size());
 
-             // Evaluate Function Arguments
+             // Evaluate Function Arguments - left to right
              for(auto start = list->begin(); start != list->end(); start++) {
                 Value&& arg_value = evaluateNode((*start).get()).val;
 
@@ -540,20 +601,61 @@ namespace AstVirtualMachine {
                 func->ast_node
               );
 
+              ListType *params = runtime_func->params.get();
+
+              // TODO: Throw an exception for the invalid number of arguments passed
+              assert(params->size() == args.size());
+
+              auto args_start = args.begin();
+
+              // Building up the scope for the function called so that the function can look up its local variable
+              // e.g. func func1(arg1, arg2)
+              {
+
+                RuntimeScopeFrame runtime_scope_frame = RuntimeScopeFrame(RuntimeScopeWhence::FUNCTION);
+
+                for(auto start = params->begin(); start != params->end(); start++) {
+                  NodeId* node_id = node_cast<NodeId*>(start->get());
+
+                  assert(node_id->symbol_ref != 0);
+
+                  // TODO: At some point, we must address the performance issue of "args + scope" double copying - vector insert + hash table insert
+                  runtime_scope_frame.insert_def_entry(
+                    node_id->symbol_ref,
+                    *args_start // Evaluated Argument
+                  );
+
+                  args_start++;
+
+                }
+
+                // Push the function runtime_scope as the current scope. See how the "NodeType::CONST_ID" is looked up - by the outer scope.
+                push_runtime_scope(std::move(runtime_scope_frame));
+
+              }
+
               ListType *body = runtime_func->body.get();
 
+              Value ret_value = Null(); // By default, Return Null - no-return functions
+              // Dispatching the function
               for(auto start = body->begin(); start != body->end(); start++) {
                 RuntimeEntry runtime_entry = evaluateNode(
                   start->get()
                 );
 
                 if(runtime_entry.whence == RuntimeEntryWhence::RETURN) {
-                  return runtime_entry.val;
+                  ret_value = runtime_entry.val;
+                  break; // First return wins.
                 }
 
               }
 
-              return Null(); // Return Null Otherwise - no-return functions
+              // Done with the function scope with its return value copied into ret_value + reference counting.
+              // Note that this is "stack[-1].push(ret_value)" for the stack machnine
+
+              pop_runtime_scope();
+
+              return ret_value;
 
               // return evaluateNode(runtime_func->body.get()).val;
 

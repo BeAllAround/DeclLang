@@ -424,6 +424,10 @@ namespace DeclAPI
             return Number(n + other.n);
         }
 
+        Number multiply(const Number& other) const {
+            return Number(n * other.n);
+        }
+
 
     };
 
