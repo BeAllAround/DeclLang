@@ -33,7 +33,21 @@ int main() {
       AstGenerator ast_generator;
       NodeParser node_parser;
 
-      const std::string &source_code = R"(1 * 2 + 3 * 6 + d)";
+      // const std::string &source_code = R"(1 * 2 + 3 * 6 + d)";
+      const std::string &source_code = R"(
+      1 * 2 + 3 * 6 + d
+
+      func func1() {
+        1 + 1
+      }
+
+      func func2() {
+        return 1 + 3;
+      }
+
+      a + b;
+
+      )";
 
       ast_generator.set_source(source_code.c_str());
       ast_generator.attach_context(context);
@@ -66,13 +80,27 @@ int main() {
 
       std::string err_message;
 
+
+      assertm("Program Segment MUST be zero", bytecode_generator.current_program_segment == 0);
       ByteCodeEntry output = bytecode_generator.generateProgram(ast_root);
+      assertm("Following the bytecode generation, the program Segment MUST assert to zero", bytecode_generator.current_program_segment == 0);
 
       // std::vector<Instruction>& bytecode = bytecode_generator.bytecode;
 
 
-      for(auto start = bytecode_generator.getByteCode(); start != bytecode_generator.getEndOfByteCode(); start++) {
-        std::cout << start->to_string_readable(&node_parser) << std::endl;
+
+      ProgramSegment& program_segment = bytecode_generator.program_segment;
+
+      for(auto start = program_segment.begin(); start != program_segment.end(); start++) {
+        const std::string& section_name = start->section_name;
+        ByteCodeBuffer& bytecode = start->bytecode;
+
+        std::cout << "section ." << section_name << std::endl;
+
+        for(auto instruction = bytecode.begin(); instruction != bytecode.end(); instruction++) {
+          std::cout << instruction->to_string_readable(&node_parser) << std::endl;
+        }
+
       }
 
     }

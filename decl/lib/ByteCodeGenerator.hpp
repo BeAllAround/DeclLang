@@ -36,6 +36,8 @@ namespace ByteCodeGenerator {
 
     Pop_Top,
 
+    Return,
+
     Invalid,
   };
 
@@ -56,13 +58,15 @@ namespace ByteCodeGenerator {
       case InstructionOpCode::Multiply: {
         return "Multiply";
       }
-
+      case InstructionOpCode::Return: {
+        return "Return";
+      }
       case InstructionOpCode::Pop_Top: {
         return "Pop_Top";
       }
 
       default: {
-        return nullptr;
+        return ""; // nullptr
       }
     };
   }
@@ -71,11 +75,15 @@ namespace ByteCodeGenerator {
   // TODO: WHAT TYPE SHOULD THE BYTE OFFSET BE?
   using offset_type = size_t;
 
+  struct Instruction;
+  using ByteCodePtr = Instruction*;
+
   struct Instruction {
 
+    // Active Member determined by InstructionOpCode
     union {
-      Instruction* jump_to;
-      Instruction* call_to;
+      ByteCodePtr jump_to;
+      ByteCodePtr call_to;
     };
 
     offset_type offset {0};
@@ -88,7 +96,7 @@ namespace ByteCodeGenerator {
     InstructionOpCode code {InstructionOpCode::Invalid};
 
 
-    Instruction(InstructionOpCode&& code, offset_type offset) : code {code}, offset{offset} {}
+    Instruction(InstructionOpCode code, offset_type offset) : code {code}, offset{offset} {}
 
 
     void set_ast_node(ASTNode* ast_to_set) {
@@ -137,11 +145,16 @@ namespace ByteCodeGenerator {
 
   /*
   // Assigned to Names (Lvalue-like targets): When you assign an expression to a variable (x = a + b), an instruction like STORE_FAST or STORE_NAME pops the top pointer off the stack and binds it to the variable's slot or namespace dictionary.
-  // Explicitly Discarded (POP_TOP): If an expression is evaluated solely for its side effects (like calling print("hi") or writing a standalone a + b statement without assigning it), the compiler emits a POP_TOP instruction. This pops the unused return pointer off the stack and decrements its reference count so it can be garbage-collected.
+  // The above is also the case for the instruction like Return that pops off the stack and pushes it onto the stack of the caller.
+  // Explicitly Discarded (POP_TOP) (For expressions): If an expression is evaluated solely for its side effects (like calling print("hi") or writing a standalone a + b statement without assigning it), the compiler emits a POP_TOP instruction. This pops the unused return pointer off the stack and decrements its reference count so it can be garbage-collected.
   */
 
   // Used for expressions, const (vars), and literals
+  // Once a const var or literal become a part of an expression (the same criteria goes for nested expressions), there is no POP_TOP - unless the expression is evaluated at the TOP LEVEL OF A CODE BLOCK/SCOPE
+  // This criteria is acceptable due to the way stack machine pops() and pushes() ending up with the last evaluated value at the top of the stack
+  // SANITY CHECK: Stack should always "assert" to the lenght of 0 (should be empty) once the program has been fully evaluated (executed).
   #define IF_DISCARD_EXPR  if(discard_expr) { \
+              current_offset += 2;            \
               bytecode.push_back(             \
                 Instruction(                  \
                   InstructionOpCode::Pop_Top, \
@@ -150,33 +163,97 @@ namespace ByteCodeGenerator {
               );                              \
             }                                 \
 
+  
+  struct ByteCodeSection;
+
+  using ByteCodeBuffer = std::vector<Instruction>;
+  using ProgramSegment = std::vector<ByteCodeSection>;
+
+  struct ByteCodeSection {
+
+    std::string section_name;
+
+    ByteCodeBuffer bytecode;
+
+    ByteCodeSection(const std::string& section_name, ByteCodeBuffer&& bytecode) : section_name{section_name}, bytecode{bytecode} {}
+  };
+
   class Generator {
     public:
-      std::vector<Instruction> bytecode;
+      ProgramSegment program_segment;
+      size_t current_program_segment {0}; // Because the cannot have push and pop for the program_segment as it needs to be persistent we keep track of it via this count
+
       Context* context { nullptr };
       size_t current_offset {0};
 
       Generator() = default;
 
-      Instruction* getByteCode() {
-        return bytecode.data() + 0;
-      }
 
-      Instruction* getEndOfByteCode() {
-        return bytecode.data() + bytecode.size();
+      void attach_context(Context* context) {
+        assert(context != nullptr);
+
+        this->context = context;
       }
 
       // evaluateProgramNode means that we are evaluting the entire program - not a single expression or similar
       ByteCodeEntry generateProgram(const SmartASTNode& node) {
-        return generateByteCode(node.get());
+        // Main Program Segment
+        program_segment.push_back(ByteCodeSection(
+          "main",
+          ByteCodeBuffer()
+        ));
+        current_program_segment = 0;
+        return generateByteCode(node.get(), true);
       }
 
-      ByteCodeEntry generateByteCode(ASTNode* node, bool discard_expr = true) {
+      ByteCodeEntry generateByteCode(ASTNode* node, bool discard_expr) {
+
+        ByteCodeBuffer& bytecode = program_segment.at(current_program_segment).bytecode;
 
         NodeType t = node->node_type;
 
         switch(t) {
 
+          case NodeType::FUNCTION: {
+
+            NodeFunction* node_func = node_cast<NodeFunction* >(node);
+
+            program_segment.push_back(ByteCodeSection(
+              node_func->function_name,
+              ByteCodeBuffer()
+            ));
+
+            // TODO: This MIGHT be a problem once we introduce lambdas or similar "higher-order" functions
+            current_program_segment = program_segment.size() - 1; // Set it to the current function segment
+
+            ListType* body = node_cast<ListType*>(node_func->body.get());
+
+
+            for(auto start = body->begin(); start != body->end(); start++) {
+              generateByteCode(start->get(), true);
+            }
+
+            current_program_segment = 0; // Back to main segment
+
+            return ByteCodeEntry();
+          }
+
+          case NodeType::RETURN: {
+            NodeReturn *node_return = node_cast<NodeReturn *>(node);
+
+            ByteCodeEntry result = generateByteCode(node_return->expression.get(), false);
+
+            current_offset += 2;
+
+            bytecode.push_back(
+              Instruction(
+                InstructionOpCode::Return,
+                current_offset
+              )
+            );
+
+            return result;
+          }
           case NodeType::BLOCK: {
             NodeBlock* node_block = node_cast<NodeBlock*>(node);
 
@@ -187,7 +264,9 @@ namespace ByteCodeGenerator {
             }
 
             for(size_t i = 0; i < block_size - 1; i++) {
-
+              ByteCodeEntry result = generateByteCode(
+                node_block->at(i).get(), true
+              );
             }
 
             // NOTE: INSTEAD OF DOING:
@@ -199,7 +278,7 @@ namespace ByteCodeGenerator {
             // DO THE FOLLOWING (with block_size-1) AS THE ABOVE IS THE UNNECESARY MOVE ASSIGNMENT
 
             ByteCodeEntry result = generateByteCode(
-              node_block->at(block_size - 1).get()
+              node_block->at(block_size - 1).get(), true
             );
 
             return result;
