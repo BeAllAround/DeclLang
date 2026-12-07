@@ -181,7 +181,7 @@ namespace ByteCodeGenerator {
 
     ByteCodeSectionType type;
 
-    ByteCodeSection(const std::string& section_name, ByteCodeBuffer&& bytecode) : section_name{section_name}, bytecode{bytecode} {}
+    ByteCodeSection(const std::string& section_name, ByteCodeBuffer&& bytecode) : section_name{section_name}, bytecode{std::move(bytecode)} {}
 
     ByteCodePtr get_start_of_bytecode() {
       return bytecode.data() + 0;
