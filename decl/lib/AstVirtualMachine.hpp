@@ -81,7 +81,7 @@ namespace AstVirtualMachine {
 
       }
 
-      // throw mayble?
+      // TODO: throw mayble?
       return Null();
 
   }
@@ -122,7 +122,7 @@ namespace AstVirtualMachine {
 
       }
 
-      // throw mayble?
+      // TODO: throw mayble?
       return Null();
 
   }
