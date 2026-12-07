@@ -530,7 +530,7 @@ namespace AstVirtualMachine {
                 return func->call(args);
             }
             case ValueType::AstRuntimeFuncDef: {
-              std::cout << "FUNC HIT" << std::endl;
+              // std::cout << "AstRuntime FUNC HIT" << std::endl;
 
               ObjAstRuntimeFuncDef* func = obj_cast<ObjAstRuntimeFuncDef*>(
                 value.obj.get_ptr()

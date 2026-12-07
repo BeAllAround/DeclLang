@@ -39,6 +39,14 @@
 #define _BRANCH_UNREACHABLE()  __builtin_unreachable()
 
 
+namespace AstParser {
+
+  // ASTNode declaration of AstParser namespace for the "ObjAstRuntimeFuncDef::ast_node" and objects of the like
+  class ASTNode;
+
+}
+
+
 namespace DeclExceptions {
 /*
     // OK TOO. However, we won't use this as we always catch in Decl so we don't need to inherit from the built-in std::exception
@@ -119,6 +127,8 @@ namespace DeclExceptions {
 
 namespace DeclAPI
 {
+    using namespace AstParser;
+
 
     // Empty Class Design by default and by design. However, adding members,etc is OK but that increases the sizeof Context, of course.
     struct CustomMemoryManagement {
@@ -906,14 +916,14 @@ namespace DeclAPI
     // START: ObjAstRuntimeFuncDef
     class ObjAstRuntimeFuncDef : public ObjBase {
         public:
-        void* ast_node { nullptr };
+        ASTNode* ast_node { nullptr };
         /* NOTE: In the beginning, there was an idea to use global Context* in order to avoid Context* member alignment of each instance. However, this does become difficult to maintain and error and bug-prone. */
         // Context* context { nullptr };
 
         ObjAstRuntimeFuncDef() : ObjBase() {}
 
 
-        void set_node(void* ast_node) {
+        void set_node(ASTNode* ast_node) {
             this->ast_node = ast_node;
         }
 
@@ -1139,14 +1149,14 @@ namespace DeclAPI
         Namespace makeNamespace();
 
 
-        ObjAstRuntimeFuncDef* makeObjAstRuntimeFuncDef(void*);
+        ObjAstRuntimeFuncDef* makeObjAstRuntimeFuncDef(ASTNode*);
 
     };
 
 
     // TODO: template<class T> _Context<T> ?
     template<>
-    ObjAstRuntimeFuncDef* Context::makeObjAstRuntimeFuncDef(void* ast_node) {
+    ObjAstRuntimeFuncDef* Context::makeObjAstRuntimeFuncDef(ASTNode* ast_node) {
         Context* current_context = this;
         ObjAstRuntimeFuncDef* obj_ast_runtime_func_def = 
                             this->custom_new<ObjAstRuntimeFuncDef>();
