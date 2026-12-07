@@ -68,10 +68,11 @@ int main() {
 
       ByteCodeEntry output = bytecode_generator.generateProgram(ast_root);
 
-      std::vector<Instruction>& bytecode = bytecode_generator.bytecode;
+      // std::vector<Instruction>& bytecode = bytecode_generator.bytecode;
 
-      for(auto start = bytecode.begin(); start != bytecode.end(); start++) {
-        std::cout << start->to_string_readable() << std::endl;
+
+      for(auto start = bytecode_generator.getByteCode(); start != bytecode_generator.getEndOfByteCode(); start++) {
+        std::cout << start->to_string_readable(&node_parser) << std::endl;
       }
 
     }

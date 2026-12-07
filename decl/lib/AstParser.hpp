@@ -920,14 +920,26 @@ namespace AstParser {
     std::string node_to_string(const SmartASTNode& node) {
 
       // Starting indent count for inner children is the (user-defined) indent level
-      std::string result = _node_to_string(node, indent_level);
+      std::string result = _node_to_string(node.get(), indent_level);
 
 
       return result;
 
     }
 
-    // NOTE: Unsafe and it requires switch case NodeType
+    std::string node_ptr_to_string(ASTNode* node_ptr) {
+
+      if(node_ptr == nullptr) {
+        return "";
+      }
+
+      std::string result = _node_to_string(node_ptr, indent_level);
+
+      return result;
+
+    }
+
+    // NOTE: Unsafe and it requires switch case NodeType as its own safety check. reinterpret_cast is OK in these cases where we hold the enum value type.
     // TODO: Consider turning this into a macro or (__attribute__(always_inline))
 
     template<class BlockType = NodeBlock*>
@@ -946,7 +958,7 @@ namespace AstParser {
       {
 
         result += "\n" + indent_string;
-        result += _node_to_string(list->at(i), indent_count + indent_level);
+        result += _node_to_string(list->at(i).get(), indent_count + indent_level);
 
         if (i < list_size - 1)
         {
@@ -972,7 +984,7 @@ namespace AstParser {
 
       result += "\n" + indent_string;
       result += "Condition=(";
-      result += _node_to_string(node_block->condition, indent_count + indent_level);
+      result += _node_to_string(node_block->condition.get(), indent_count + indent_level);
       result += ")";
 
       result += "\n" + indent_string;
@@ -999,7 +1011,7 @@ namespace AstParser {
 
       result += "\n" + indent_string;
       result += "Condition=(";
-      result += _node_to_string(node_block->condition, indent_count + indent_level);
+      result += _node_to_string(node_block->condition.get(), indent_count + indent_level);
       result += ")";
 
       result += "\n" + indent_string;
@@ -1028,7 +1040,7 @@ namespace AstParser {
       {
 
         args_result += "\n" + indent_string;
-        args_result += _node_to_string(list->at(i), indent_count + indent_level);
+        args_result += _node_to_string(list->at(i).get(), indent_count + indent_level);
 
         if (i < list_size - 1)
         {
@@ -1057,7 +1069,7 @@ namespace AstParser {
       {
 
         args_result += "\n" + indent_string;
-        args_result += _node_to_string(list->at(i), indent_count + indent_level);
+        args_result += _node_to_string(list->at(i).get(), indent_count + indent_level);
 
         if (i < list_size - 1)
         {
@@ -1116,7 +1128,7 @@ namespace AstParser {
 
       result += "\n" + indent_string;
       result += "Callee=(";
-      result += _node_to_string(node_func_call->callee, indent_count + indent_level);
+      result += _node_to_string(node_func_call->callee.get(), indent_count + indent_level);
       result += ")";
 
       result += "\n" + indent_string;
@@ -1135,11 +1147,11 @@ namespace AstParser {
       return result;
     }
 
-    std::string _node_to_string(const SmartASTNode &node, const size_t indent_count)
+    std::string _node_to_string(ASTNode* node_ptr, const size_t indent_count)
     {
       std::string result;
 
-      ASTNode *node_ptr = node.get();
+      // ASTNode *node_ptr = node.get();
 
       NodeType node_type = node_ptr->node_type;
 
@@ -1207,11 +1219,11 @@ namespace AstParser {
 
         ADD_result += "\n" + indent_string;
         ADD_result += "left=";
-        ADD_result += _node_to_string(node_additive->left, indent_count + indent_level);
+        ADD_result += _node_to_string(node_additive->left.get(), indent_count + indent_level);
 
         ADD_result += ", \n" + indent_string;
         ADD_result += "right=";
-        ADD_result += _node_to_string(node_additive->right, indent_count + indent_level);
+        ADD_result += _node_to_string(node_additive->right.get(), indent_count + indent_level);
 
         // Closing backwards indent_count - indent_level
         ADD_result += "\n" + repeat_string(" ", indent_count - indent_level);
@@ -1231,11 +1243,11 @@ namespace AstParser {
 
         SUBTRACT_result += "\n" + indent_string;
         SUBTRACT_result += "left=";
-        SUBTRACT_result += _node_to_string(node_subtract->left, indent_count + indent_level);
+        SUBTRACT_result += _node_to_string(node_subtract->left.get(), indent_count + indent_level);
 
         SUBTRACT_result += ", \n" + indent_string;
         SUBTRACT_result += "right=";
-        SUBTRACT_result += _node_to_string(node_subtract->right, indent_count + indent_level);
+        SUBTRACT_result += _node_to_string(node_subtract->right.get(), indent_count + indent_level);
 
         // Closing backwards indent_count - indent_level
         SUBTRACT_result += "\n" + repeat_string(" ", indent_count - indent_level);
@@ -1255,11 +1267,11 @@ namespace AstParser {
 
         MULTIPLY_result += "\n" + indent_string;
         MULTIPLY_result += "left=";
-        MULTIPLY_result += _node_to_string(node_multiply->left, indent_count + indent_level);
+        MULTIPLY_result += _node_to_string(node_multiply->left.get(), indent_count + indent_level);
 
         MULTIPLY_result += ", \n" + indent_string;
         MULTIPLY_result += "right=";
-        MULTIPLY_result += _node_to_string(node_multiply->right, indent_count + indent_level);
+        MULTIPLY_result += _node_to_string(node_multiply->right.get(), indent_count + indent_level);
 
         // Closing backwards indent_count - indent_level
         MULTIPLY_result += "\n" + repeat_string(" ", indent_count - indent_level);
@@ -1279,11 +1291,11 @@ namespace AstParser {
 
         DIV_result += "\n" + indent_string;
         DIV_result += "left=";
-        DIV_result += _node_to_string(node_divide->left, indent_count + indent_level);
+        DIV_result += _node_to_string(node_divide->left.get(), indent_count + indent_level);
 
         DIV_result += ", \n" + indent_string;
         DIV_result += "right=";
-        DIV_result += _node_to_string(node_divide->right, indent_count + indent_level);
+        DIV_result += _node_to_string(node_divide->right.get(), indent_count + indent_level);
 
         // Closing backwards indent_count - indent_level
         DIV_result += "\n" + repeat_string(" ", indent_count - indent_level);
@@ -1303,11 +1315,11 @@ namespace AstParser {
 
         LESS_THAN_result += "\n" + indent_string;
         LESS_THAN_result += "left=";
-        LESS_THAN_result += _node_to_string(node_less_than->left, indent_count + indent_level);
+        LESS_THAN_result += _node_to_string(node_less_than->left.get(), indent_count + indent_level);
 
         LESS_THAN_result += ", \n" + indent_string;
         LESS_THAN_result += "right=";
-        LESS_THAN_result += _node_to_string(node_less_than->right, indent_count + indent_level);
+        LESS_THAN_result += _node_to_string(node_less_than->right.get(), indent_count + indent_level);
 
         // Closing backwards indent_count - indent_level
         LESS_THAN_result += "\n" + repeat_string(" ", indent_count - indent_level);
@@ -1327,11 +1339,11 @@ namespace AstParser {
 
         GREATER_THAN_result += "\n" + indent_string;
         GREATER_THAN_result += "left=";
-        GREATER_THAN_result += _node_to_string(node_greater_than->left, indent_count + indent_level);
+        GREATER_THAN_result += _node_to_string(node_greater_than->left.get(), indent_count + indent_level);
 
         GREATER_THAN_result += ", \n" + indent_string;
         GREATER_THAN_result += "right=";
-        GREATER_THAN_result += _node_to_string(node_greater_than->right, indent_count + indent_level);
+        GREATER_THAN_result += _node_to_string(node_greater_than->right.get(), indent_count + indent_level);
 
         // Closing backwards indent_count - indent_level
         GREATER_THAN_result += "\n" + repeat_string(" ", indent_count - indent_level);
@@ -1351,11 +1363,11 @@ namespace AstParser {
 
         GREATER_THAN_EQUAL_TO_result += "\n" + indent_string;
         GREATER_THAN_EQUAL_TO_result += "left=";
-        GREATER_THAN_EQUAL_TO_result += _node_to_string(node_greater_than_equal_to->left, indent_count + indent_level);
+        GREATER_THAN_EQUAL_TO_result += _node_to_string(node_greater_than_equal_to->left.get(), indent_count + indent_level);
 
         GREATER_THAN_EQUAL_TO_result += ", \n" + indent_string;
         GREATER_THAN_EQUAL_TO_result += "right=";
-        GREATER_THAN_EQUAL_TO_result += _node_to_string(node_greater_than_equal_to->right, indent_count + indent_level);
+        GREATER_THAN_EQUAL_TO_result += _node_to_string(node_greater_than_equal_to->right.get(), indent_count + indent_level);
 
         // Closing backwards indent_count - indent_level
         GREATER_THAN_EQUAL_TO_result += "\n" + repeat_string(" ", indent_count - indent_level);
@@ -1375,11 +1387,11 @@ namespace AstParser {
 
         LESS_THAN_EQUAL_TO_result += "\n" + indent_string;
         LESS_THAN_EQUAL_TO_result += "left=";
-        LESS_THAN_EQUAL_TO_result += _node_to_string(node_less_than_equal_to->left, indent_count + indent_level);
+        LESS_THAN_EQUAL_TO_result += _node_to_string(node_less_than_equal_to->left.get(), indent_count + indent_level);
 
         LESS_THAN_EQUAL_TO_result += ", \n" + indent_string;
         LESS_THAN_EQUAL_TO_result += "right=";
-        LESS_THAN_EQUAL_TO_result += _node_to_string(node_less_than_equal_to->right, indent_count + indent_level);
+        LESS_THAN_EQUAL_TO_result += _node_to_string(node_less_than_equal_to->right.get(), indent_count + indent_level);
 
         // Closing backwards indent_count - indent_level
         LESS_THAN_EQUAL_TO_result += "\n" + repeat_string(" ", indent_count - indent_level);
@@ -1399,11 +1411,11 @@ namespace AstParser {
 
         EQUAL_result += "\n" + indent_string;
         EQUAL_result += "left=";
-        EQUAL_result += _node_to_string(node_equal->left, indent_count + indent_level);
+        EQUAL_result += _node_to_string(node_equal->left.get(), indent_count + indent_level);
 
         EQUAL_result += ", \n" + indent_string;
         EQUAL_result += "right=";
-        EQUAL_result += _node_to_string(node_equal->right, indent_count + indent_level);
+        EQUAL_result += _node_to_string(node_equal->right.get(), indent_count + indent_level);
 
         // Closing backwards indent_count - indent_level
         EQUAL_result += "\n" + repeat_string(" ", indent_count - indent_level);
@@ -1423,11 +1435,11 @@ namespace AstParser {
 
         NOT_EQUAL_result += "\n" + indent_string;
         NOT_EQUAL_result += "left=";
-        NOT_EQUAL_result += _node_to_string(node_not_equal->left, indent_count + indent_level);
+        NOT_EQUAL_result += _node_to_string(node_not_equal->left.get(), indent_count + indent_level);
 
         NOT_EQUAL_result += ", \n" + indent_string;
         NOT_EQUAL_result += "right=";
-        NOT_EQUAL_result += _node_to_string(node_not_equal->right, indent_count + indent_level);
+        NOT_EQUAL_result += _node_to_string(node_not_equal->right.get(), indent_count + indent_level);
 
         // Closing backwards indent_count - indent_level
         NOT_EQUAL_result += "\n" + repeat_string(" ", indent_count - indent_level);
@@ -1447,11 +1459,11 @@ namespace AstParser {
 
         LOGICAL_AND_result += "\n" + indent_string;
         LOGICAL_AND_result += "left=";
-        LOGICAL_AND_result += _node_to_string(node_logical_and->left, indent_count + indent_level);
+        LOGICAL_AND_result += _node_to_string(node_logical_and->left.get(), indent_count + indent_level);
 
         LOGICAL_AND_result += ", \n" + indent_string;
         LOGICAL_AND_result += "right=";
-        LOGICAL_AND_result += _node_to_string(node_logical_and->right, indent_count + indent_level);
+        LOGICAL_AND_result += _node_to_string(node_logical_and->right.get(), indent_count + indent_level);
 
         // Closing backwards indent_count - indent_level
         LOGICAL_AND_result += "\n" + repeat_string(" ", indent_count - indent_level);
@@ -1471,11 +1483,11 @@ namespace AstParser {
 
         LOGICAL_OR_result += "\n" + indent_string;
         LOGICAL_OR_result += "left=";
-        LOGICAL_OR_result += _node_to_string(node_logical_or->left, indent_count + indent_level);
+        LOGICAL_OR_result += _node_to_string(node_logical_or->left.get(), indent_count + indent_level);
 
         LOGICAL_OR_result += ", \n" + indent_string;
         LOGICAL_OR_result += "right=";
-        LOGICAL_OR_result += _node_to_string(node_logical_or->right, indent_count + indent_level);
+        LOGICAL_OR_result += _node_to_string(node_logical_or->right.get(), indent_count + indent_level);
 
         // Closing backwards indent_count - indent_level
         LOGICAL_OR_result += "\n" + repeat_string(" ", indent_count - indent_level);
@@ -1495,11 +1507,11 @@ namespace AstParser {
 
         ASSIGNMENT_result += "\n" + indent_string;
         ASSIGNMENT_result += "left=";
-        ASSIGNMENT_result += _node_to_string(node_assignment->left, indent_count + indent_level);
+        ASSIGNMENT_result += _node_to_string(node_assignment->left.get(), indent_count + indent_level);
 
         ASSIGNMENT_result += ", \n" + indent_string;
         ASSIGNMENT_result += "right=";
-        ASSIGNMENT_result += _node_to_string(node_assignment->right, indent_count + indent_level);
+        ASSIGNMENT_result += _node_to_string(node_assignment->right.get(), indent_count + indent_level);
 
         // Closing backwards indent_count - indent_level
         ASSIGNMENT_result += "\n" + repeat_string(" ", indent_count - indent_level);
@@ -1519,7 +1531,7 @@ namespace AstParser {
 
         LOGICAL_NOT_result += "\n" + indent_string;
         LOGICAL_NOT_result += "expr=";
-        LOGICAL_NOT_result += _node_to_string(node_logical_not->expression, indent_count + indent_level);
+        LOGICAL_NOT_result += _node_to_string(node_logical_not->expression.get(), indent_count + indent_level);
 
         // Closing backwards indent_count - indent_level
         LOGICAL_NOT_result += "\n" + repeat_string(" ", indent_count - indent_level);
@@ -1539,7 +1551,7 @@ namespace AstParser {
 
         UNARY_MINUS_result += "\n" + indent_string;
         UNARY_MINUS_result += "expr=";
-        UNARY_MINUS_result += _node_to_string(node_unary_minus->expression, indent_count + indent_level);
+        UNARY_MINUS_result += _node_to_string(node_unary_minus->expression.get(), indent_count + indent_level);
 
         // Closing backwards indent_count - indent_level
         UNARY_MINUS_result += "\n" + repeat_string(" ", indent_count - indent_level);
@@ -1559,7 +1571,7 @@ namespace AstParser {
 
         UNARY_PLUS_result += "\n" + indent_string;
         UNARY_PLUS_result += "expr=";
-        UNARY_PLUS_result += _node_to_string(node_unary_plus->expression, indent_count + indent_level);
+        UNARY_PLUS_result += _node_to_string(node_unary_plus->expression.get(), indent_count + indent_level);
 
         // Closing backwards indent_count - indent_level
         UNARY_PLUS_result += "\n" + repeat_string(" ", indent_count - indent_level);
@@ -1599,7 +1611,7 @@ namespace AstParser {
 
         RETURN_result += "\n" + indent_string;
         RETURN_result += "expr=";
-        RETURN_result += _node_to_string(node_return->expression, indent_count + indent_level);
+        RETURN_result += _node_to_string(node_return->expression.get(), indent_count + indent_level);
 
         // Closing backwards indent_count - indent_level
         RETURN_result += "\n" + repeat_string(" ", indent_count - indent_level);
@@ -1621,7 +1633,7 @@ namespace AstParser {
 
         DECL_result += ",\n" + indent_string;
         DECL_result += "Init=";
-        DECL_result += _node_to_string(node_decl->expression, indent_count + indent_level);
+        DECL_result += _node_to_string(node_decl->expression.get(), indent_count + indent_level);
 
         // Closing backwards indent_count - indent_level
         DECL_result += "\n" + repeat_string(" ", indent_count - indent_level);
@@ -1646,11 +1658,11 @@ namespace AstParser {
 
         MEMBER_result += "\n" + indent_string;
         MEMBER_result += "obj_or_expr=";
-        MEMBER_result += _node_to_string(node_member->obj_or_expr, indent_count + indent_level);
+        MEMBER_result += _node_to_string(node_member->obj_or_expr.get(), indent_count + indent_level);
 
         MEMBER_result += ", \n" + indent_string;
         MEMBER_result += "member_id=";
-        MEMBER_result += _node_to_string(node_member->member_identifier, indent_count + indent_level);
+        MEMBER_result += _node_to_string(node_member->member_identifier.get(), indent_count + indent_level);
 
         // Closing backwards indent_count - indent_level
         MEMBER_result += "\n" + repeat_string(" ", indent_count - indent_level);
@@ -1676,15 +1688,15 @@ namespace AstParser {
 
         MEMBER_result += "\n" + indent_string;
         MEMBER_result += "obj_or_expr=";
-        MEMBER_result += _node_to_string(node_store_member->obj_or_expr, indent_count + indent_level);
+        MEMBER_result += _node_to_string(node_store_member->obj_or_expr.get(), indent_count + indent_level);
 
         MEMBER_result += ", \n" + indent_string;
         MEMBER_result += "subscript_member_id=";
-        MEMBER_result += _node_to_string(node_store_member->subscript_member_id, indent_count + indent_level);
+        MEMBER_result += _node_to_string(node_store_member->subscript_member_id.get(), indent_count + indent_level);
 
         MEMBER_result += ", \n" + indent_string;
         MEMBER_result += "expr_to_store=";
-        MEMBER_result += _node_to_string(node_store_member->expr_to_store, indent_count + indent_level);
+        MEMBER_result += _node_to_string(node_store_member->expr_to_store.get(), indent_count + indent_level);
 
         // Closing backwards indent_count - indent_level
         MEMBER_result += "\n" + repeat_string(" ", indent_count - indent_level);
