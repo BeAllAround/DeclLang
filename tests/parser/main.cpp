@@ -555,7 +555,7 @@ Block=[
   FuncDef=(
     Name="func1",
     Params=(),
-    Block=[
+    Body=[
       FuncCall=(
         Callee=(Id(value="print"))
         Args=(
@@ -582,7 +582,7 @@ Block=[
     Params=(
       Id(value="a")
     ),
-    Block=[
+    Body=[
       FuncCall=(
         Callee=(Id(value="print"))
         Args=(
@@ -610,7 +610,7 @@ Block=[
       Id(value="a"),
       Id(value="b")
     ),
-    Block=[
+    Body=[
       FuncCall=(
         Callee=(Id(value="print"))
         Args=(
@@ -643,7 +643,7 @@ Block=[
       Id(value="a"),
       Id(value="b")
     ),
-    Block=[
+    Body=[
       FuncCall=(
         Callee=(Id(value="print"))
         Args=(
@@ -675,7 +675,7 @@ Block=[
       Id(value="a"),
       Id(value="b")
     ),
-    Block=[
+    Body=[
       FuncCall=(
         Callee=(Id(value="print"))
         Args=(
@@ -714,28 +714,32 @@ Block=[
       Id(value="a"),
       Id(value="b")
     ),
-    Block=[
-      IfBlock=(
-        Condition=(Num(value="1"))
-        Block=[
-          IfBlock=(
-            Condition=(RelationalEqualTo(
-              left=Id(value="a"), 
-              right=Num(value="1")
-            ))
-            Block=[
-              WhileBlock=(
-                Condition=(Num(value="0"))
+    Body=[
+      ConditionalSequence=[
+        IfBlock=(
+          Condition=(Num(value="1"))
+          Block=[
+            ConditionalSequence=[
+              IfBlock=(
+                Condition=(RelationalEqualTo(
+                  left=Id(value="a"), 
+                  right=Num(value="1")
+                ))
                 Block=[
-                  Return(
-                    expr=Num(value="1")
+                  WhileBlock=(
+                    Condition=(Num(value="0"))
+                    Block=[
+                      Return(
+                        expr=Num(value="1")
+                      )
+                    ]
                   )
                 ]
               )
             ]
-          )
-        ]
-      )
+          ]
+        )
+      ]
     ]
   )
 ]
@@ -760,7 +764,7 @@ Block=[
       Id(value="a"),
       Id(value="b")
     ),
-    Block=[
+    Body=[
       FuncCall=(
         Callee=(Id(value="print"))
         Args=(
@@ -768,23 +772,25 @@ Block=[
           Id(value="b")
         )
       ),
-      IfBlock=(
-        Condition=(RelationalEqualTo(
-          left=Id(value="a"), 
-          right=Num(value="1")
-        ))
-        Block=[
-          Return(
-            expr=RelationalEqualTo(
-              left=Add(
-                left=Num(value="1"), 
-                right=Num(value="1")
-              ), 
-              right=Num(value="2")
+      ConditionalSequence=[
+        IfBlock=(
+          Condition=(RelationalEqualTo(
+            left=Id(value="a"), 
+            right=Num(value="1")
+          ))
+          Block=[
+            Return(
+              expr=RelationalEqualTo(
+                left=Add(
+                  left=Num(value="1"), 
+                  right=Num(value="1")
+                ), 
+                right=Num(value="2")
+              )
             )
-          )
-        ]
-      )
+          ]
+        )
+      ]
     ]
   )
 ]
@@ -810,23 +816,29 @@ Block=[
 
         R"(
 Block=[
-  IfBlock=(
-    Condition=(Add(
-      left=Num(value="22"), 
-      right=Num(value="1")
-    ))
-    Block=[
-      IfBlock=(
-        Condition=(Num(value="1"))
-        Block=[
+  ConditionalSequence=[
+    IfBlock=(
+      Condition=(Add(
+        left=Num(value="22"), 
+        right=Num(value="1")
+      ))
+      Block=[
+        ConditionalSequence=[
           IfBlock=(
-            Condition=(Num(value="3"))
-            Block=[]
+            Condition=(Num(value="1"))
+            Block=[
+              ConditionalSequence=[
+                IfBlock=(
+                  Condition=(Num(value="3"))
+                  Block=[]
+                )
+              ]
+            ]
           )
         ]
-      )
-    ]
-  )
+      ]
+    )
+  ]
 ]
         )"
       );
@@ -838,10 +850,12 @@ Block=[
         )",
         R"(
 Block=[
-  IfBlock=(
-    Condition=(Num(value="1"))
-    Block=[]
-  )
+  ConditionalSequence=[
+    IfBlock=(
+      Condition=(Num(value="1"))
+      Block=[]
+    )
+  ]
 ]
         )"
       );
@@ -853,13 +867,15 @@ Block=[
         )",
         R"(
 Block=[
-  IfBlock=(
-    Condition=(Add(
-      left=Num(value="1"), 
-      right=Num(value="1")
-    ))
-    Block=[]
-  )
+  ConditionalSequence=[
+    IfBlock=(
+      Condition=(Add(
+        left=Num(value="1"), 
+        right=Num(value="1")
+      ))
+      Block=[]
+    )
+  ]
 ]
         )"
       );
@@ -876,28 +892,32 @@ Block=[
 
         R"(
 Block=[
-  IfBlock=(
-    Condition=(Add(
-      left=Num(value="1"), 
-      right=Num(value="1")
-    ))
-    Block=[]
-  ),
+  ConditionalSequence=[
+    IfBlock=(
+      Condition=(Add(
+        left=Num(value="1"), 
+        right=Num(value="1")
+      ))
+      Block=[]
+    )
+  ],
   Add(
     left=Num(value="1"), 
     right=Num(value="2")
   ),
-  IfBlock=(
-    Condition=(Num(value="3"))
-    Block=[
-      FuncCall=(
-        Callee=(Id(value="print"))
-        Args=(
-          Num(value="1")
+  ConditionalSequence=[
+    IfBlock=(
+      Condition=(Num(value="3"))
+      Block=[
+        FuncCall=(
+          Callee=(Id(value="print"))
+          Args=(
+            Num(value="1")
+          )
         )
-      )
-    ]
-  )
+      ]
+    )
+  ]
 ]
         )"
       );
@@ -1102,12 +1122,14 @@ Block=[
           Break()
         ]
       ),
-      IfBlock=(
-        Condition=(Num(value="0"))
-        Block=[
-          Break()
-        ]
-      )
+      ConditionalSequence=[
+        IfBlock=(
+          Condition=(Num(value="0"))
+          Block=[
+            Break()
+          ]
+        )
+      ]
     ]
   )
 ]
@@ -1129,12 +1151,14 @@ Block=[
   WhileBlock=(
     Condition=(Num(value="1"))
     Block=[
-      IfBlock=(
-        Condition=(Num(value="0"))
-        Block=[
-          Break()
-        ]
-      ),
+      ConditionalSequence=[
+        IfBlock=(
+          Condition=(Num(value="0"))
+          Block=[
+            Break()
+          ]
+        )
+      ],
       Add(
         left=Num(value="1"), 
         right=Num(value="2")

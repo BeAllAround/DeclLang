@@ -129,6 +129,7 @@ namespace AstParser {
     // BLOCK OF CODE NODE
     BLOCK,
     WHILE_BLOCK,
+    CONDITIONAL_SEQUENCE,
     IF_BLOCK,
     FUNCTION,
     DECL,
@@ -711,6 +712,40 @@ namespace AstParser {
 
   };
 
+ class NodeConditionalSequence : public ASTNode
+  {
+    public:
+      SharedParamNode body;
+
+      NodeConditionalSequence(const Token& token) : ASTNode(NodeType::CONDITIONAL_SEQUENCE, token)
+      {
+        body = make_node<ListType>();
+      }
+
+      void push_back(SmartASTNode&& ast_node) {
+
+        ListType* list = node_cast<ListType*>(body.get());
+
+        list->push_back(
+          std::move(ast_node)
+        );
+
+      }
+
+      void set_body(SharedParamNode&& param_node) {
+        body = std::move(param_node);
+      }
+
+      size_t block_size() {
+        return node_cast<ListType*>(body.get())->size();
+      }
+
+      SmartASTNode& at(size_t i) { // SmartASTNode at(size_t) IS OK TOO DUE TO REFERENCE COUNTING BUT THE BENIFIT HERE IS THAT WE ARE NOT INCREMENTING THE REF COUNT
+        return node_cast<ListType*>(body.get())->at(i);
+      }
+
+  };
+
   class NodeIfBlock : public ASTNode
   {
     public:
@@ -896,14 +931,14 @@ namespace AstParser {
     // TODO: Consider turning this into a macro or (__attribute__(always_inline))
 
     template<class BlockType = NodeBlock*>
-    std::string block_node_to_string(ASTNode* node_ptr, const size_t indent_count) {
+    std::string block_node_to_string(ASTNode* node_ptr, const size_t indent_count, const char* Block_Prefix = "Block") {
       BlockType node_block = node_cast<BlockType>(node_ptr);
 
       ListType *list = node_cast<ListType *>(node_block->body.get());
 
       std::string indent_string = repeat_string(" ", indent_count);
 
-      std::string result = "Block=[";
+      std::string result = std::string(Block_Prefix) + "=[";
 
       size_t list_size = list->size();
 
@@ -1056,7 +1091,7 @@ namespace AstParser {
       // END: Format the Function Parameters
       result += ",\n" + indent_string;
 
-      result += block_node_to_string<NodeFunction*>(node_func, indent_count + indent_level);
+      result += block_node_to_string<NodeFunction*>(node_func, indent_count + indent_level, "Body");
 
 
       // Enclose FuncCall
@@ -1666,6 +1701,19 @@ namespace AstParser {
 
         break;
       }
+
+      case NodeType::CONDITIONAL_SEQUENCE: {
+
+        NodeConditionalSequence* node_block = node_cast<NodeConditionalSequence*>(node_ptr);
+
+        std::string block_result;
+
+        block_result += block_node_to_string<NodeConditionalSequence*>(node_block, indent_count, "ConditionalSequence");
+        
+        result += block_result;
+
+        break;
+      }
       default:
       {
         result += "Node(Invalid)";
@@ -2025,95 +2073,9 @@ namespace AstParser {
 
         }
         else if(keyword_token.get_type() == TokenType::KEYWORD_IF) {
-          // Consume IF
-          lexer.eat_peekable(keyword_token);
+          SmartASTNode conditional_sequence_block = parse_conditional_sequence(keyword_token);
 
-          // Extract the (conditional) via Lexer
-          Lexer::Peekable open_cond = lexer.peek_token(TokenGroup::SYMBOL);
-
-          if (open_cond.get_type() == TokenType::SYM_OPEN_P)
-          {
-            lexer.eat_peekable(open_cond);
-            SmartASTNode expression_node = parse_expression();
-
-            Lexer::Peekable close_cond = lexer.peek_token(TokenGroup::SYMBOL);
-
-            if (close_cond.get_type() == TokenType::SYM_CLOS_P)
-            {
-              lexer.eat_peekable(close_cond);
-              Lexer::Peekable open_block = lexer.peek_token(TokenGroup::SYMBOL);
-
-              if (open_block.get_type() == TokenType::SYM_OPEN_B)
-              {
-                lexer.eat_peekable(open_block);
-
-                block_stack.push_back(
-                  BlockFrame(BlockType::IGNORED)
-                );
-                SmartASTNode recursive_node_block = parse_block(true);
-                block_stack.pop_back();
-
-                NodeBlock* raw_recursive_node_block = node_cast<NodeBlock*>(recursive_node_block.get());
-
-                SmartASTNode if_node_block = make_node<NodeIfBlock>(keyword_token.token);
-                NodeIfBlock* raw_if_node_block = node_cast<NodeIfBlock*>(if_node_block.get());
-
-                raw_if_node_block->set_condition(std::move(expression_node));
-                raw_if_node_block->set_body(std::move(raw_recursive_node_block->body));
-
-                raw_block_node->push_back(std::move(if_node_block));
-
-                Lexer::Peekable close_block = lexer.peek_token(TokenGroup::SYMBOL);
-
-                if(close_block.get_type() == TokenType::SYM_CLOSE_B) {
-                  lexer.eat_peekable(close_block);
-                } else {
-                  std::string err_message = "Expected '}' at the end of input for "
-                    + std::string("'") + open_block.get_val() + "'"
-                    + " at LINE: " + std::to_string(open_block.get_line())
-                    + " Column: " + std::to_string(open_block.get_col());
-
-                  error_queue.push_back(
-                    SyntaxError(
-                      std::move(err_message)
-                    )
-                  );
-                }
-
-              } else {
-                std::string err_message = "The If keyword missing body";
-
-                error_queue.push_back(
-                  SyntaxError(
-                    std::move(err_message)
-                  )
-                );
-
-              }
-            }
-            else
-            {
-              std::string err_message = "Expected Closing ')' conditional expression"
-                + std::string(" at LINE: ") + std::to_string(close_cond.get_line())
-                + std::string(" Column: " ) + std::to_string(close_cond.get_col());
-
-              error_queue.push_back(
-                SyntaxError(
-                  std::move(err_message)
-                )
-              );
-            }
-          } else {
-          std::string err_message = file_name + ':' + std::to_string(open_cond.get_line()) + ':'
-            + std::to_string(open_cond.get_col()) + " Error: Expected conditional expression for the If Statement";
-
-            error_queue.push_back(
-              SyntaxError(
-                std::move(err_message)
-              )
-            );
-
-          }
+          raw_block_node->push_back(std::move(conditional_sequence_block));
 
         }
         else if(keyword_token.get_type() == TokenType::KEYWORD_WHILE) { // NOTE THAT THIS LOGIC IS HEAVILY UNIT-TESTED AND THE SAME LOGIC IS APPLIED FOR THE IF STATEMENT
@@ -2345,6 +2307,104 @@ namespace AstParser {
       // state.print();
 
       return block_node;
+    }
+
+    SmartASTNode parse_conditional_sequence(Lexer::Peekable& keyword_token) {
+      // Consume IF SINCE THIS BLOCK STARTS WITH AN IF STATEMENT
+      lexer.eat_peekable(keyword_token);
+
+      // Parsing Criteria: "IF(CONDITIONAL) + '{' body_entry '}'"
+
+      SmartASTNode conditional_sequence_block = make_node<NodeConditionalSequence>(keyword_token.token);
+
+      NodeConditionalSequence* raw_conditional_sequence_block = node_cast<NodeConditionalSequence*>(conditional_sequence_block.get());
+
+      // Extract the (conditional) via Lexer
+      Lexer::Peekable open_cond = lexer.peek_token(TokenGroup::SYMBOL);
+
+      if (open_cond.get_type() == TokenType::SYM_OPEN_P)
+      {
+        lexer.eat_peekable(open_cond);
+        SmartASTNode expression_node = parse_expression();
+
+        Lexer::Peekable close_cond = lexer.peek_token(TokenGroup::SYMBOL);
+
+        if (close_cond.get_type() == TokenType::SYM_CLOS_P)
+        {
+          lexer.eat_peekable(close_cond);
+          Lexer::Peekable open_block = lexer.peek_token(TokenGroup::SYMBOL);
+
+          if (open_block.get_type() == TokenType::SYM_OPEN_B)
+          {
+            lexer.eat_peekable(open_block);
+
+            block_stack.push_back(
+                BlockFrame(BlockType::IGNORED));
+            SmartASTNode recursive_node_block = parse_block(true);
+            block_stack.pop_back();
+
+            NodeBlock *raw_recursive_node_block = node_cast<NodeBlock *>(recursive_node_block.get());
+
+            SmartASTNode if_node_block = make_node<NodeIfBlock>(keyword_token.token);
+            NodeIfBlock *raw_if_node_block = node_cast<NodeIfBlock *>(if_node_block.get());
+
+            raw_if_node_block->set_condition(std::move(expression_node));
+            raw_if_node_block->set_body(std::move(raw_recursive_node_block->body));
+
+            raw_conditional_sequence_block->push_back(std::move(if_node_block));
+
+            Lexer::Peekable close_block = lexer.peek_token(TokenGroup::SYMBOL);
+
+            // TODO: Refactor these if/else statements for maintaince and readablity with "Early Returns" with "!=" JNE
+            if (close_block.get_type() == TokenType::SYM_CLOSE_B)
+            {
+              lexer.eat_peekable(close_block);
+            }
+            else
+            {
+              std::string err_message = "Expected '}' at the end of input for " + std::string("'") + open_block.get_val() + "'" + " at LINE: " + std::to_string(open_block.get_line()) + " Column: " + std::to_string(open_block.get_col());
+
+              error_queue.push_back(
+                  SyntaxError(
+                      std::move(err_message)));
+
+              return conditional_sequence_block;
+            }
+          }
+          else
+          {
+            std::string err_message = "The If keyword missing body";
+
+            error_queue.push_back(
+                SyntaxError(
+                    std::move(err_message)));
+
+            return conditional_sequence_block;
+          }
+        }
+        else
+        {
+          std::string err_message = "Expected Closing ')' conditional expression" + std::string(" at LINE: ") + std::to_string(close_cond.get_line()) + std::string(" Column: ") + std::to_string(close_cond.get_col());
+
+          error_queue.push_back(
+              SyntaxError(
+                  std::move(err_message)));
+          return conditional_sequence_block;
+        }
+      }
+      else
+      {
+        std::string err_message = file_name + ':' + std::to_string(open_cond.get_line()) + ':' + std::to_string(open_cond.get_col()) + " Error: Expected conditional expression for the If Statement";
+
+        error_queue.push_back(
+            SyntaxError(
+                std::move(err_message)));
+        return conditional_sequence_block;
+      }
+
+
+      return conditional_sequence_block;
+
     }
 
     SmartASTNode parse_expression()
