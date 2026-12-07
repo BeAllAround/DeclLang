@@ -23,6 +23,12 @@ using namespace AstParser;
 
 namespace ByteCodeGenerator {
 
+  // TODO: WHAT TYPE SHOULD THE BYTE OFFSET BE?
+  using offset_type = size_t;
+
+  struct Instruction;
+  using ByteCodePtr = Instruction*;
+
   enum class InstructionOpCode {
     LoadVar,
     LoadConst,
@@ -71,12 +77,6 @@ namespace ByteCodeGenerator {
     };
   }
 
-
-  // TODO: WHAT TYPE SHOULD THE BYTE OFFSET BE?
-  using offset_type = size_t;
-
-  struct Instruction;
-  using ByteCodePtr = Instruction*;
 
   struct Instruction {
 
