@@ -230,6 +230,7 @@ namespace ByteCodeGenerator {
             ));
 
             // TODO: This MIGHT be a problem once we introduce lambdas or similar "higher-order" functions
+            // This is OK since functions can only be defined at the TOP LEVEL and this is validated at compile time
             current_program_segment = program_segment.size() - 1; // Set it to the current function segment
 
             ListType* body = node_cast<ListType*>(node_func->body.get());
