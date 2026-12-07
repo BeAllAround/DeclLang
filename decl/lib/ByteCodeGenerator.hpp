@@ -169,11 +169,17 @@ namespace ByteCodeGenerator {
   using ByteCodeBuffer = std::vector<Instruction>;
   using ProgramSegment = std::vector<ByteCodeSection>;
 
+  enum class ByteCodeSectionType{
+
+  };
+
   struct ByteCodeSection {
 
     std::string section_name;
 
     ByteCodeBuffer bytecode;
+
+    ByteCodeSectionType type;
 
     ByteCodeSection(const std::string& section_name, ByteCodeBuffer&& bytecode) : section_name{section_name}, bytecode{bytecode} {}
   };
