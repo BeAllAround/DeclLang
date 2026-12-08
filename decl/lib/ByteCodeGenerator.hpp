@@ -90,7 +90,6 @@ namespace ByteCodeGenerator {
     // Active Member determined by InstructionOpCode
     union {
       ByteCodePtr jump_to;
-      ByteCodePtr call_to;
     };
 
     /*
