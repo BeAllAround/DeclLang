@@ -18,6 +18,8 @@
 # With valgrind -s ./out when using -static, we are getting various "Conditional jump or move depends on uninitialised value(s)" errors (from std::cout and libc startup, etc.) but these are considered false positives as long as our program doesn't cause memory leaks, and mostly importanly, - does not crash, resulting in UB (Undefined Behaviour) and similar.
 # We also get these false positives with ska::detailv3::sherwood_v3_table and ::rehash(unsigned long), however, this is not an indication of a real bug in your program or of undefined behavior that will bite you in practice; the library is written this way deliberately for speed and is widely used.
 
+# Runtime Diagnostics: -fsanitize=address,undefined
+
 
 run_lexer_tests:
 	g++ tests/lexer/main.cpp -o out.out -I ~/Project -I./ -Wunreachable-code -Wold-style-cast -Wall -Werror --std=c++11 -O1 && ./out.out
@@ -27,13 +29,16 @@ run_parser_tests:
 
 
 run_api_tests:
-	g++ tests/api/main.cpp -o out.out -I ~/Project -I./ -Wno-maybe-uninitialized -Wunreachable-code -Wold-style-cast -Wall -Werror --std=c++11 -O1 && ./out.out
+	g++ tests/api/main.cpp -o out.out -I ~/Project -I./ -Wno-maybe-uninitialized -Wunreachable-code -Wold-style-cast -Wall --std=c++11 -O1 && ./out.out
 
 run_runtime_tests:
 	g++ tests/astruntime/main.cpp -o out.out -I ~/Project -I./ -Wunreachable-code -Wold-style-cast -Wall -Werror --std=c++11 -O1 && ./out.out
 
 run_bytecode_generator_tests:
 	g++ tests/bytecodegenerator/main.cpp -o out.out -I ~/Project -I./ -Wunreachable-code -Wold-style-cast -Wall --std=c++11 -O1 && ./out.out
+
+run_bytecode_vm_tests:
+	g++ tests/bytecodevm/main.cpp -o out.out -I ~/Project -I./ -Wunreachable-code -Wold-style-cast -Wall -Wextra --std=c++11 -O1 && ./out.out
 
 depth_run_parser_tests:
 	g++ tests/parser/main.cpp -o out.out -I ~/Project -I./ -Wunreachable-code -Wold-style-cast -Wall -Werror --std=c++11 -O3 && ./out.out

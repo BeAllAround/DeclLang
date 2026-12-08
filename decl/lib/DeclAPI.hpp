@@ -41,9 +41,14 @@
 
 namespace AstParser {
 
-  // ASTNode declaration of AstParser namespace for the "ObjAstRuntimeFuncDef::ast_node" and objects of the like
+  // ASTNode declaration of the AstParser namespace for the "ObjAstRuntimeFuncDef::ast_node" and objects of the like
   class ASTNode;
 
+}
+
+namespace ByteCodeGenerator {
+    // ByteCodeSection declaration of the ByteCodeGenerator namespace for the "Value::func_section"
+    struct ByteCodeSection;
 }
 
 
@@ -165,6 +170,8 @@ namespace DeclAPI
         Namespace,
 
         AstRuntimeFuncDef,
+
+        ByteCodeSectionFunc,
     };
 
     #define obj_cast reinterpret_cast
@@ -664,6 +671,8 @@ namespace DeclAPI
 
                 FunctionBind function_bind;
 
+                ByteCodeGenerator::ByteCodeSection* func_section; // Weak pointer reference is OK here
+
                 // NOT NEEDED - WE MOVED ONTO the ObjAstRuntime* functionality
                 // void* ast_func_def; // weak pointer reference for the Function definition AST Node
             };
@@ -707,6 +716,8 @@ namespace DeclAPI
             // inline Value(ValueType, void*);
             // ObjAstRuntimeFuncDef doesn't need its respective OBJ_WRAPPER AS THIS IS SOLELY USED BY THE AstVirtualMachine so there will be no pointers hanging or memory leaking
             inline Value(ObjAstRuntimeFuncDef*);
+
+            inline Value(ByteCodeGenerator::ByteCodeSection*);
 
 
             inline Value& operator=(Value&& rvalue) noexcept;
@@ -1730,6 +1741,13 @@ namespace DeclAPI {
         );
     }
 
+     inline Value::Value(ByteCodeGenerator::ByteCodeSection* func_bytecode_section) {
+        type = ValueType::ByteCodeSectionFunc;
+
+        // Assignment OK with Primitives if within a union
+        this->func_section = func_bytecode_section;
+     }
+
 
     inline Value::Value(const Value& lvalue) {
         type = lvalue.type;
@@ -1782,6 +1800,10 @@ namespace DeclAPI {
                new(&obj) SharedPtr(lvalue.obj);
                break;
             }
+            case ValueType::ByteCodeSectionFunc: {
+                this->func_section = lvalue.func_section;
+                break;
+            }
             default:
             {
                 break;
@@ -1825,6 +1847,10 @@ namespace DeclAPI {
             case ValueType::AstRuntimeFuncDef: { // HAVING THE separate/standalone ASTRuntime branch
                new(&obj) SharedPtr(std::move(rvalue.obj));
                break;
+            }
+            case ValueType::ByteCodeSectionFunc: {
+                this->func_section = rvalue.func_section;
+                break;
             }
             /*
             case ValueType::Null: { // BETTER OFF WITH CONDITIONAL JMP BUT IF THIS IS ENABLED, IT IS CONDITIONAL JMP AND INDIRECT JMP
@@ -1924,6 +1950,10 @@ namespace DeclAPI {
                new(&obj) SharedPtr(lvalue.obj);
                break;
             }
+            case ValueType::ByteCodeSectionFunc: {
+                this->func_section = lvalue.func_section;
+                break;
+            }
             default:
             {
                 break;
@@ -2003,6 +2033,11 @@ namespace DeclAPI {
             case ValueType::AstRuntimeFuncDef: { // HAVING THE separate/standalone ASTRuntime branch
                new(&obj) SharedPtr(std::move(rvalue.obj));
                break;
+            }
+            case ValueType::ByteCodeSectionFunc: {
+                // Assignment OK with Primitives if within a union
+                this->func_section = rvalue.func_section;
+                break;
             }
             /*
             case ValueType::Null: {
@@ -2375,6 +2410,7 @@ namespace DeclAPI {
                 break;
             }
             default: {
+                O << "Cannot Print This Object";
                 break;
             }
         }

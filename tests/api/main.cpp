@@ -19,6 +19,8 @@
 
 #include <decl/lib/AstParser.hpp>
 
+#include <decl/lib/ByteCodeGenerator.hpp>
+
 
 using namespace DeclAPI;
 
@@ -1652,6 +1654,67 @@ make: *** [Makefile:11: run_api_tests] Error 1
 
             }
 
+        }
+
+        TEST_BLOCK("DeclAPI::Value Func ByteCodeSection* | Basic Tests") {
+            // Value as ASTNode is, for now, exclusively neeeded for FuncDef so that it can be evaluated by AstEvaluator at runtime
+            using namespace AstParser;
+
+            using namespace ByteCodeGenerator;
+
+            NodeParser node_parser;
+
+            UniquePtr<Context> shrd_context = makeUniqueContext();
+            Context* main_context = obj_cast<Context*>(shrd_context.get());
+            setUpContext(main_context);  
+
+            SmartASTNode node01 = AstGenerator::generateNode(
+                R"(
+                    func func1(a, b) {
+                        return a + b
+                    }
+                )", 
+                main_context
+            );
+
+            
+            Logger::info(node_parser.node_to_string(node01));
+
+            /*
+            // START: SETTING UP ByteCodeGenerator
+            Generator bytecode_generator = Generator();
+
+            // END: SETTING UP ByteCodeGenerartor
+
+            std::string err_message;
+
+
+            assertm("Program Segment MUST be zero", bytecode_generator.current_program_segment == 0);
+            ByteCodeEntry output = bytecode_generator.generateProgram(node01);
+            assertm("Following the bytecode generation, the program Segment MUST assert to zero", bytecode_generator.current_program_segment == 0);
+
+            // std::vector<Instruction>& bytecode = bytecode_generator.bytecode;
+
+
+
+            ProgramSegment& program_segment = bytecode_generator.program_segment;
+
+            for(auto start = program_segment.begin(); start != program_segment.end(); start++) {
+                const std::string& section_name = start->section_name;
+                ByteCodeBuffer& bytecode = start->bytecode;
+
+                std::cout << "section ." << section_name << std::endl;
+
+                for(auto instruction = bytecode.begin(); instruction != bytecode.end(); instruction++) {
+                    std::cout << instruction->to_string_readable(&node_parser) << std::endl;
+                }
+            }
+
+            */
+
+
+
+            // exit(0);
         }
 
 

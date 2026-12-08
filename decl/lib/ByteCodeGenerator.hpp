@@ -16,9 +16,6 @@
 
 #include <decl/lib/AstParser.hpp>
 
-#include <decl/lib/DeclAPI.hpp>
-
-using namespace DeclAPI;
 using namespace AstParser;
 
 namespace ByteCodeGenerator {
@@ -36,6 +33,9 @@ namespace ByteCodeGenerator {
     // Operants
     Add,
     Multiply,
+
+
+    Call,
 
 
     NO_OP,
@@ -67,6 +67,9 @@ namespace ByteCodeGenerator {
       case InstructionOpCode::Return: {
         return "Return";
       }
+      case InstructionOpCode::Call: {
+        return "Call";
+      }
       case InstructionOpCode::Pop_Top: {
         return "Pop_Top";
       }
@@ -80,20 +83,22 @@ namespace ByteCodeGenerator {
 
   struct Instruction {
 
+    InstructionOpCode code {InstructionOpCode::Invalid};
+    offset_type offset {0};
+
+    // TODO: Rearrange from largest to smallest
     // Active Member determined by InstructionOpCode
     union {
       ByteCodePtr jump_to;
       ByteCodePtr call_to;
     };
 
-    offset_type offset {0};
     /*
     Value val; // TODO: Value Maybe? if absolutely indispensable.
     */
     // NOTE: Prefer ASTNode as it already consists of all the (const) literal values needed - parsed and acquired at compile time. E.g. CONST_NUM, CONST_ID, etc.
     ASTNode* ast_node {nullptr};
 
-    InstructionOpCode code {InstructionOpCode::Invalid};
 
 
     Instruction(InstructionOpCode code, offset_type offset) : code {code}, offset{offset} {}
@@ -121,7 +126,13 @@ namespace ByteCodeGenerator {
         (max_width/2) - op_code.size() //  + val.size()
       );
 
-      return left_padding + std::to_string(offset) + " " + op_code + center_padding + node_parser->node_ptr_to_string(ast_node);
+      std::string node_str;
+
+      if(ast_node != nullptr) {
+        node_str = ((ast_node->node_type != NodeType::CONST_ID && ast_node->node_type != NodeType::CONST_NUM) ? std::string("") : node_parser->node_ptr_to_string(ast_node));
+      }
+
+      return left_padding + std::to_string(offset) + " " + op_code + center_padding + node_str;
     }
 
   };
@@ -170,7 +181,8 @@ namespace ByteCodeGenerator {
   using ProgramSegment = std::vector<ByteCodeSection>;
 
   enum class ByteCodeSectionType{
-
+    MAIN,
+    FUNC,
   };
 
   struct ByteCodeSection {
@@ -181,7 +193,10 @@ namespace ByteCodeGenerator {
 
     ByteCodeSectionType type;
 
-    ByteCodeSection(const std::string& section_name, ByteCodeBuffer&& bytecode) : section_name{section_name}, bytecode{std::move(bytecode)} {}
+    ASTNode* ast_node {nullptr}; // TODO: REFACTOR? Instruction also declares ASTNode* ast_node - the only refactor I can think of is pushing a dummy instruction onto the top of the ByteCodeBuffer instance
+
+    ByteCodeSection(const std::string& section_name, ByteCodeBuffer&& bytecode, ByteCodeSectionType type) 
+      : section_name{section_name}, bytecode{std::move(bytecode)}, type {type} {}
 
     ByteCodePtr get_start_of_bytecode() {
       return bytecode.data() + 0;
@@ -189,6 +204,10 @@ namespace ByteCodeGenerator {
 
     ByteCodePtr get_end_of_bytecode() {
       return bytecode.data() + bytecode.size();
+    }
+
+    void set_ast_node(ASTNode* ast_node) {
+      this->ast_node = ast_node;
     }
 
   };
@@ -215,7 +234,8 @@ namespace ByteCodeGenerator {
         // Main Program Segment
         program_segment.push_back(ByteCodeSection(
           "main",
-          ByteCodeBuffer()
+          ByteCodeBuffer(),
+          ByteCodeSectionType::MAIN
         ));
         current_program_segment = 0;
         return generateByteCode(node.get(), true);
@@ -233,10 +253,17 @@ namespace ByteCodeGenerator {
 
             NodeFunction* node_func = node_cast<NodeFunction* >(node);
 
-            program_segment.push_back(ByteCodeSection(
+            ByteCodeSection bytecodesection = ByteCodeSection(
               node_func->function_name,
-              ByteCodeBuffer()
-            ));
+              ByteCodeBuffer(),
+              ByteCodeSectionType::FUNC
+            );
+
+            bytecodesection.set_ast_node(node_func);
+
+            program_segment.push_back(
+              std::move(bytecodesection)
+            );
 
             // TODO: This MIGHT be a problem once we introduce lambdas or similar "higher-order" functions
             // This is OK since functions can only be defined at the TOP LEVEL and this is validated at compile time
@@ -267,6 +294,8 @@ namespace ByteCodeGenerator {
                 current_offset
               )
             );
+
+            // Discarding the value not needed here
 
             return result;
           }
@@ -312,7 +341,7 @@ namespace ByteCodeGenerator {
 
             current_offset += 2;
 
-            // TODO: Emplace?
+            // TODO: emplace_back?
             bytecode.push_back(
               Instruction(
                 InstructionOpCode::Add,
@@ -353,6 +382,7 @@ namespace ByteCodeGenerator {
 
             current_offset += 2;
 
+            // TODO: LoadConstNum
             Instruction instr = Instruction(InstructionOpCode::LoadConst, current_offset);
 
 
@@ -376,7 +406,6 @@ namespace ByteCodeGenerator {
 
             current_offset += 2;
 
-
             Instruction instr = Instruction(InstructionOpCode::LoadVar, current_offset);
 
             /*
@@ -386,6 +415,49 @@ namespace ByteCodeGenerator {
             */
 
             instr.set_ast_node(node_id);
+
+            // TODO: emplace_back
+            bytecode.push_back(std::move(instr));
+
+
+            IF_DISCARD_EXPR;
+
+            return ByteCodeEntry();
+          }
+
+          case NodeType::CALL_FUNC:{
+            NodeFuncCall* node_func_call = node_cast<NodeFuncCall* >(node);
+
+            generateByteCode(
+              node_func_call->callee.get(),
+              false
+            ); // Load Function Name First
+
+            // Then the evaluation of the function arguments
+
+            ListType *list = node_cast<ListType *>(node_func_call->args.get());
+
+            // Evaluate Function Arguments - left to right
+            for(auto start = list->begin(); start != list->end(); start++) {
+              generateByteCode(
+                start->get(),
+                false
+              );
+            }
+
+
+            current_offset += 2;
+
+            Instruction instr = Instruction(InstructionOpCode::Call, current_offset);
+
+
+            /*
+            instr.set_val(
+              node_id->token.get_val()
+            );
+            */
+
+            instr.set_ast_node(node_func_call);
 
             // TODO: emplace_back
             bytecode.push_back(std::move(instr));
