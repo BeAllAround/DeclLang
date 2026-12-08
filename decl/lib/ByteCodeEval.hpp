@@ -215,7 +215,7 @@ namespace ByteCodeEval {
 
   };
 
-  // C++ (Implicit Move Generation)
+  // C++ (Implicit Move Generation) - supported since C++11: Check the assembly for it.
   // Inspired by the naming of stack/call frame
   struct VMFrame {
     StackMachine stack_machine;
