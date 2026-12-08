@@ -44,6 +44,8 @@ int main() {
 
         func1(1, 3)
 
+        func1(2+3, 4+8*10)
+
       )";
 
       ast_generator.set_source(source_code.c_str());
@@ -124,12 +126,10 @@ int main() {
 
       // virtual_machine.clear_main_program();
 
-      /*
       assertm("Following the bytecode execution, program VM Stack MUST be 1 - main_section", 
                 virtual_machine.vm_stack.size() == 1);
       assertm("Following the bytecode execution, the main Program Stack Machine MUST Empty", 
                 virtual_machine.vm_stack.back().stack_machine.size() == 0);
-      */
 
       printValueLn(std::cout, virtual_machine.last_main_value);
 

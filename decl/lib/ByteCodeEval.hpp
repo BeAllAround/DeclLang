@@ -215,6 +215,7 @@ namespace ByteCodeEval {
 
   };
 
+  // C++ (Implicit Move Generation)
   // Inspired by the naming of stack/call frame
   struct VMFrame {
     StackMachine stack_machine;
@@ -231,6 +232,7 @@ namespace ByteCodeEval {
 
     /*
     VMFrame(VMFrame&& other) noexcept {
+        std::cout << "VMFrame(VMFrame&&)" << std::endl;
         stack_machine = std::move(other.stack_machine);
         runtime_scope_frame = std::move(other.runtime_scope_frame);
         byte_code_section = other.byte_code_section;
@@ -291,7 +293,13 @@ namespace ByteCodeEval {
             vm_stack.size() == 1
         );
 
-        // This clears and garbage-collects the main program scope
+        // This clears and garbage-collects the main program scope/section
+        vm_stack.pop_back();
+    }
+
+    void clear_current_section() {
+        // This clears and garbage-collects the current section
+        // Primarily used when clearning up the function section
         vm_stack.pop_back();
     }
 
@@ -315,6 +323,7 @@ namespace ByteCodeEval {
                 // std::cout << current_vmframe->byte_code_section->section_name << std::endl;
                 // std::cout << "stack_machine.size(): " << stack_machine->size() << std::endl;
                 // std::cout << stack_machine << std::endl;
+                // std::cout << current_vmframe->current_bytecode_pos->to_string_readable() << std::endl;
 
                 ByteCodePtr bytecode_instruction = current_vmframe->current_bytecode_pos;
 
@@ -389,6 +398,8 @@ namespace ByteCodeEval {
 
                         // vmframe.stack_machine = StackMachine();
                         // vmframe.stack_machine.stack = StackContainer();
+
+                        current_vmframe->current_bytecode_pos++; // Advance CALL before any mutation of the vm_stack since it triggers the reallocation
 
                         vm_stack.push_back(
                             std::move(vmframe)
@@ -521,10 +532,30 @@ namespace ByteCodeEval {
                             current_vmframe->byte_code_section->type == ByteCodeSectionType::MAIN &&
                             current_vmframe->current_bytecode_pos+1 == current_vmframe->get_end_of_bytecode()
                         ) {
-                            // last_main_value = val;
+                            last_main_value = val;
                         }
 
                         break;
+                    }
+
+                    case InstructionOpCode::Return: {
+                        Value val = stack_machine->pop_and_ret(); // The Reference Counter Implementation ensure that the "return" value stays alive after we clean up the the callee vm_stack frame.
+
+                        // Pop off and destroy the Callee VMFrame
+                        clear_current_section();
+
+                        // For unit testing and debugging purposes
+                        // TODO: Add a macro flag for this
+                        assert(
+                            vm_stack.size() != 0
+                        );
+
+                        // Push the value to the caller stack machine
+                        vm_stack.back().stack_machine.push(
+                            std::move(val)
+                        );
+
+                        goto _CALL;
                     }
                     default: {
                         std::cout << "Invalid Instruction" << std::endl;

@@ -450,7 +450,6 @@ namespace ByteCodeGenerator {
 
             Instruction instr = Instruction(InstructionOpCode::Call, current_offset);
 
-
             /*
             instr.set_val(
               node_id->token.get_val()
