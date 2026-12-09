@@ -597,7 +597,7 @@ namespace ByteCodeEval {
                     case InstructionOpCode::Return: {
                         Value val = stack_machine->pop_and_ret(); // The Reference Counter Implementation ensure that the "return" value stays alive after we clean up the the callee vm_stack frame.
 
-                        // Pop off and destroy the Callee VMFrame
+                        // Pop off and destroy the Callee VMFrame and all of the precending scopes
                         clear_current_func_section();
 
                         assert_dbg(
