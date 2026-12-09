@@ -366,7 +366,7 @@ namespace ByteCodeEval {
             VMFrame* current_vmframe = &vm_stack.back();
             StackMachine* stack_machine = &current_vmframe->stack_machine;
 
-            // std::cout << "_CALL" << std::endl;
+            // std::cout << "_RESUME" << std::endl;
             while(
                 current_vmframe->current_bytecode_pos 
                         != current_vmframe->get_end_of_bytecode()
