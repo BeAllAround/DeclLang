@@ -29,7 +29,14 @@ using namespace ByteCodeGenerator;
 using namespace DeclAPI;
 
 
+#ifdef _DECL_BYTE_CODE_EVAL_DEBUGGING_ENABLED
+#define assert_dbg assert
+#else
+#define assert_dbg(x) (void)(x)
+#endif
+
 namespace ByteCodeEval {
+
   inline Value plus(const LexAnalysis::Token& token, const Value& left, const Value& right) {
 
       /*
@@ -126,13 +133,14 @@ namespace ByteCodeEval {
       return Null();
 
   }
-}
+
+} // namespace ByteCodeEval
 
 namespace ByteCodeEval {
 
   // THE ENUM THAT USED TO IDENTIFY A SCOPE FROM THE std::vector<RuntimeScopeFrame> runtime_scope_stack
   enum class RuntimeScopeWhence {
-    TOP_LEVEL, // Global variables, functions, and built-in vars, namespaces and functions
+    TOP_LEVEL, // Main Scope (Global) variables, functions, and built-in vars, namespaces and functions
     IF,
     WHILE,
     FUNCTION,
@@ -147,7 +155,10 @@ namespace ByteCodeEval {
       RuntimeScopeWhence scope_whence;
       scope_table scope;
 
-      RuntimeScopeFrame() {}
+      // Used for the while block to idenfity where we jump to once the break or continue keyword is executed. This method is highly ineffecient since it involves scope unwinding until we get to the first while block to break out of.
+      ByteCodePtr instruction {nullptr};
+
+      RuntimeScopeFrame() = default;
 
       RuntimeScopeFrame(RuntimeScopeWhence whence) : scope_whence{whence} {}
 
@@ -166,6 +177,10 @@ namespace ByteCodeEval {
 
       scope_table::iterator find(size_t symbol_ref) {
         return scope.find(symbol_ref);
+      }
+
+      void set_bytecode_instruction(ByteCodePtr instruction) {
+        this->instruction = instruction;
       }
 
   };
@@ -200,7 +215,7 @@ namespace ByteCodeEval {
 
     Value pop_and_ret() {
 
-        assert(stack.size() != 0); // For unit testing
+        assert_dbg(stack.size() != 0);
 
         Value v = std::move(stack.back()); // Move it first since the pop invokes the destructor
 
@@ -218,9 +233,9 @@ namespace ByteCodeEval {
   // C++ (Implicit Move Generation) - supported since C++11: Check the assembly for it.
   // Implicit Move Generation is applied for all members that are specialized containers considering they are "moveable" as well
   // Inspired by the naming of stack/call frame
+  // Used for function (section) calls but not for scopes since the if/while and other blocks need separate scopes as well.
   struct VMFrame {
     StackMachine stack_machine;
-    RuntimeScopeFrame runtime_scope_frame;
 
     ByteCodeSection* byte_code_section {nullptr};
     ByteCodePtr current_bytecode_pos {nullptr}; // Keeping track of where the execution of a section left off via pointer increment
@@ -245,10 +260,14 @@ namespace ByteCodeEval {
 
   using VMStack = std::vector<VMFrame>;
 
+  // Used separately for scopes for any kind of Block - whether that is a FUNCTION, IF_BLOCK, WHILE_BLOCK, etc. Check out RuntimeScopeWhence enumerations for more.
+  using ScopeStack = std::vector<RuntimeScopeFrame>;
+
   class ByteCodeVM {
     public:
 
     VMStack vm_stack;
+    ScopeStack scope_stack; // A separate stack for scopes allows us to easily clean up, unwind, garbage-collect all scopes. Due to the scope unwinding, we are easily return out of functions while garbage collecting all of the previous/nested scopes leading up to that point.
     Value last_main_value; // NOTE FOR UNIT TESTING PURPOSES
 
     ByteCodeVM() = default;
@@ -264,16 +283,22 @@ namespace ByteCodeEval {
         vm_stack.push_back(
             std::move(vmframe)
         );
+
+        scope_stack.push_back(
+            RuntimeScopeFrame(RuntimeScopeWhence::TOP_LEVEL)
+        );
     }
 
     void define_function_section(ByteCodeSection* func_section) {
-        assert(
-            vm_stack.size() == 1 // Main program MUST BE SET UP since this is where the function definitions and built-in definitions reside
+        assert_dbg(
+            vm_stack.size() == 1 && // Main program MUST BE SET UP since this is where the function definitions and built-in definitions reside
+            scope_stack.size() == 1 // Definitions reside in the scope_back item
         );
 
-        RuntimeScopeFrame& runtime_scope = vm_stack.back().runtime_scope_frame;
+        RuntimeScopeFrame& runtime_scope = scope_stack.back();
 
-        assert(
+        assert_dbg(
+            runtime_scope.scope_whence == RuntimeScopeWhence::TOP_LEVEL &&
             func_section->type == ByteCodeSectionType::FUNC &&
             func_section->ast_node != nullptr
         ); // Ensure it is a Function Section
@@ -290,28 +315,54 @@ namespace ByteCodeEval {
 
     void clear_main_program() {
         // Main section of the program is always present at vm_stack.at(0)
-        assert(
-            vm_stack.size() == 1
+        assert_dbg(
+            vm_stack.size() == 1 &&
+            scope_stack.size() == 1 &&
+            scope_stack.back().scope_whence == RuntimeScopeWhence::TOP_LEVEL
         );
 
-        // This clears and garbage-collects the main program scope/section
         vm_stack.pop_back();
+        // This clears and garbage-collects the main program scope/section
+        scope_stack.pop_back();
     }
 
-    void clear_current_section() {
-        // This clears and garbage-collects the current section
+    void clear_current_func_section() {
         // Primarily used when clearning up the function section
         vm_stack.pop_back();
+
+        size_t number_of_scopes_to_clear = 0;
+
+        // This clears and garbage-collects the function scope with all of its nested scopes
+        // This is done so that the function can return, still garbage-collect all of its existing/current scopes
+        for(size_t i = scope_stack.size(); i > 0; i--) {
+            RuntimeScopeFrame& runtime_scope = scope_stack[i - 1];
+
+            // First function scope found wins!
+            if(runtime_scope.scope_whence == RuntimeScopeWhence::FUNCTION) {
+                number_of_scopes_to_clear++; // Including the function scope
+                break;
+            } else {
+                number_of_scopes_to_clear++; // Clean up other scopes
+            }
+
+        }
+
+        // Clean up and garbabe-collect all of the nested scope from the back
+        for(size_t i = 0; i < number_of_scopes_to_clear; i++) {
+            scope_stack.pop_back();
+        }
+
+
     }
 
 
     void execute() {
 
         while(true) {
-            _CALL: {}
+            RESUME: {}
 
             // CAUTION: Upon the vm_stack reallocation, these pointer addresses are moved and WILL RESULT IN SEGMATION DUMPED unless treated carefully
-            // MAKE SURE TO ALWAYS JUMP TO _CALL AFTER ANY MUTATION OF vm_stack such as push_back and similar.
+            // MAKE SURE TO ALWAYS JUMP TO RESUME AFTER ANY MUTATION OF vm_stack such as push_back and similar.
             VMFrame* current_vmframe = &vm_stack.back();
             StackMachine* stack_machine = &current_vmframe->stack_machine;
 
@@ -363,7 +414,7 @@ namespace ByteCodeEval {
                         );
 
                         // Making sure that the number of arguments provided match with the callee
-                        assert(
+                        assert_dbg(
                             args.size() == params_list->size()
                         );
 
@@ -377,7 +428,7 @@ namespace ByteCodeEval {
                         for(auto start = params_list->begin(); start != params_list->end(); start++) {
                             NodeId* node_id = node_cast<NodeId*>(start->get());
 
-                            assert(node_id->symbol_ref != 0);
+                            assert_dbg(node_id->symbol_ref != 0);
 
                             // TODO: At some point, we must address the performance issue of "args + scope" double copying - vector insert + hash table insert
                             runtime_scope_frame.insert_def_entry(
@@ -395,7 +446,7 @@ namespace ByteCodeEval {
 
                         vmframe.byte_code_section = func_section;
                         vmframe.current_bytecode_pos = func_section->get_start_of_bytecode();
-                        vmframe.runtime_scope_frame = std::move(runtime_scope_frame);
+
 
                         // vmframe.stack_machine = StackMachine();
                         // vmframe.stack_machine.stack = StackContainer();
@@ -406,10 +457,14 @@ namespace ByteCodeEval {
                             std::move(vmframe)
                         );
 
+                        scope_stack.push_back(
+                            std::move(runtime_scope_frame)
+                        );
+
                         // PROVES THE CAUTION ABOVE
                         // stack_machine = &vm_stack.at(0).stack_machine;
 
-                        goto _CALL;
+                        goto RESUME;
 
                     }
 
@@ -452,8 +507,8 @@ namespace ByteCodeEval {
                         bool var_found = false;
                         // TODO: WRITE THIS LOOP AS POINTER INCREMENT AND DECREMENT FOR BETTER/EXTRA PERFORMANCE - CONFIRM THAT THIS IS THE CASE FOR RBEGIN() SO THAT THERE IS A PERFORMANCE IMPROVEMENT
                         // See: https://en.cppreference.com/cpp/container/vector/rbegin
-                        for(size_t i = vm_stack.size(); i > 0; i--) {
-                            RuntimeScopeFrame& runtime_scope = vm_stack[i - 1].runtime_scope_frame;
+                        for(size_t i = scope_stack.size(); i > 0; i--) {
+                            RuntimeScopeFrame& runtime_scope = scope_stack[i - 1];
                             scope_table::iterator def_entry = runtime_scope.find(node_id->symbol_ref);
 
                             // The first variable found wins.
@@ -523,8 +578,8 @@ namespace ByteCodeEval {
                     // END: OPERATIONS
 
                     case InstructionOpCode::Pop_Top: {
-                        // FOR UNIT TESTING PURPOSES
-                        assert(stack_machine->size() != 0);
+
+                        assert_dbg(stack_machine->size() != 0);
 
                         Value val = stack_machine->pop_and_ret();
 
@@ -543,11 +598,9 @@ namespace ByteCodeEval {
                         Value val = stack_machine->pop_and_ret(); // The Reference Counter Implementation ensure that the "return" value stays alive after we clean up the the callee vm_stack frame.
 
                         // Pop off and destroy the Callee VMFrame
-                        clear_current_section();
+                        clear_current_func_section();
 
-                        // For unit testing and debugging purposes
-                        // TODO: Add a macro flag for this
-                        assert(
+                        assert_dbg(
                             vm_stack.size() != 0
                         );
 
@@ -556,7 +609,7 @@ namespace ByteCodeEval {
                             std::move(val)
                         );
 
-                        goto _CALL;
+                        goto RESUME;
                     }
                     default: {
                         std::cout << "Invalid Instruction" << std::endl;
@@ -581,7 +634,7 @@ namespace ByteCodeEval {
   };
 
 
-}
+} // namespace ByteCodeEval
 
 
 

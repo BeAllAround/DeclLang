@@ -19,6 +19,7 @@
 # We also get these false positives with ska::detailv3::sherwood_v3_table and ::rehash(unsigned long), however, this is not an indication of a real bug in your program or of undefined behavior that will bite you in practice; the library is written this way deliberately for speed and is widely used.
 
 # Runtime Diagnostics: -fsanitize=address,undefined
+# -Wall -Wextra
 
 
 run_lexer_tests:

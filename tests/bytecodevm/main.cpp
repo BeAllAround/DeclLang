@@ -12,6 +12,8 @@
 
 #define _DECL_API_IGNORE_UNINIT
 
+#define _DECL_BYTE_CODE_EVAL_DEBUGGING_ENABLED
+
 #include <decl/lib/ByteCodeEval.hpp>
 
 
@@ -130,6 +132,12 @@ int main() {
                 virtual_machine.vm_stack.size() == 1);
       assertm("Following the bytecode execution, the main Program Stack Machine MUST Empty", 
                 virtual_machine.vm_stack.back().stack_machine.size() == 0);
+      assertm("Following the bytecode execution, the main Program Scope MUST 1 - main_section", 
+                virtual_machine.scope_stack.size() == 1 &&
+                virtual_machine.scope_stack.back().scope_whence == RuntimeScopeWhence::TOP_LEVEL
+              );
+
+      virtual_machine.clear_main_program();
 
       printValueLn(std::cout, virtual_machine.last_main_value);
 
