@@ -267,7 +267,7 @@ namespace ByteCodeEval {
     public:
 
     VMStack vm_stack;
-    ScopeStack scope_stack; // A separate stack for scopes allows us to easily clean up, unwind, garbage-collect all scopes. Due to the scope unwinding, we are easily return out of functions while garbage collecting all of the previous/nested scopes leading up to that point.
+    ScopeStack scope_stack; // Scope-stack unwinding: a separate stack for scopes allows us to easily clean up, unwind, garbage-collect all scopes. Due to the scope unwinding, we are easily return out of functions while garbage collecting all of the previous/nested scopes leading up to that point.
     Value last_main_value; // NOTE FOR UNIT TESTING PURPOSES
 
     ByteCodeVM() = default;
