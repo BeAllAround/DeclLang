@@ -272,7 +272,7 @@ namespace ByteCodeEval {
 
     ByteCodeVM() = default;
 
-    void set_main_section(ByteCodeSection* main_section) {
+    void set_up_main_section(ByteCodeSection* main_section) {
         // vm_stack.reserve(100); // See the CAUTION below
 
         VMFrame vmframe;
@@ -287,6 +287,13 @@ namespace ByteCodeEval {
         scope_stack.push_back(
             RuntimeScopeFrame(RuntimeScopeWhence::TOP_LEVEL)
         );
+    }
+
+    void set_up_function_sections(ProgramSegment& program_segment) {
+        // Function Sections of a Program_Segment start from 1
+        for(size_t i = 1; i < program_segment.size(); i++) {
+            this->define_function_section(&program_segment[i]);
+        }
     }
 
     void define_function_section(ByteCodeSection* func_section) {
@@ -583,6 +590,7 @@ namespace ByteCodeEval {
 
                         Value val = stack_machine->pop_and_ret();
 
+                        #ifdef _DECL_BYTE_CODE_EVAL_DEBUGGING_ENABLED
                         // FOR UNIT TESTING PURPOSES
                         if(
                             current_vmframe->byte_code_section->type == ByteCodeSectionType::MAIN &&
@@ -590,6 +598,7 @@ namespace ByteCodeEval {
                         ) {
                             last_main_value = val;
                         }
+                        #endif
 
                         break;
                     }
