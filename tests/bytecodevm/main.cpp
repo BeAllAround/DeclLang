@@ -37,7 +37,7 @@ void displayByteCode(ProgramSegment& program_segment, NodeParser* node_parser_pt
     
     std::cout << "section ." << section_name << std::endl;
     for(auto instruction = bytecode.begin(); instruction != bytecode.end(); instruction++) {
-      std::cout << instruction->to_string_readable(node_parser_ptr) << std::endl;
+      std::cout << instruction->to_string_readable() << std::endl;
     }
 
   }

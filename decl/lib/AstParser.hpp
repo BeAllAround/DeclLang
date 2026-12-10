@@ -2479,6 +2479,7 @@ namespace AstParser {
 
               SmartASTNode left_store_subscript = make_node<NodeStoreMember>(op_token.token);
 
+              // At this point, this node is not NodeAssignment anymore. It becomes NodeStoreMember
               NodeStoreMember* raw_left_store_subscript = node_cast<NodeStoreMember*>(left_store_subscript.get());
 
               raw_left_store_subscript->obj_or_expr = std::move(get_member_node->obj_or_expr);

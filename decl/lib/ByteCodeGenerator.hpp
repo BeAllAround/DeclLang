@@ -42,7 +42,19 @@ namespace ByteCodeGenerator {
 
     Pop_Top,
 
+
     Return,
+
+    Assign,
+
+    Decl,
+
+    EqualsTo,
+
+    JUMP_IF_FALSE,
+
+    START_BLOCK,
+    END_BLOCK,
 
     Invalid,
   };
@@ -73,6 +85,27 @@ namespace ByteCodeGenerator {
       case InstructionOpCode::Pop_Top: {
         return "Pop_Top";
       }
+      case InstructionOpCode::Assign: {
+        return "Assign";
+      }
+      case InstructionOpCode::Decl: {
+        return "Decl";
+      }
+
+      case InstructionOpCode::EqualsTo: {
+        return "EqualsTo";
+      }
+
+      case InstructionOpCode::JUMP_IF_FALSE: {
+        return "JUMP_IF_FALSE";
+      }
+
+      case InstructionOpCode::START_BLOCK: {
+        return "START_BLOCK";
+      }
+      case InstructionOpCode::END_BLOCK: {
+        return "END_BLOCK";
+      }
 
       default: {
         return ""; // nullptr
@@ -87,10 +120,7 @@ namespace ByteCodeGenerator {
     offset_type offset {0};
 
     // TODO: Rearrange from largest to smallest
-    // Active Member determined by InstructionOpCode
-    union {
-      ByteCodePtr jump_to;
-    };
+    offset_type jump_to {0};
 
     /*
     Value val; // TODO: Value Maybe? if absolutely indispensable.
@@ -107,7 +137,61 @@ namespace ByteCodeGenerator {
       ast_node = ast_to_set;
     }
 
-    std::string to_string_readable(NodeParser* node_parser) {
+    // Much simpler than node_parser->node_to_string()
+    // Used to diplay primitive nodes such as CONST_NUM, CONST_ID, ETC. in their "flat" form as opposed to nested.
+    std::string stringify_op(ASTNode* node) {
+
+      // The instruction type takes priority
+      if(code == InstructionOpCode::JUMP_IF_FALSE) {
+        return "(jump to " + std::to_string(jump_to) + ")";
+
+      }
+
+      if(ast_node == nullptr) {
+        return "";
+      }
+
+      NodeType type = node->node_type;
+
+      switch(type) {
+        case NodeType::CONST_ID: {
+          NodeId* node_id = node_cast<NodeId*>(node);
+          return node_id->token.get_val();
+        }
+        case NodeType::CONST_NUM: {
+          NodeNum* node_num = node_cast<NodeNum*>(node);
+          return node_num->token.get_val();
+        }
+        case NodeType::OP_ASSIGNMENT: {
+          NodeAssignment* node_assignment = node_cast<NodeAssignment*>(node);
+
+          assert(
+            node_assignment->left.get()->node_type ==
+            NodeType::CONST_ID
+          );
+
+          return "(" + 
+                  node_assignment->left.get()->token.get_val()
+                +")";
+
+        }
+        case NodeType::DECL: {
+          NodeDecl* node_decl = node_cast<NodeDecl*>(node);
+
+          return "decl(" + node_decl->decl_name + ")";
+        }
+        case NodeType::OP_EQUAL_TO: {
+          return "(==)";
+        }
+        default: {
+          break;
+        }
+      }
+
+      return "";
+    }
+
+    std::string to_string_readable() {
       const size_t max_width = 40; // Note: It must be an even number
       std::string offset_string = std::to_string(offset);
 
@@ -125,11 +209,7 @@ namespace ByteCodeGenerator {
         (max_width/2) - op_code.size() //  + val.size()
       );
 
-      std::string node_str;
-
-      if(ast_node != nullptr) {
-        node_str = ((ast_node->node_type != NodeType::CONST_ID && ast_node->node_type != NodeType::CONST_NUM) ? std::string("") : node_parser->node_ptr_to_string(ast_node));
-      }
+      std::string node_str = stringify_op(ast_node);
 
       return left_padding + std::to_string(offset) + " " + op_code + center_padding + node_str;
     }
@@ -287,7 +367,7 @@ namespace ByteCodeGenerator {
             // Offset is just the instruction index in our case since we are using the buffer of fixed-size instruction structs
             // Note that these indexes are zero-based too. That is why we are getting the bytecode.size() before the bytecode.push_back
 
-            size_t offset = bytecode.size();
+            offset_type offset = bytecode.size();
 
             bytecode.push_back(
               Instruction(
@@ -300,6 +380,8 @@ namespace ByteCodeGenerator {
 
             return result;
           }
+
+          // START: BLOCKS
           case NodeType::BLOCK: {
             NodeBlock* node_block = node_cast<NodeBlock*>(node);
 
@@ -330,6 +412,81 @@ namespace ByteCodeGenerator {
             return result;
 
           }
+
+          case NodeType::CONDITIONAL_SEQUENCE: {
+
+            NodeConditionalSequence* conditional_seq = node_cast<NodeConditionalSequence*>(node);
+            
+            ListType* seq_list = conditional_seq->body.get();
+
+            std::vector<size_t> jump_tos_indexes;
+
+            // Note that the conditional sequence always starts with the if statement
+            if(seq_list->size() != 0) {
+              ASTNode* node_conditional_block = seq_list->at(0).get();
+
+              NodeType type = node_conditional_block->node_type;
+
+              NodeIfBlock* node_if_block = node_cast<NodeIfBlock*>(node_conditional_block);
+
+              ListType* body_list = node_if_block->body.get();
+
+
+              bytecode.push_back(Instruction(
+                  InstructionOpCode::START_BLOCK,
+                  bytecode.size()
+                )
+              );
+
+              // Generate Bytecode for the if condition
+              generateByteCode(
+                node_if_block->condition.get(),
+                false
+              );
+
+              offset_type offset = bytecode.size();
+
+              Instruction instr = Instruction(
+                InstructionOpCode::JUMP_IF_FALSE,
+                offset
+              );
+
+              bytecode.push_back(
+                std::move(instr)
+              );
+
+              // The reason why we cannot grab the instr pointer is due to the bytecode buffer reallocation and resulting in UB.
+              // USE the size_t instruction index
+              // size_t jump_if_false_instr_index = bytecode.size() - 1; // Just pushed back
+
+              jump_tos_indexes.push_back(bytecode.size() - 1);
+
+              for(size_t block_i = 0; block_i < body_list->size(); block_i++) {
+                generateByteCode(
+                  body_list->at(block_i).get(),
+                  true // Considered another scope/block at this point
+                );
+              }
+
+              bytecode.at(jump_tos_indexes.back()).jump_to = bytecode.size(); // Jumping to END_BLOCK essentially
+
+              bytecode.push_back(Instruction(
+                  InstructionOpCode::END_BLOCK,
+                  bytecode.size()
+                )
+              );
+                  
+              return ByteCodeEntry();
+
+
+            }
+
+
+            return ByteCodeEntry();
+          }
+
+          // END: BLOCKS
+
           // START: OPERATORS
           case NodeType::OP_ADDITIVE: {
 
@@ -365,7 +522,7 @@ namespace ByteCodeGenerator {
             // NOTE: In case of left or right error handling or simliar - having it as RuntimeEntry
 
 
-            size_t offset = bytecode.size();
+            offset_type offset = bytecode.size();
 
             bytecode.push_back(
               Instruction(
@@ -378,13 +535,40 @@ namespace ByteCodeGenerator {
 
             return ByteCodeEntry();
           }
+
+          case NodeType::OP_EQUAL_TO: {
+            NodeEqualTo* node_equal_to = node_cast<NodeEqualTo*>(node);
+
+            ByteCodeEntry left = generateByteCode(node_equal_to->left.get(), false);
+            ByteCodeEntry right = generateByteCode(node_equal_to->right.get(), false);
+
+            offset_type offset = bytecode.size();
+
+            Instruction instr = Instruction(
+              InstructionOpCode::EqualsTo,
+              offset
+            );
+
+            instr.set_ast_node(node_equal_to);
+
+            bytecode.push_back(
+              std::move(instr)
+            );
+
+            IF_DISCARD_EXPR;
+
+            return ByteCodeEntry();
+          }
           // END: OPERATORS
+
+
+
           case NodeType::CONST_NUM: {
             NodeNum* node_num = node_cast<NodeNum*>(node);
             // num_type num_val = node_num->num_val;
 
 
-            size_t offset = bytecode.size();
+            offset_type offset = bytecode.size();
 
             // TODO: LoadConstNum
             Instruction instr = Instruction(
@@ -393,12 +577,6 @@ namespace ByteCodeGenerator {
 
 
             instr.set_ast_node(node_num);
-
-            /*
-            instr.set_val(
-              makeNumber(num_val)
-            );
-            */
 
             // TODO: emplace_back
             bytecode.push_back(std::move(instr));
@@ -414,12 +592,6 @@ namespace ByteCodeGenerator {
 
             Instruction instr = Instruction(InstructionOpCode::LoadVar, offset);
 
-            /*
-            instr.set_val(
-              node_id->token.get_val()
-            );
-            */
-
             instr.set_ast_node(node_id);
 
             // TODO: emplace_back
@@ -431,6 +603,58 @@ namespace ByteCodeGenerator {
             return ByteCodeEntry();
           }
 
+          case NodeType::DECL: {
+            NodeDecl* node_decl = node_cast<NodeDecl*>(node);
+
+            generateByteCode(
+              node_decl->expression.get(),
+              false
+            );
+
+
+            offset_type offset = bytecode.size();
+
+            Instruction instr = Instruction(InstructionOpCode::Decl, offset);
+
+
+            instr.set_ast_node(node_decl);
+
+            bytecode.push_back(std::move(instr));
+
+            // Discarding the value not needed here since the declaration pops off the top and is part of the runtime scope to be cleaned up (garbage-collected)
+
+            return ByteCodeEntry();
+
+          }
+          case NodeType::OP_ASSIGNMENT: {
+            // Expression assignment is evaluted from right to left
+            NodeAssignment* node_assignment = node_cast<NodeAssignment*>(node);
+
+            generateByteCode(
+              node_assignment->right.get(),
+              false
+            );
+
+            assert(
+              node_assignment->left.get()->node_type ==
+              NodeType::CONST_ID
+            );
+
+            offset_type offset = bytecode.size();
+
+            Instruction instr = Instruction(InstructionOpCode::Assign, offset);
+
+
+            instr.set_ast_node(node_assignment);
+
+            bytecode.push_back(std::move(instr));
+
+
+            // In Decl, (a=1) evaluates to 1 so that's why explicit discarding is needed
+            IF_DISCARD_EXPR;
+
+            return ByteCodeEntry();
+          }
           case NodeType::CALL_FUNC:{
             NodeFuncCall* node_func_call = node_cast<NodeFuncCall* >(node);
 
@@ -452,15 +676,9 @@ namespace ByteCodeGenerator {
             }
 
 
-            size_t offset = bytecode.size();
+            offset_type offset = bytecode.size();
 
             Instruction instr = Instruction(InstructionOpCode::Call, offset);
-
-            /*
-            instr.set_val(
-              node_id->token.get_val()
-            );
-            */
 
             instr.set_ast_node(node_func_call);
 

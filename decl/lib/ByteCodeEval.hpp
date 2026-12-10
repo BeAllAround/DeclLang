@@ -232,8 +232,9 @@ namespace ByteCodeEval {
 
   // C++ (Implicit Move Generation) - supported since C++11: Check the assembly for it.
   // Implicit Move Generation is applied for all members that are specialized containers considering they are "moveable" as well
-  // Inspired by the naming of stack/call frame
+  // Inspired by the naming of stack call frame
   // Used for function (section) calls but not for scopes since the if/while and other blocks need separate scopes as well.
+  // The terms: scope and block are interchangeable here.
   struct VMFrame {
     StackMachine stack_machine;
 
@@ -241,6 +242,10 @@ namespace ByteCodeEval {
     ByteCodePtr current_bytecode_pos {nullptr}; // Keeping track of where the execution of a section left off via pointer increment
 
     VMFrame() = default;
+
+    ByteCodePtr get_start_of_bytecode() {
+        return byte_code_section->get_start_of_bytecode();
+    }
 
     ByteCodePtr get_end_of_bytecode() {
         return byte_code_section->get_end_of_bytecode();
@@ -261,6 +266,7 @@ namespace ByteCodeEval {
   using VMStack = std::vector<VMFrame>;
 
   // Used separately for scopes for any kind of Block - whether that is a FUNCTION, IF_BLOCK, WHILE_BLOCK, etc. Check out RuntimeScopeWhence enumerations for more.
+  // The terms: scope and block are interchangeable here.
   using ScopeStack = std::vector<RuntimeScopeFrame>;
 
   class ByteCodeVM {

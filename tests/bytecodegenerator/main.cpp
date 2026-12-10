@@ -47,6 +47,17 @@ int main() {
 
       a + b;
 
+      a = b + a;
+
+      decl b1 = 1 * 18 * 10;
+
+
+      b == a;
+
+      if(c == c) {
+        1 + 1
+      }
+
       )";
 
       ast_generator.set_source(source_code.c_str());
@@ -98,7 +109,7 @@ int main() {
         std::cout << "section ." << section_name << std::endl;
 
         for(auto instruction = bytecode.begin(); instruction != bytecode.end(); instruction++) {
-          std::cout << instruction->to_string_readable(&node_parser) << std::endl;
+          std::cout << instruction->to_string_readable() << std::endl;
         }
 
       }
