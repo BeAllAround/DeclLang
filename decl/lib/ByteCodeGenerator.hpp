@@ -164,11 +164,10 @@ namespace ByteCodeGenerator {
   // This criteria is acceptable due to the way stack machine pops() and pushes() ending up with the last evaluated value at the top of the stack
   // SANITY CHECK: Stack should always "assert" to the lenght of 0 (should be empty) once the program has been fully evaluated (executed).
   #define IF_DISCARD_EXPR  if(discard_expr) { \
-              current_offset += 2;            \
               bytecode.push_back(             \
                 Instruction(                  \
                   InstructionOpCode::Pop_Top, \
-                  current_offset              \
+                  bytecode.size()             \
                 )                             \
               );                              \
             }                                 \
@@ -188,6 +187,7 @@ namespace ByteCodeGenerator {
 
     std::string section_name;
 
+    // Buffer of fixed-size instruction structs
     ByteCodeBuffer bytecode;
 
     ByteCodeSectionType type;
@@ -217,7 +217,6 @@ namespace ByteCodeGenerator {
       size_t current_program_segment {0}; // Because the cannot have push and pop for the program_segment as it needs to be persistent we keep track of it via this count
 
       Context* context { nullptr };
-      size_t current_offset {0};
 
       Generator() = default;
 
@@ -285,12 +284,15 @@ namespace ByteCodeGenerator {
 
             ByteCodeEntry result = generateByteCode(node_return->expression.get(), false);
 
-            current_offset += 2;
+            // Offset is just the instruction index in our case since we are using the buffer of fixed-size instruction structs
+            // Note that these indexes are zero-based too. That is why we are getting the bytecode.size() before the bytecode.push_back
+
+            size_t offset = bytecode.size();
 
             bytecode.push_back(
               Instruction(
                 InstructionOpCode::Return,
-                current_offset
+                offset
               )
             );
 
@@ -338,13 +340,14 @@ namespace ByteCodeGenerator {
             ByteCodeEntry right = generateByteCode(node_additive->right.get(), false);
             // NOTE: In case of left or right error handling or simliar - having it as RuntimeEntry
 
-            current_offset += 2;
+
+            size_t offset = bytecode.size();
 
             // TODO: emplace_back?
             bytecode.push_back(
               Instruction(
                 InstructionOpCode::Add,
-                current_offset
+                offset
               )
             );
 
@@ -361,12 +364,13 @@ namespace ByteCodeGenerator {
             ByteCodeEntry right = generateByteCode(node_multiply->right.get(), false);
             // NOTE: In case of left or right error handling or simliar - having it as RuntimeEntry
 
-            current_offset += 2;
+
+            size_t offset = bytecode.size();
 
             bytecode.push_back(
               Instruction(
                 InstructionOpCode::Multiply,
-                current_offset
+                offset
               )
             );
 
@@ -379,10 +383,13 @@ namespace ByteCodeGenerator {
             NodeNum* node_num = node_cast<NodeNum*>(node);
             // num_type num_val = node_num->num_val;
 
-            current_offset += 2;
+
+            size_t offset = bytecode.size();
 
             // TODO: LoadConstNum
-            Instruction instr = Instruction(InstructionOpCode::LoadConst, current_offset);
+            Instruction instr = Instruction(
+                                  InstructionOpCode::LoadConst,
+                                  offset);
 
 
             instr.set_ast_node(node_num);
@@ -403,9 +410,9 @@ namespace ByteCodeGenerator {
           case NodeType::CONST_ID: {
             NodeId* node_id = node_cast<NodeId *> (node);
 
-            current_offset += 2;
+            size_t offset = bytecode.size();
 
-            Instruction instr = Instruction(InstructionOpCode::LoadVar, current_offset);
+            Instruction instr = Instruction(InstructionOpCode::LoadVar, offset);
 
             /*
             instr.set_val(
@@ -445,9 +452,9 @@ namespace ByteCodeGenerator {
             }
 
 
-            current_offset += 2;
+            size_t offset = bytecode.size();
 
-            Instruction instr = Instruction(InstructionOpCode::Call, current_offset);
+            Instruction instr = Instruction(InstructionOpCode::Call, offset);
 
             /*
             instr.set_val(
