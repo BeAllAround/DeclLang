@@ -451,7 +451,7 @@ namespace ByteCodeEval {
                         // vmframe.stack_machine = StackMachine();
                         // vmframe.stack_machine.stack = StackContainer();
 
-                        current_vmframe->current_bytecode_pos++; // Advance CALL before any mutation of the vm_stack since it triggers the reallocation
+                        current_vmframe->current_bytecode_pos++; // Advance the CALL instruction before any mutation of the vm_stack since it triggers the reallocation
 
                         vm_stack.push_back(
                             std::move(vmframe)
@@ -596,6 +596,11 @@ namespace ByteCodeEval {
 
                     case InstructionOpCode::Return: {
                         Value val = stack_machine->pop_and_ret(); // The Reference Counter Implementation ensure that the "return" value stays alive after we clean up the the callee vm_stack frame.
+
+                        // It is critical that the stack_machine of the current section must be empty after the final RET pops
+                        assert_dbg(
+                            stack_machine->size() == 0
+                        );
 
                         // Pop off and destroy the Callee VMFrame and all of the precending scopes
                         clear_current_func_section();
