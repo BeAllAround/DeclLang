@@ -627,7 +627,7 @@ namespace ByteCodeGenerator {
 
           }
           case NodeType::OP_ASSIGNMENT: {
-            // Expression assignment is evaluted from right to left
+            // Assignment expression is evaluted from right to left
             NodeAssignment* node_assignment = node_cast<NodeAssignment*>(node);
 
             generateByteCode(
