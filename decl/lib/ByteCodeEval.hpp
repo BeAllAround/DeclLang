@@ -620,6 +620,7 @@ namespace ByteCodeEval {
                     break;
                    }
 
+                   // Assignment Expression evaluated from right to left.
                    case InstructionOpCode::Assign: {
                     ASTNode* node = current_vmframe->current_bytecode_pos->ast_node;
                     NodeAssignment* node_assign = node_cast<NodeAssignment*>(node);
