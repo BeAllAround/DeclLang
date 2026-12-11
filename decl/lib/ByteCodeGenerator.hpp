@@ -502,7 +502,7 @@ namespace ByteCodeGenerator {
               );
 
               // Scope should be pushed onto the top after the condition bytecode
-              // This generates more efficient code
+              // This generates more efficient code in terms of the lookup of variables that are part of the condition.
               bytecode.push_back(Instruction(
                   InstructionOpCode::START_IF_BLOCK,
                   bytecode.size()
