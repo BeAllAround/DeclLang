@@ -28,7 +28,7 @@ namespace ByteCodeGenerator {
 
   enum class InstructionOpCode {
     LoadVar,
-    LoadConst,
+    LoadNumConst,
 
     // Operants
     Add,
@@ -51,10 +51,26 @@ namespace ByteCodeGenerator {
 
     EqualsTo,
 
+    LessThan,
+
     JUMP_IF_FALSE,
 
-    START_BLOCK,
-    END_BLOCK,
+    START_IF_BLOCK,
+    END_IF_BLOCK,
+
+    START_WHILE_BLOCK,
+    END_WHILE_BLOCK,
+
+    JUMP_BACKWARDS,
+
+
+    COPY, // This operation pushes the top value of the stack onto the stack. That is why it is a copy.
+
+
+    POP_JUMP_IF_TRUE, // Logical OR 
+    POP_JUMP_IF_FALSE, // Logical AND
+
+    JUMP_WHILE_IF_TRUE,
 
     Invalid,
   };
@@ -65,8 +81,8 @@ namespace ByteCodeGenerator {
       case InstructionOpCode::LoadVar: {
         return "LoadVar";
       }
-      case InstructionOpCode::LoadConst: {
-        return "LoadConst";
+      case InstructionOpCode::LoadNumConst: {
+        return "LoadNumConst";
       }
 
       case InstructionOpCode::Add: {
@@ -95,16 +111,46 @@ namespace ByteCodeGenerator {
       case InstructionOpCode::EqualsTo: {
         return "EqualsTo";
       }
+      case InstructionOpCode::LessThan: {
+        return "LessThan";
+      }
+
+      case InstructionOpCode::JUMP_BACKWARDS: {
+        return "JUMP_BACKWARDS";
+      }
 
       case InstructionOpCode::JUMP_IF_FALSE: {
         return "JUMP_IF_FALSE";
       }
 
-      case InstructionOpCode::START_BLOCK: {
-        return "START_BLOCK";
+      case InstructionOpCode::JUMP_WHILE_IF_TRUE: {
+        return "JUMP_WHILE_IF_TRUE";
       }
-      case InstructionOpCode::END_BLOCK: {
-        return "END_BLOCK";
+
+      case InstructionOpCode::START_IF_BLOCK: {
+        return "START_IF_BLOCK";
+      }
+      case InstructionOpCode::END_IF_BLOCK: {
+        return "END_IF_BLOCK";
+      }
+
+      case InstructionOpCode::START_WHILE_BLOCK: {
+        return "START_WHILE_BLOCK";
+      }
+      case InstructionOpCode::END_WHILE_BLOCK: {
+        return "END_WHILE_BLOCK";
+      }
+
+      case InstructionOpCode::COPY: {
+        return  "COPY";
+      }
+
+      case InstructionOpCode::POP_JUMP_IF_TRUE: {
+        return "POP_JUMP_IF_TRUE";
+      }
+      case InstructionOpCode::POP_JUMP_IF_FALSE: {
+        return "POP_JUMP_IF_FALSE";
+
       }
 
       default: {
@@ -142,7 +188,13 @@ namespace ByteCodeGenerator {
     std::string stringify_op(ASTNode* node) {
 
       // The instruction type takes priority
-      if(code == InstructionOpCode::JUMP_IF_FALSE) {
+      if(
+        code == InstructionOpCode::JUMP_IF_FALSE ||
+        code == InstructionOpCode::POP_JUMP_IF_TRUE ||
+        code == InstructionOpCode::POP_JUMP_IF_FALSE ||
+        code == InstructionOpCode::JUMP_BACKWARDS  ||
+        code == InstructionOpCode::JUMP_WHILE_IF_TRUE
+      ) {
         return "(jump to " + std::to_string(jump_to) + ")";
 
       }
@@ -230,6 +282,15 @@ namespace ByteCodeGenerator {
   */
 
   struct ByteCodeEntry {
+
+    /*
+    size_t jump_to {0};
+
+    ByteCodeEntry() = default;
+
+
+    ByteCodeEntry(size_t jump_to) : jump_to {jump_to} {}
+    */
 
   };
 
@@ -432,16 +493,20 @@ namespace ByteCodeGenerator {
               ListType* body_list = node_if_block->body.get();
 
 
-              bytecode.push_back(Instruction(
-                  InstructionOpCode::START_BLOCK,
-                  bytecode.size()
-                )
-              );
+
 
               // Generate Bytecode for the if condition
               generateByteCode(
                 node_if_block->condition.get(),
                 false
+              );
+
+              // Scope should be pushed onto the top after the condition bytecode
+              // This generates more efficient code
+              bytecode.push_back(Instruction(
+                  InstructionOpCode::START_IF_BLOCK,
+                  bytecode.size()
+                )
               );
 
               offset_type offset = bytecode.size();
@@ -456,7 +521,7 @@ namespace ByteCodeGenerator {
               );
 
               // The reason why we cannot grab the instr pointer is due to the bytecode buffer reallocation and resulting in UB.
-              // USE the size_t instruction index
+              // MUST USE the size_t instruction index
               // size_t jump_if_false_instr_index = bytecode.size() - 1; // Just pushed back
 
               jump_tos_indexes.push_back(bytecode.size() - 1);
@@ -471,7 +536,7 @@ namespace ByteCodeGenerator {
               bytecode.at(jump_tos_indexes.back()).jump_to = bytecode.size(); // Jumping to END_BLOCK essentially
 
               bytecode.push_back(Instruction(
-                  InstructionOpCode::END_BLOCK,
+                  InstructionOpCode::END_IF_BLOCK,
                   bytecode.size()
                 )
               );
@@ -485,7 +550,185 @@ namespace ByteCodeGenerator {
             return ByteCodeEntry();
           }
 
+          case NodeType::WHILE_BLOCK: {
+            NodeWhileBlock* node_while_block = node_cast<NodeWhileBlock*> (node);
+
+            ListType* block_list = node_while_block->body.get();
+
+
+
+            size_t backwards_jump_to = bytecode.size();
+
+            generateByteCode(
+              node_while_block->condition.get(),
+              false
+            );
+
+            bytecode.push_back(Instruction(
+                InstructionOpCode::START_WHILE_BLOCK,
+                bytecode.size()
+              )
+            );
+
+            Instruction instr = Instruction(
+              InstructionOpCode::JUMP_WHILE_IF_TRUE,
+              bytecode.size()
+            );
+
+            instr.set_ast_node(node_while_block);
+
+            bytecode.push_back(
+              std::move(instr)
+            );
+
+            size_t jump_if_false_instr_index = bytecode.size() - 1;
+
+            for(size_t i = 0; i < block_list->size(); i++) {
+              generateByteCode(
+                block_list->at(i).get(),
+                true
+              );
+            }
+
+            bytecode.push_back(Instruction(
+                InstructionOpCode::END_WHILE_BLOCK,
+                bytecode.size()
+              )
+            ); 
+
+            Instruction jump_backwards_instr = Instruction(
+              InstructionOpCode::JUMP_BACKWARDS,
+              bytecode.size()
+            );
+
+            jump_backwards_instr.jump_to = backwards_jump_to;
+
+            bytecode.push_back(
+              std::move(jump_backwards_instr)
+            );
+
+
+            bytecode.at(jump_if_false_instr_index).jump_to = bytecode.size();
+
+            bytecode.push_back(Instruction(
+                InstructionOpCode::END_WHILE_BLOCK,
+                bytecode.size()
+              )
+            );
+
+
+            break;
+          }
+
           // END: BLOCKS
+
+          // START: SHORT CIRCUT EVALUATION
+
+          case NodeType::OP_LOGICAL_OR: {
+
+            NodeLogicalOr* logical_or_node = node_cast<NodeLogicalOr*> (node);
+
+            generateByteCode(
+              logical_or_node->left.get(),
+              false
+            );
+
+
+            bytecode.push_back(Instruction(
+              InstructionOpCode::COPY,
+              bytecode.size()
+            ));
+
+            bytecode.push_back(Instruction(
+              InstructionOpCode::POP_JUMP_IF_TRUE,
+              bytecode.size()
+            ));
+
+
+            // The reason why we cannot grab the instr pointer is due to the bytecode buffer reallocation and resulting in UB.
+            // MUST USE the size_t instruction index
+            size_t pop_jump_if_false_instr_index = bytecode.size() - 1; // Just pushed back
+
+
+            // Pop off the (hanging) top value used for logical operation
+            bytecode.push_back(
+              Instruction(
+                InstructionOpCode::Pop_Top,
+                bytecode.size()
+              )
+            ); 
+
+            generateByteCode(
+              logical_or_node->right.get(),
+              false
+            );
+
+
+            // std::cout << "pop_jump_if_false_instr_index: " << pop_jump_if_false_instr_index << std::endl;
+
+
+            bytecode.at(pop_jump_if_false_instr_index).jump_to = bytecode.size();
+
+
+
+            IF_DISCARD_EXPR;
+
+            return ByteCodeEntry();
+
+          }
+
+          case NodeType::OP_LOGICAL_AND: {
+
+            NodeLogicalAnd* logical_and_node = node_cast<NodeLogicalAnd*> (node);
+
+            generateByteCode(
+              logical_and_node->left.get(),
+              false
+            );
+
+
+            bytecode.push_back(Instruction(
+              InstructionOpCode::COPY,
+              bytecode.size()
+            ));
+
+            bytecode.push_back(Instruction(
+              InstructionOpCode::POP_JUMP_IF_FALSE,
+              bytecode.size()
+            ));
+
+
+            // The reason why we cannot grab the instr pointer is due to the bytecode buffer reallocation and resulting in UB.
+            // MUST USE the size_t instruction index
+            size_t pop_jump_if_false_instr_index = bytecode.size() - 1; // Just pushed back
+
+
+            bytecode.push_back(
+              Instruction(
+                InstructionOpCode::Pop_Top,
+                bytecode.size()
+              )
+            ); 
+
+
+            generateByteCode(
+              logical_and_node->right.get(),
+              false
+            );
+
+
+            // std::cout << "pop_jump_if_false_instr_index: " << pop_jump_if_false_instr_index << std::endl;
+
+            bytecode.at(pop_jump_if_false_instr_index).jump_to = bytecode.size();
+
+
+
+            IF_DISCARD_EXPR;
+
+            return ByteCodeEntry();
+
+          }
+          // END: SHORT CIRCUT EVALUATION
 
           // START: OPERATORS
           case NodeType::OP_ADDITIVE: {
@@ -559,8 +802,32 @@ namespace ByteCodeGenerator {
 
             return ByteCodeEntry();
           }
-          // END: OPERATORS
 
+          case NodeType::OP_LESS_THAN: {
+            NodeLessThan* node_less_than = node_cast<NodeLessThan*>(node);
+
+            ByteCodeEntry left = generateByteCode(node_less_than->left.get(), false);
+            ByteCodeEntry right = generateByteCode(node_less_than->right.get(), false);
+
+            offset_type offset = bytecode.size();
+
+            Instruction instr = Instruction(
+              InstructionOpCode::LessThan,
+              offset
+            );
+
+            instr.set_ast_node(node_less_than);
+
+            bytecode.push_back(
+              std::move(instr)
+            );
+
+            IF_DISCARD_EXPR;
+
+            return ByteCodeEntry();
+          }
+
+          // END: OPERATORS
 
 
           case NodeType::CONST_NUM: {
@@ -570,9 +837,8 @@ namespace ByteCodeGenerator {
 
             offset_type offset = bytecode.size();
 
-            // TODO: LoadConstNum
             Instruction instr = Instruction(
-                                  InstructionOpCode::LoadConst,
+                                  InstructionOpCode::LoadNumConst,
                                   offset);
 
 

@@ -32,9 +32,7 @@ int main() {
       // START: SETTING UP AST PARSER AND ERROR HANDLING
       AstGenerator ast_generator;
       NodeParser node_parser;
-
-      // const std::string &source_code = R"(1 * 2 + 3 * 6 + d)";
-      const std::string &source_code = R"(
+/*
       1 * 2 + 3 * 6 + d
 
       func func1() {
@@ -57,8 +55,27 @@ int main() {
       if(c == c) {
         1 + 1
       }
+*/
+      // const std::string &source_code = R"(1 * 2 + 3 * 6 + d)";
+      const std::string &source_code = R"(
+
+
+      1 + 1;
+
+      while(i < 10) {
+        i = i + 1
+      }
+
 
       )";
+      // a || b
+      // a && b
+      // a && b && c
+      // a || b || c
+      // b && c || d && a
+      // a || b || c || d
+      // a && b && c && d && c || a
+      // TODO: Nested-If unit test
 
       ast_generator.set_source(source_code.c_str());
       ast_generator.attach_context(context);

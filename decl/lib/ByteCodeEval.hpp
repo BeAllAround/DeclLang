@@ -134,6 +134,68 @@ namespace ByteCodeEval {
 
   }
 
+
+  inline Value equalTo(const LexAnalysis::Token& token, const Value& left, const Value& right) {
+      ValueType t = left.type;
+
+      switch(t) {
+          case ValueType::Boolean: {
+              break;
+          }
+          case ValueType::Null: {
+              break;
+          }
+          case ValueType::Number: {
+              if(right.type != ValueType::Number) {
+                  throw RuntimeException(
+                    "Right operand not a number at " + std::to_string(token.get_line()) // TODO: PUT TOGETHER A BETTER ERROR MESSAGE
+                  );
+              }
+
+              return makeBoolean(left.num.n == right.num.n);
+          }
+          case ValueType::String: {
+              break;
+          }
+          case ValueType::Array: {
+              break;
+          }
+          case ValueType::HashTable: {
+              break;
+          }
+          default: {
+              break;
+              // _BRANCH_UNREACHABLE();
+          }
+
+      }
+
+      return makeBoolean(false);
+  }
+
+
+  inline Value valueAsBoolean(const Value& value) {
+    ValueType t = value.type;
+
+    switch(t) {
+        case ValueType::Number: {
+            return makeBoolean(value.num.n >= 1);
+        }
+        case ValueType::Boolean: {
+            return value;
+        }
+        default: {
+            break;
+        }
+    }
+
+    return makeBoolean(false);
+  }
+
+  inline bool valueAsPrimitiveBoolean(const Value& value) {
+    return valueAsBoolean(value).boolean._bool;
+  }
+
 } // namespace ByteCodeEval
 
 namespace ByteCodeEval {
@@ -213,6 +275,10 @@ namespace ByteCodeEval {
         stack.push_back(val);
     }
 
+    Value& top() {
+        return stack.back();
+    }
+
     Value pop_and_ret() {
 
         assert_dbg(stack.size() != 0);
@@ -277,6 +343,15 @@ namespace ByteCodeEval {
     Value last_main_value; // NOTE FOR UNIT TESTING PURPOSES
 
     ByteCodeVM() = default;
+
+    /*
+    // TODO: Enable for optimization and head start of the program
+    // What's the best predefined capacity in this case
+    ByteCodeVM() {
+        vm_stack.reserve(1000);
+        scope_stack.reserve(1000);
+    }
+    */
 
     void set_up_main_section(ByteCodeSection* main_section) {
         // vm_stack.reserve(100); // See the CAUTION below
@@ -484,7 +559,184 @@ namespace ByteCodeEval {
 
                     break;
                    }
-                   case InstructionOpCode::LoadConst: {
+
+                   // START: IF SCOPE
+                   case InstructionOpCode::START_IF_BLOCK: {
+                    scope_stack.push_back(
+                        RuntimeScopeFrame(
+                            RuntimeScopeWhence::IF
+                        )
+                    );
+                    break;
+                   }
+                   case InstructionOpCode::END_IF_BLOCK: {
+                    // Should be OK since this linear execution
+                    assert_dbg(
+                        scope_stack.size() != 0 &&
+                        scope_stack.back().scope_whence == RuntimeScopeWhence::IF
+                    );
+
+                    scope_stack.pop_back();
+                    break;
+                   }
+
+                   case InstructionOpCode::JUMP_IF_FALSE: {
+
+                    size_t jump_to = current_vmframe->current_bytecode_pos->jump_to;
+
+                    assert_dbg(jump_to != 0);
+
+                    Value evaluated = stack_machine->pop_and_ret();
+
+                    if(!valueAsPrimitiveBoolean(evaluated)) {
+                        current_vmframe->current_bytecode_pos = current_vmframe->get_start_of_bytecode() + jump_to;
+                        // Prevent further the advancing of current_bytecode_pos
+                        goto RESUME;
+
+                    } 
+
+
+                    break;
+                   }
+                   // END: IF SCOPE
+
+                   case InstructionOpCode::Decl: {
+
+                    assert_dbg(
+                        scope_stack.size() != 0
+                    );
+
+                    ASTNode* node = current_vmframe->current_bytecode_pos->ast_node;
+                    NodeDecl* node_decl = node_cast<NodeDecl*>(node);
+
+                    RuntimeScopeFrame& runtime_scope = scope_stack.back();
+
+
+                    runtime_scope.insert_def_entry(
+                        node_decl->symbol_ref,
+                        stack_machine->pop_and_ret()
+                    );
+
+                    break;
+                   }
+
+                   case InstructionOpCode::Assign: {
+                    ASTNode* node = current_vmframe->current_bytecode_pos->ast_node;
+                    NodeAssignment* node_assign = node_cast<NodeAssignment*>(node);
+
+                    NodeId* node_id = node_cast<NodeId*>(node_assign->left.get());
+
+
+                    bool var_found = false;
+                    // TODO: WRITE THIS LOOP AS POINTER INCREMENT AND DECREMENT FOR BETTER/EXTRA PERFORMANCE - CONFIRM THAT THIS IS THE CASE FOR RBEGIN() SO THAT THERE IS A PERFORMANCE IMPROVEMENT
+                    // See: https://en.cppreference.com/cpp/container/vector/rbegin
+                    for(size_t i = scope_stack.size(); i > 0; i--) {
+                        RuntimeScopeFrame& runtime_scope = scope_stack[i - 1];
+                        // FIXME: Find out how to resolve the following double lookup problem (find + insert)
+                        scope_table::iterator def_entry = runtime_scope.find(node_id->symbol_ref);
+
+                        // The first variable found wins.
+                        if(def_entry != runtime_scope.out_of_reach()) {
+
+                            var_found = true;
+
+                            Value val = stack_machine->pop_and_ret();
+
+                            runtime_scope.insert_def_entry(
+                                node_id->symbol_ref,
+                                val
+                            );
+
+                            // Assignment is an expression and needs to be pushed onto the top
+                            stack_machine->push(
+                                std::move(val)
+                            );
+
+                            break;
+                        }
+                    }
+
+                    // NOTE: Throwing "NOT DEFINED" at runtime. However, we are looking to move the variable lookup to happen during the static compilation stage (at compile-time).
+                    if(!var_found) {
+                        // TODO: Use node_id to construct this message
+                        std::string message = "Variable Not defined at " + node_id->token.get_loc();
+                        std::cout << message << std::endl;
+                        throw RuntimeException(
+                            std::move(message)
+                        );
+                    }
+
+
+
+                    break;
+                   }
+
+                   // This operation pushes the top value of the stack onto the stack. That is why it is a copy.
+                   case InstructionOpCode::COPY: {
+
+                    stack_machine->push(
+                        stack_machine->top()
+                    );
+
+
+                    break;
+
+                   }
+
+                   case InstructionOpCode::POP_JUMP_IF_TRUE: {
+
+                    size_t jump_to = current_vmframe->current_bytecode_pos->jump_to;
+
+
+                    assert_dbg(jump_to != 0);
+
+                    Value evaluated = stack_machine->pop_and_ret();
+
+                    if(valueAsPrimitiveBoolean(evaluated)) {
+                        current_vmframe->current_bytecode_pos = current_vmframe->get_start_of_bytecode() + jump_to;
+                        // Prevent further the advancing of current_bytecode_pos
+                        goto RESUME;
+
+                    } 
+
+                    /*
+                    // Advance POP_JUMP_IF_TRUE otherwise.
+                    else {
+                        current_vmframe->current_bytecode_pos++;
+                    }
+                    */
+
+                    break;
+
+                   }
+                   case InstructionOpCode::POP_JUMP_IF_FALSE: {
+
+                    size_t jump_to = current_vmframe->current_bytecode_pos->jump_to;
+
+
+                    assert_dbg(jump_to != 0);
+
+                    Value evaluated = stack_machine->pop_and_ret();
+
+                    if(!valueAsPrimitiveBoolean(evaluated)) {
+                        current_vmframe->current_bytecode_pos = current_vmframe->get_start_of_bytecode() + jump_to;
+                        // Prevent further current_bytecode_pos advancing
+                        goto RESUME;
+
+                    } 
+
+                    /*
+                    // Advance POP_JUMP_IF_FALSE otherwise.
+                    else {
+                        current_vmframe->current_bytecode_pos++;
+                    }
+                    */
+
+                    break;
+
+                   }
+
+                   case InstructionOpCode::LoadNumConst: {
                         NodeNum* node_num = node_cast<NodeNum*>(
                             bytecode_instruction->ast_node
                         );
@@ -551,9 +803,40 @@ namespace ByteCodeEval {
                     }
 
                     // START: OPERATIONS
+
+                    case InstructionOpCode::EqualsTo: {
+                        // Since the stack machnine pushes and pop, we are rearranging the order of what is left and what is right in the bytecode execution.
+                        // This is necessary due to the relational operators a < b, etc.
+                        Value right = stack_machine->pop_and_ret();
+                        Value left = stack_machine->pop_and_ret();
+
+                        ASTNode* ast_node = bytecode_instruction->ast_node;
+
+                        /*
+                        printValueLn(
+                            std::cout,
+                            left
+                        );
+                        printValueLn(
+                            std::cout,
+                            right
+                        );
+                        */
+
+                        stack_machine->push(
+                            equalTo(
+                                ast_node->token,
+                                left,
+                                right
+                            )
+                        );
+
+                        break;
+                    }
+
                     case InstructionOpCode::Add: {
                         // Since the stack machnine pushes and pop, we are rearranging the order of what is left and what is right in the bytecode execution.
-                        // This may not be necessary but it is a good practice since sometimes we are evaluating from left to right and at other times, from right to left. The bytecode arranges this evaluation operator precedence anyway but, however, this is for code maintaince and better understanding of what we are doing in code.
+                        // This is necessary due to relational operators a < b
                         Value right = stack_machine->pop_and_ret();
                         Value left = stack_machine->pop_and_ret();
 
@@ -566,9 +849,6 @@ namespace ByteCodeEval {
                                 right
                             )
                         );
-
-
-
 
                         break;
                     }
@@ -632,7 +912,8 @@ namespace ByteCodeEval {
                         goto RESUME;
                     }
                     default: {
-                        std::cout << "Invalid Instruction" << std::endl;
+                        std::cout << opCodeToReadable(instr_op_code) << std::endl;
+                        assert("Invalid Instruction" && 0);
                         break;
                     }
                 }
