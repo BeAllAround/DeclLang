@@ -150,11 +150,14 @@ bool compareValues(const Value& left, const Value& right) {
                                                                               \
     assertm("Following execution, program VM Stack MUST be 1",                \
             virtual_machine.vm_stack.size() == 1);                            \
+    VMFrame& current_vmframe = virtual_machine.vm_stack.back();                              \
                                                                               \
-    assertm("Following execution, main Program Stack Machine MUST be empty",  \
-            virtual_machine.vm_stack.back().stack_machine.size() == 0);       \
+    assertm("Following execution, MAIN Program Stack Machine MUST be empty and current bytecode position must match the end of the bytecode section",  \
+            current_vmframe.stack_machine.size() == 0 && \
+            current_vmframe.current_bytecode_pos == current_vmframe.get_end_of_bytecode()              \
+          );                                                                  \
                                                                               \
-    assertm("Following execution, main Program Scope MUST be 1",              \
+    assertm("Following execution, MAIN Program Scope MUST be 1",              \
             virtual_machine.scope_stack.size() == 1 &&                        \
             virtual_machine.scope_stack.back().scope_whence ==                \
                 RuntimeScopeWhence::TOP_LEVEL);                               \
