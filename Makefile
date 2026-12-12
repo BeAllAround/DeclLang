@@ -39,7 +39,7 @@ run_bytecode_generator_tests:
 	g++ tests/bytecodegenerator/main.cpp -o out.out -I ~/Project -I./ -Wunreachable-code -Wold-style-cast -Wall --std=c++11 -O0 && ./out.out
 
 run_bytecode_vm_tests:
-	g++ tests/bytecodevm/main.cpp -o out.out -I ~/Project -I./ -Wunreachable-code -Wold-style-cast -Wall -Wextra --std=c++11 -O1 && ./out.out
+	g++ tests/bytecodevm/main.cpp -o out.out -I ~/Project -I./ -Wunreachable-code -Wold-style-cast -Wall -Wextra --std=c++11 -O0 && ./out.out
 
 depth_run_parser_tests:
 	g++ tests/parser/main.cpp -o out.out -I ~/Project -I./ -Wunreachable-code -Wold-style-cast -Wall -Werror --std=c++11 -O3 && ./out.out

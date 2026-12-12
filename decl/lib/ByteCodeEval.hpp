@@ -93,6 +93,48 @@ namespace ByteCodeEval {
 
   }
 
+  inline Value subtract(const LexAnalysis::Token& token, const Value& left, const Value& right) {
+
+      ValueType t = left.type;
+
+      switch(t) {
+          case ValueType::Boolean: {
+              break;
+          }
+          case ValueType::Null: {
+              break;
+          }
+          case ValueType::Number: {
+              if(right.type != ValueType::Number) {
+                  throw RuntimeException(
+                    "Right operand not a number at " + std::to_string(token.get_line()) // TODO: PUT TOGETHER A BETTER ERROR MESSAGE
+                  );
+              }
+              return makeNumber(
+                left.num.n - right.num.n
+              );
+          }
+          case ValueType::String: {
+              break;
+          }
+          case ValueType::Array: {
+              break;
+          }
+          case ValueType::HashTable: {
+              break;
+          }
+          default: {
+              break;
+              // _BRANCH_UNREACHABLE();
+          }
+
+      }
+
+      // TODO: throw mayble?
+      return Null();
+
+  }
+
   inline Value multiply(const LexAnalysis::Token& token, const Value& left, const Value& right) {
 
       ValueType t = left.type;
@@ -153,6 +195,82 @@ namespace ByteCodeEval {
               }
 
               return makeBoolean(left.num.n == right.num.n);
+          }
+          case ValueType::String: {
+              break;
+          }
+          case ValueType::Array: {
+              break;
+          }
+          case ValueType::HashTable: {
+              break;
+          }
+          default: {
+              break;
+              // _BRANCH_UNREACHABLE();
+          }
+
+      }
+
+      return makeBoolean(false);
+  }
+
+  inline Value lessThan(const LexAnalysis::Token& token, const Value& left, const Value& right) {
+      ValueType t = left.type;
+
+      switch(t) {
+          case ValueType::Boolean: {
+              break;
+          }
+          case ValueType::Null: {
+              break;
+          }
+          case ValueType::Number: {
+              if(right.type != ValueType::Number) {
+                  throw RuntimeException(
+                    "Right operand not a number at " + std::to_string(token.get_line()) // TODO: PUT TOGETHER A BETTER ERROR MESSAGE
+                  );
+              }
+
+              return makeBoolean(left.num.n < right.num.n);
+          }
+          case ValueType::String: {
+              break;
+          }
+          case ValueType::Array: {
+              break;
+          }
+          case ValueType::HashTable: {
+              break;
+          }
+          default: {
+              break;
+              // _BRANCH_UNREACHABLE();
+          }
+
+      }
+
+      return makeBoolean(false);
+  }
+
+  inline Value lessThanequalTo(const LexAnalysis::Token& token, const Value& left, const Value& right) {
+      ValueType t = left.type;
+
+      switch(t) {
+          case ValueType::Boolean: {
+              break;
+          }
+          case ValueType::Null: {
+              break;
+          }
+          case ValueType::Number: {
+              if(right.type != ValueType::Number) {
+                  throw RuntimeException(
+                    "Right operand not a number at " + std::to_string(token.get_line()) // TODO: PUT TOGETHER A BETTER ERROR MESSAGE
+                  );
+              }
+
+              return makeBoolean(left.num.n <= right.num.n);
           }
           case ValueType::String: {
               break;
@@ -344,11 +462,14 @@ namespace ByteCodeEval {
 
     ByteCodeVM() = default;
 
-    /*
     // TODO: Enable for optimization and head start of the program
     // What's the best predefined capacity in this case
+    // Should be Solid Optimization for deep recursions, etc.
+    // TODO: Benchmark this
+    /*
     ByteCodeVM() {
-        vm_stack.reserve(1000);
+        #define CALL_STACK_DEPTH 100000
+        vm_stack.reserve(CALL_STACK_DEPTH);
         scope_stack.reserve(1000);
     }
     */
@@ -559,6 +680,67 @@ namespace ByteCodeEval {
 
                     break;
                    }
+
+
+                   // START: WHILE SCOPE
+                   case InstructionOpCode::START_WHILE_BLOCK: {
+
+                    RuntimeScopeFrame runtime_scope_frame = RuntimeScopeFrame(
+                        RuntimeScopeWhence::WHILE
+                    );
+
+                    runtime_scope_frame.set_bytecode_instruction(
+                        current_vmframe->current_bytecode_pos
+                    );
+
+                    scope_stack.push_back(
+                        std::move(runtime_scope_frame)
+                    );
+
+                    break;
+                   }
+                   case InstructionOpCode::END_WHILE_BLOCK: {
+                    // Should be OK since this linear execution
+                    assert_dbg(
+                        scope_stack.size() != 0 &&
+                        scope_stack.back().scope_whence == RuntimeScopeWhence::WHILE
+                    );
+
+                    scope_stack.pop_back();
+                    break;
+                   }
+
+                   case InstructionOpCode::JUMP_WHILE_IF_FALSE: {
+
+                    size_t jump_to = current_vmframe->current_bytecode_pos->jump_to;
+
+                    assert_dbg(jump_to != 0);
+
+                    Value evaluated = stack_machine->pop_and_ret();
+
+                    if(!valueAsPrimitiveBoolean(evaluated)) {
+                        current_vmframe->current_bytecode_pos = current_vmframe->get_start_of_bytecode() + jump_to;
+                        // Prevent further the advancing of current_bytecode_pos
+                        goto RESUME;
+
+                    } 
+
+
+                    break;
+                   }
+
+                   case InstructionOpCode::JUMP_BACKWARDS: {
+
+                    size_t jump_to = current_vmframe->current_bytecode_pos->jump_to;
+
+                    assert_dbg(jump_to != 0);
+
+                    current_vmframe->current_bytecode_pos = current_vmframe->get_start_of_bytecode() + jump_to;
+                    // Prevent further the advancing of current_bytecode_pos
+                    goto RESUME;
+
+                   }
+                   // END: WHILE SCOPE
 
                    // START: IF SCOPE
                    case InstructionOpCode::START_IF_BLOCK: {
@@ -835,6 +1017,42 @@ namespace ByteCodeEval {
                         break;
                     }
 
+                    case InstructionOpCode::LessThanEqualTo: {
+                        Value right = stack_machine->pop_and_ret();
+                        Value left = stack_machine->pop_and_ret();
+
+                        ASTNode* ast_node = bytecode_instruction->ast_node;
+
+
+                        stack_machine->push(
+                            lessThanequalTo(
+                                ast_node->token,
+                                left,
+                                right
+                            )
+                        );
+
+                        break;
+                    }
+
+                    case InstructionOpCode::LessThan: {
+                        Value right = stack_machine->pop_and_ret();
+                        Value left = stack_machine->pop_and_ret();
+
+                        ASTNode* ast_node = bytecode_instruction->ast_node;
+
+
+                        stack_machine->push(
+                            lessThan(
+                                ast_node->token,
+                                left,
+                                right
+                            )
+                        );
+
+                        break;
+                    }
+
                     case InstructionOpCode::Add: {
                         // Since the stack machnine pushes and pop, we are rearranging the order of what is left and what is right in the bytecode execution.
                         // This is necessary due to relational operators a < b
@@ -845,6 +1063,24 @@ namespace ByteCodeEval {
 
                         stack_machine->push(
                             plus(
+                                ast_node->token,
+                                left,
+                                right
+                            )
+                        );
+
+                        break;
+                    }
+                    case InstructionOpCode::Subtract: {
+                        // Since the stack machnine pushes and pop, we are rearranging the order of what is left and what is right in the bytecode execution.
+                        // This is necessary due to relational operators a < b
+                        Value right = stack_machine->pop_and_ret();
+                        Value left = stack_machine->pop_and_ret();
+
+                        ASTNode* ast_node = bytecode_instruction->ast_node;
+
+                        stack_machine->push(
+                            subtract(
                                 ast_node->token,
                                 left,
                                 right
@@ -899,6 +1135,7 @@ namespace ByteCodeEval {
                         );
 
                         // Pop off and destroy the Callee VMFrame and all of the precending scopes
+                        // This is OK since the Return is NOT POSSIBLE outside of a function
                         clear_current_func_section();
 
                         assert_dbg(

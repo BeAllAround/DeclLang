@@ -33,6 +33,7 @@ namespace ByteCodeGenerator {
     // Operants
     Add,
     Multiply,
+    Subtract,
 
 
     Call,
@@ -53,15 +54,23 @@ namespace ByteCodeGenerator {
 
     LessThan,
 
+    LessThanEqualTo,
+
+
     JUMP_IF_FALSE,
 
     START_IF_BLOCK,
     END_IF_BLOCK,
 
+    // START: While loop
     START_WHILE_BLOCK,
     END_WHILE_BLOCK,
 
+    JUMP_WHILE_IF_FALSE,
+
     JUMP_BACKWARDS,
+    BREAK,
+    // END: While loop
 
 
     COPY, // This operation pushes the top value of the stack onto the stack. That is why it is a copy.
@@ -70,7 +79,6 @@ namespace ByteCodeGenerator {
     POP_JUMP_IF_TRUE, // Logical OR 
     POP_JUMP_IF_FALSE, // Logical AND
 
-    JUMP_WHILE_IF_TRUE,
 
     Invalid,
   };
@@ -114,6 +122,13 @@ namespace ByteCodeGenerator {
       case InstructionOpCode::LessThan: {
         return "LessThan";
       }
+      case InstructionOpCode::LessThanEqualTo: {
+        return "LessThanEqualTo";
+      }
+
+      case InstructionOpCode::Subtract: {
+        return "Subtract";
+      }
 
       case InstructionOpCode::JUMP_BACKWARDS: {
         return "JUMP_BACKWARDS";
@@ -123,8 +138,8 @@ namespace ByteCodeGenerator {
         return "JUMP_IF_FALSE";
       }
 
-      case InstructionOpCode::JUMP_WHILE_IF_TRUE: {
-        return "JUMP_WHILE_IF_TRUE";
+      case InstructionOpCode::JUMP_WHILE_IF_FALSE: {
+        return "JUMP_WHILE_IF_FALSE";
       }
 
       case InstructionOpCode::START_IF_BLOCK: {
@@ -139,6 +154,9 @@ namespace ByteCodeGenerator {
       }
       case InstructionOpCode::END_WHILE_BLOCK: {
         return "END_WHILE_BLOCK";
+      }
+      case InstructionOpCode::BREAK: {
+        return "BREAK";
       }
 
       case InstructionOpCode::COPY: {
@@ -193,10 +211,16 @@ namespace ByteCodeGenerator {
         code == InstructionOpCode::POP_JUMP_IF_TRUE ||
         code == InstructionOpCode::POP_JUMP_IF_FALSE ||
         code == InstructionOpCode::JUMP_BACKWARDS  ||
-        code == InstructionOpCode::JUMP_WHILE_IF_TRUE
+        code == InstructionOpCode::JUMP_WHILE_IF_FALSE
       ) {
         return "(jump to " + std::to_string(jump_to) + ")";
 
+      }
+
+      if(
+        code == InstructionOpCode::START_WHILE_BLOCK
+      ) {
+        return "(ends at " + std::to_string(jump_to) + ")";
       }
 
       if(ast_node == nullptr) {
@@ -559,10 +583,7 @@ namespace ByteCodeGenerator {
 
             size_t backwards_jump_to = bytecode.size();
 
-            generateByteCode(
-              node_while_block->condition.get(),
-              false
-            );
+            size_t start_while_block_instr_index = bytecode.size();
 
             bytecode.push_back(Instruction(
                 InstructionOpCode::START_WHILE_BLOCK,
@@ -570,8 +591,13 @@ namespace ByteCodeGenerator {
               )
             );
 
+            generateByteCode(
+              node_while_block->condition.get(),
+              false
+            );
+
             Instruction instr = Instruction(
-              InstructionOpCode::JUMP_WHILE_IF_TRUE,
+              InstructionOpCode::JUMP_WHILE_IF_FALSE,
               bytecode.size()
             );
 
@@ -610,6 +636,9 @@ namespace ByteCodeGenerator {
 
             bytecode.at(jump_if_false_instr_index).jump_to = bytecode.size();
 
+
+            bytecode.at(start_while_block_instr_index).jump_to = bytecode.size();
+
             bytecode.push_back(Instruction(
                 InstructionOpCode::END_WHILE_BLOCK,
                 bytecode.size()
@@ -620,10 +649,20 @@ namespace ByteCodeGenerator {
             break;
           }
 
+          case NodeType::BREAK: {
+            bytecode.push_back(Instruction(
+              InstructionOpCode::BREAK,
+              bytecode.size()
+            ));
+
+            return ByteCodeEntry();
+          }
+
+
           // END: BLOCKS
 
-          // START: SHORT CIRCUT EVALUATION
 
+          // START: SHORT CIRCUT EVALUATION
           case NodeType::OP_LOGICAL_OR: {
 
             NodeLogicalOr* logical_or_node = node_cast<NodeLogicalOr*> (node);
@@ -779,6 +818,31 @@ namespace ByteCodeGenerator {
             return ByteCodeEntry();
           }
 
+          case NodeType::OP_SUBTRACT: {
+
+            NodeSubtract* node_subtract = node_cast<NodeSubtract *>(node);
+
+            // NOTE: MAKING SURE TO EVALUATE FROM LEFT TO RIGHT
+            ByteCodeEntry left = generateByteCode(node_subtract->left.get(), false);
+            ByteCodeEntry right = generateByteCode(node_subtract->right.get(), false);
+            // NOTE: In case of left or right error handling or simliar - having it as RuntimeEntry
+
+
+            size_t offset = bytecode.size();
+
+            // TODO: emplace_back?
+            bytecode.push_back(
+              Instruction(
+                InstructionOpCode::Subtract,
+                offset
+              )
+            );
+
+            IF_DISCARD_EXPR;
+
+            return ByteCodeEntry();
+          }
+
           case NodeType::OP_EQUAL_TO: {
             NodeEqualTo* node_equal_to = node_cast<NodeEqualTo*>(node);
 
@@ -817,6 +881,30 @@ namespace ByteCodeGenerator {
             );
 
             instr.set_ast_node(node_less_than);
+
+            bytecode.push_back(
+              std::move(instr)
+            );
+
+            IF_DISCARD_EXPR;
+
+            return ByteCodeEntry();
+          }
+
+          case NodeType::OP_LESS_THAN_EQUAL_TO: {
+            NodeLessThanEqualTo* node_less_than_eq_to = node_cast<NodeLessThanEqualTo*>(node);
+
+            ByteCodeEntry left = generateByteCode(node_less_than_eq_to->left.get(), false);
+            ByteCodeEntry right = generateByteCode(node_less_than_eq_to->right.get(), false);
+
+            offset_type offset = bytecode.size();
+
+            Instruction instr = Instruction(
+              InstructionOpCode::LessThanEqualTo,
+              offset
+            );
+
+            instr.set_ast_node(node_less_than_eq_to);
 
             bytecode.push_back(
               std::move(instr)

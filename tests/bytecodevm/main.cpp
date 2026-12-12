@@ -245,6 +245,44 @@ int main() {
       )", makeNumber(3), compareValues);
 
 
+      TEST_BLOCK("Function Calls and Recursion Tests") {
+
+        // Simple Recursion
+        TEST_DECL_PROGRAM_AND_COMPARE(R"(
+
+          func func1(a) {
+            if(a == 10) {
+              return 0
+            }
+
+            return func1(a+1) + 1
+          }
+
+          func1(0);
+
+        )", makeNumber(10), compareValues);
+
+
+
+        // Factorial Function
+        TEST_DECL_PROGRAM_AND_COMPARE(R"(
+          func factorial_recursive(n) {
+            if( n <= 1 ) {
+              return 1
+            }
+            return n * factorial_recursive(n - 1)
+          }
+
+          factorial_recursive(5)
+        )", makeNumber(120), compareValues);
+
+        // return 0;
+
+
+      }
+
+
+
       TEST_BLOCK("Complex If Control Flow Nested Tests") {
 
 // ---------- Basic nesting ----------
@@ -576,6 +614,44 @@ TEST_DECL_PROGRAM_AND_COMPARE(R"(
 
       }
 
+      TEST_BLOCK("While Loop OK") {
+
+        TEST_DECL_PROGRAM_AND_COMPARE(R"(
+          decl i = 0;
+
+          while (i <= 10) {
+            i = i + 1;
+          }
+
+          i
+        )", makeNumber(11), compareValues);
+
+        TEST_DECL_PROGRAM_AND_COMPARE(R"(
+          decl i = 0;
+
+          while (i < 10) {
+            i = i + 1;
+          }
+
+          i
+        )", makeNumber(10), compareValues);  
+
+        // Nested While Loop
+        TEST_DECL_PROGRAM_AND_COMPARE(R"(
+          decl i = 0;
+
+          while (i <= 100) {
+            decl ii = 0;
+            while(ii <= 10) {
+              ii = ii + 1
+            }
+            i = i + 1 + ii;
+          }
+
+          i
+        )", makeNumber(108), compareValues);
+
+      }
 
     }
 
