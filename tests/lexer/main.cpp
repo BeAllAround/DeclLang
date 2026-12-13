@@ -355,6 +355,9 @@ int main() {
             false
             false_
             false1
+            throw
+            try
+            catch
         )";
         // NOTE: NOTE THAT WE ARE NOT GETTING STRING LITERAL AS A TOKEN - I MADE THE DECISION TO PARSE THE STRING AT THE AstParser::AstGenerator LEVEL
 
@@ -459,6 +462,10 @@ int main() {
             Token("false", TokenType::KEYWORD_FALSE, 71, 13),
             Token("false_", TokenType::CONST_IDENF, 72, 19),
             Token("false1", TokenType::CONST_IDENF, 73, 19),
+
+            Token("throw", TokenType::KEYWORD_THROW, 74, 13),
+            Token("try", TokenType::KEYWORD_TRY, 75, 13),
+            Token("catch", TokenType::KEYWORD_CATCH, 76, 13),
         };
 
         std::vector<Token> tokens = Lexer::generate_tokens(source.c_str());

@@ -156,6 +156,18 @@ namespace LexAnalysis
     return *s == 'f' && *(s+1) == 'a' && *(s+2) == 'l' && *(s+3) == 's' && *(s+4) == 'e' && keyword_end(s+5);
   }
 
+  inline bool is_keyword_throw(const char* s) {
+    return *s == 't' && *(s+1) == 'h' && *(s+2) == 'r' && *(s+3) == 'o' && *(s+4) == 'w' && keyword_end(s+5);
+  }
+
+  inline bool is_keyword_try(const char* s) {
+    return *s == 't' && *(s+1) == 'r' && *(s+2) == 'y' && keyword_end(s+3);
+  }
+
+  inline bool is_keyword_catch(const char* s) {
+    return *s == 'c' && *(s+1) == 'a' && *(s+2) == 't' && *(s+3) == 'c' && *(s+4) == 'h' && keyword_end(s+5);
+  }
+
   inline bool is_semicolon(const char *s)
   {
     return *s == ';';
@@ -257,6 +269,9 @@ namespace LexAnalysis
     KEYWORD_NILL,
     KEYWORD_TRUE,
     KEYWORD_FALSE,
+    KEYWORD_THROW,
+    KEYWORD_TRY,
+    KEYWORD_CATCH,
 
     // Invalid
     INVALID,
@@ -616,6 +631,7 @@ namespace LexAnalysis
       // NOTE: Keywords take priority over CONST_IDENF, etc. as the id can be matched to be "while" and similar
       if (t_group == TokenGroup::KEYWORD || t_group == TokenGroup::ANY) {
 
+
         if(is_keyword_while(stream.read_as_pointer())) {
           return constructToken("while", TokenType::KEYWORD_WHILE);
         }
@@ -654,6 +670,18 @@ namespace LexAnalysis
 
         if(is_keyword_nill(stream.read_as_pointer())) {
           return constructToken("nill", TokenType::KEYWORD_NILL);
+        }
+
+        if(is_keyword_throw(stream.read_as_pointer())) {
+          return constructToken("throw", TokenType::KEYWORD_THROW);
+        }
+
+        if(is_keyword_try(stream.read_as_pointer())) {
+          return constructToken("try", TokenType::KEYWORD_TRY);
+        }
+
+        if(is_keyword_catch(stream.read_as_pointer())) {
+          return constructToken("catch", TokenType::KEYWORD_CATCH);
         }
 
       }
@@ -915,6 +943,18 @@ TODO: Only the case for TokenGroup::ANY
         }
         case TokenType::KEYWORD_NILL: {
           stream.advance(strlen("nill"));
+          break;
+        }
+        case TokenType::KEYWORD_THROW: {
+          stream.advance(strlen("throw"));
+          break;
+        }
+        case TokenType::KEYWORD_TRY: {
+          stream.advance(strlen("try"));
+          break;
+        }
+        case TokenType::KEYWORD_CATCH: {
+          stream.advance(strlen("catch"));
           break;
         }
         default:

@@ -139,6 +139,10 @@ namespace AstParser {
     BREAK,
     RETURN,
 
+    THROW,
+    TRY_CATCH_BLOCK,
+    CATCH_BLOCK,
+
     TRUE,
     FALSE,
     NILL,
@@ -712,6 +716,68 @@ namespace AstParser {
 
   };
 
+  class NodeCatchBlock : public ASTNode
+  {
+    public:
+      SmartASTNode catch_param_id; // NodeId
+      SharedParamNode body;
+
+      NodeCatchBlock(const Token& token) : ASTNode(NodeType::CATCH_BLOCK, token)
+      {
+        body = make_node<ListType>();
+      }
+
+      void push_back(SmartASTNode&& ast_node) {
+
+        ListType* list = node_cast<ListType*>(body.get());
+
+        list->push_back(
+          std::move(ast_node)
+        );
+
+      }
+
+      void set_catch_param_id(SmartASTNode&& ast_node) {
+        catch_param_id = std::move(ast_node);
+      }
+
+      void set_body(SharedParamNode&& param_node) {
+        body = std::move(param_node);
+      }
+
+  };
+
+  class NodeTryCatchBlock : public ASTNode
+  {
+    public:
+      SharedParamNode body;
+      SmartASTNode catch_block;
+
+      NodeTryCatchBlock(const Token& token) : ASTNode(NodeType::TRY_CATCH_BLOCK, token)
+      {
+        body = make_node<ListType>();
+      }
+
+      void push_back(SmartASTNode&& ast_node) {
+
+        ListType* list = node_cast<ListType*>(body.get());
+
+        list->push_back(
+          std::move(ast_node)
+        );
+
+      }
+
+      void set_catch_block(SmartASTNode&& ast_node) {
+        catch_block = std::move(ast_node);
+      }
+
+      void set_body(SharedParamNode&& param_node) {
+        body = std::move(param_node);
+      }
+
+  };
+
  class NodeConditionalSequence : public ASTNode
   {
     public:
@@ -852,6 +918,21 @@ namespace AstParser {
 
       void set_expression(SmartASTNode&& ast_node) {
         this->expression = std::move(ast_node);
+      }
+
+  };
+
+  class NodeThrow : public ASTNode
+  {
+    public:
+      SmartASTNode expression;
+
+      NodeThrow(const Token& token) : ASTNode(NodeType::THROW, token)
+      {
+      }
+
+      void set_expression(SmartASTNode&& expr) {
+        expression = std::move(expr);
       }
 
   };
@@ -1029,6 +1110,54 @@ namespace AstParser {
       return result;
     }
 
+    std::string try_catch_node_to_string(ASTNode* node_ptr, const size_t indent_count) {
+      NodeTryCatchBlock* node_try_catch_block = node_cast<NodeTryCatchBlock *>(node_ptr);
+
+      NodeCatchBlock* node_catch_block = node_cast<NodeCatchBlock *>(node_try_catch_block->catch_block.get());
+
+      std::string indent_string = repeat_string(" ", indent_count);
+
+      std::string result = "TryBlock=(";
+
+      result += "\n" + indent_string;
+      result += block_node_to_string<NodeTryCatchBlock*>(node_try_catch_block, indent_count + indent_level);
+
+
+      result += ",\n" + indent_string;
+
+      result += "CatchBlock=(";
+
+      result += "\n" + repeat_string(" ", indent_count + indent_level);
+      result += "CatchParam=(";
+      result += _node_to_string(node_catch_block->catch_param_id.get(), indent_count + indent_level);
+      result += "),";
+
+      result += "\n" + repeat_string(" ", indent_count + indent_level);
+
+      // std::cout << indent_count << std::endl;
+      // std::cout << indent_level << std::endl;
+
+      result += block_node_to_string<NodeCatchBlock*>(node_catch_block, indent_count + indent_level * 2);
+
+      result += "\n" + indent_string + ")";
+
+      /*
+
+      result += "Condition=(";
+      result += _node_to_string(node_block->condition.get(), indent_count + indent_level);
+      result += ")";
+      */
+
+
+
+      // Enclose WhileBlock
+      // Closing backwards indent_count - indent_level
+      result += "\n" + repeat_string(" ", indent_count - indent_level);
+      result += ")";
+
+      return result;
+    }
+
     std::string func_args_to_string(ListType* list, const size_t indent_count) {
       std::string indent_string = repeat_string(" ", indent_count);
 
@@ -1171,6 +1300,9 @@ namespace AstParser {
       case NodeType::CALL_FUNC:
       {
         return func_call_node_to_string(node_ptr, indent_count);
+      }
+      case NodeType::TRY_CATCH_BLOCK: {
+        return try_catch_node_to_string(node_ptr, indent_count);
       }
       case NodeType::FUNCTION: {
         return func_node_to_string(node_ptr, indent_count);
@@ -1601,6 +1733,12 @@ namespace AstParser {
         result += "Nill()";
         break;
       }
+
+      case NodeType::THROW: {
+        NodeThrow *node_throw = node_cast<NodeThrow*>(node_ptr);
+        result += "Throw(" + _node_to_string(node_throw->expression.get(), indent_count) + ")";
+        break;
+      }
       case NodeType::RETURN:
       {
         NodeReturn *node_return = node_cast<NodeReturn *>(node_ptr);
@@ -1767,6 +1905,8 @@ namespace AstParser {
     TOP_LEVEL,
     FUNC,
     WHILE,
+    TRY,
+    CATCH,
     IGNORED, // NOTE: FOR IF STATEMENTS, ETC.
   };
 
@@ -1904,6 +2044,18 @@ namespace AstParser {
               break;
             }
             // TODO: else if(block_frame.block_type == BlockType::STATEMENT_BLOCK) SHOULD BE HARD STOP
+            // However, definitely not. This should work:
+            /*
+              decl i = 0
+              while(i < 10) {
+                {
+                  break;
+                }
+                i = i + 1
+              }
+
+              assert(i == 0)
+            */
           }
 
 
@@ -1912,8 +2064,307 @@ namespace AstParser {
               SyntaxError("No matching loop for the break at ...") // TODO: Improve the error message, of course
             );
           }
+          {
+              // START: END OF LINE REQUIREMENT
+              lexer.skip_whitespace_except_newline();
+
+              char current_char = lexer.read_char();
+
+              // NOTE: New line break and make sure to cover the end of the input
+              // NOTE: peek_token, get_token skips ahead of the token - not after the token - we CANNOT consume the whitespace after the token by default. This is done manually via the line_defer below SINCE THE END OF AN EXPRESSION CAN BE '\n'
+              if (current_char == '\n' || current_char == 0) {
+                goto line_defer;
+              }
+
+              Lexer::Peekable sym_token = lexer.peek_token(TokenGroup::SYMBOL);
+
+              if (sym_token.get_type() == TokenType::SEMI_COLON) {
+                lexer.eat_peekable(sym_token);
+                goto line_defer;
+              }
+
+              // Ensure that '}' is NOT consumed
+              if (sym_token.get_type() == TokenType::SYM_CLOSE_B) {
+                goto line_defer;
+              }
+
+              std::string err_message = file_name + ':' + std::to_string(lexer.get_current_line()) + ':'
+                + std::to_string(lexer.get_col()) + " Error: Expected '\\n', '}', or ';' at the end of expression";
+
+              error_queue.push_back(
+                SyntaxError(
+                  std::move(err_message)
+                )
+              );
+              // END: END OF LINE REQUIREMENT
+          }
 
           continue;
+        }
+
+        if(keyword_token.get_type() == TokenType::KEYWORD_CONTINUE) {
+          lexer.eat_peekable(keyword_token);
+
+          SmartASTNode node_break = make_node<NodeContinue>(keyword_token.token);
+
+          raw_block_node->push_back(std::move(node_break));
+
+          // Back trace the block stack until the first control-flow (while, for) wins!
+          // NOTE: Same logic applied for the continue keyword
+
+          bool control_flow_loop_found = false;
+
+
+          // for(size_t i = block_stack.size() - 1; i >= 0; i--) { // PLEASE NEVER USE the size_t in this loop like this
+          for(size_t i = block_stack.size(); i > 0; i--) {
+            BlockFrame& block_frame = block_stack[i - 1];
+            // The first loop statement found in the outer block wins! Same logic is applied for the continue keyword
+            if(block_frame.block_type == BlockType::WHILE) {
+              control_flow_loop_found = true;
+              break;
+            }
+            // TODO: else if(block_frame.block_type == BlockType::STATEMENT_BLOCK) SHOULD BE HARD STOP
+            // However, definitely not. This should work:
+            /*
+              decl i = 0
+              while(i < 10) {
+                {
+                  continue // Resulting in infinite loop
+                }
+                i = i + 1
+              }
+            */
+          }
+
+
+          if(!control_flow_loop_found) {
+            error_queue.push_back(
+              SyntaxError("No matching loop for the break at ...") // TODO: Improve the error message, of course
+            );
+          }
+          {
+              // START: END OF LINE REQUIREMENT
+              lexer.skip_whitespace_except_newline();
+
+              char current_char = lexer.read_char();
+
+              // NOTE: New line break and make sure to cover the end of the input
+              // NOTE: peek_token, get_token skips ahead of the token - not after the token - we CANNOT consume the whitespace after the token by default. This is done manually via the line_defer below SINCE THE END OF AN EXPRESSION CAN BE '\n'
+              if (current_char == '\n' || current_char == 0) {
+                goto line_defer;
+              }
+
+              Lexer::Peekable sym_token = lexer.peek_token(TokenGroup::SYMBOL);
+
+              if (sym_token.get_type() == TokenType::SEMI_COLON) {
+                lexer.eat_peekable(sym_token);
+                goto line_defer;
+              }
+
+              // Ensure that '}' is NOT consumed
+              if (sym_token.get_type() == TokenType::SYM_CLOSE_B) {
+                goto line_defer;
+              }
+
+              std::string err_message = file_name + ':' + std::to_string(lexer.get_current_line()) + ':'
+                + std::to_string(lexer.get_col()) + " Error: Expected '\\n', '}', or ';' at the end of expression";
+
+              error_queue.push_back(
+                SyntaxError(
+                  std::move(err_message)
+                )
+              );
+              // END: END OF LINE REQUIREMENT
+          }
+          continue;
+        }
+
+        if(keyword_token.get_type() == TokenType::KEYWORD_THROW) {
+          lexer.eat_peekable(keyword_token);
+          SmartASTNode node_throw = make_node<NodeThrow>(keyword_token.token);
+
+          NodeThrow* raw_node_throw = node_cast<NodeThrow*>(node_throw.get());
+
+
+          SmartASTNode expr = parse_expression();
+
+          raw_node_throw->set_expression(std::move(expr));
+
+
+          raw_block_node->push_back(std::move(node_throw));
+          {
+              // START: END OF LINE REQUIREMENT
+              lexer.skip_whitespace_except_newline();
+
+              char current_char = lexer.read_char();
+
+              // NOTE: New line break and make sure to cover the end of the input
+              // NOTE: peek_token, get_token skips ahead of the token - not after the token - we CANNOT consume the whitespace after the token by default. This is done manually via the line_defer below SINCE THE END OF AN EXPRESSION CAN BE '\n'
+              if (current_char == '\n' || current_char == 0) {
+                goto line_defer;
+              }
+
+              Lexer::Peekable sym_token = lexer.peek_token(TokenGroup::SYMBOL);
+
+              if (sym_token.get_type() == TokenType::SEMI_COLON) {
+                lexer.eat_peekable(sym_token);
+                goto line_defer;
+              }
+
+              // Ensure that '}' is NOT consumed
+              if (sym_token.get_type() == TokenType::SYM_CLOSE_B) {
+                goto line_defer;
+              }
+
+              std::string err_message = file_name + ':' + std::to_string(lexer.get_current_line()) + ':'
+                + std::to_string(lexer.get_col()) + " Error: Expected '\\n', '}', or ';' at the end of expression";
+
+              error_queue.push_back(
+                SyntaxError(
+                  std::move(err_message)
+                )
+              );
+              // END: END OF LINE REQUIREMENT
+          }
+
+          continue;
+
+        }
+
+
+        if(keyword_token.get_type() == TokenType::KEYWORD_TRY) {
+          lexer.eat_peekable(keyword_token);
+
+          SmartASTNode node_try_catch = make_node<NodeTryCatchBlock>(keyword_token.token);
+
+          NodeTryCatchBlock* raw_node_try_catch = node_cast<NodeTryCatchBlock*>(node_try_catch.get());
+
+          // START: Parsing the Try statement body {}
+          Lexer::Peekable open_block = lexer.peek_token(TokenGroup::SYMBOL);
+
+          if (open_block.get_type() == TokenType::SYM_OPEN_B)
+                  {
+                    lexer.eat_peekable(open_block);
+
+                    block_stack.push_back(
+                        BlockFrame(BlockType::TRY));
+                    SmartASTNode recursive_node_block = parse_block(true);
+                    block_stack.pop_back();
+
+                    NodeBlock *raw_recursive_node_block = node_cast<NodeBlock *>(recursive_node_block.get());
+
+                    raw_node_try_catch->set_body(
+                      std::move(raw_recursive_node_block->body)
+                    );
+
+
+                    Lexer::Peekable close_block = lexer.peek_token(TokenGroup::SYMBOL);
+
+                    if (close_block.get_type() == TokenType::SYM_CLOSE_B)
+                    {
+                      lexer.eat_peekable(close_block);
+
+                      Lexer::Peekable catch_block = lexer.peek_token(TokenGroup::KEYWORD);
+                      if(catch_block.get_type() == TokenType::KEYWORD_CATCH) {
+                        lexer.eat_peekable(catch_block);
+
+                        SmartASTNode node_catch = make_node<NodeCatchBlock>(catch_block.token);
+
+                        NodeCatchBlock* raw_node_catch = node_cast<NodeCatchBlock*>(node_catch.get());
+
+
+          Lexer::Peekable open_cond = lexer.peek_token(TokenGroup::SYMBOL);
+
+          if (open_cond.get_type() == TokenType::SYM_OPEN_P)
+          {
+            lexer.eat_peekable(open_cond);
+            SmartASTNode expression_node = parse_expression(); // FIXME: Just NodeId
+
+            if(expression_node.get()->node_type != NodeType::CONST_ID) {
+              error_queue.push_back(SyntaxError("Expected an identifier to a catch parameter"));
+            }
+
+            raw_node_catch->set_catch_param_id(std::move(expression_node));
+
+            Lexer::Peekable close_cond = lexer.peek_token(TokenGroup::SYMBOL);
+
+            if (close_cond.get_type() == TokenType::SYM_CLOS_P)
+            {
+              lexer.eat_peekable(close_cond);
+              Lexer::Peekable open_block = lexer.peek_token(TokenGroup::SYMBOL);
+
+              if (open_block.get_type() == TokenType::SYM_OPEN_B)
+              {
+                lexer.eat_peekable(open_block);
+
+                   block_stack.push_back(
+                        BlockFrame(BlockType::CATCH));
+                    SmartASTNode recursive_node_block = parse_block(true);
+                    block_stack.pop_back();
+
+                    NodeBlock *raw_recursive_node_block = node_cast<NodeBlock *>(recursive_node_block.get());
+
+                    raw_node_catch->set_body(
+                      std::move(raw_recursive_node_block->body)
+                    );
+
+                    Lexer::Peekable close_block = lexer.peek_token(TokenGroup::SYMBOL);
+
+                    if (close_block.get_type() == TokenType::SYM_CLOSE_B)
+                    {
+                      lexer.eat_peekable(close_block);
+                      raw_node_try_catch->set_catch_block(
+                        std::move(node_catch)
+                      );
+                      raw_block_node->push_back(std::move(node_try_catch));
+                      continue;
+                    } else {
+                        error_queue.push_back(
+                          SyntaxError("Expected Catch Block #1"));
+                    }
+              }
+              else {
+                        error_queue.push_back(
+                          SyntaxError("Expected Catch Block #2"));
+              }
+            }
+            else {
+                        error_queue.push_back(
+                          SyntaxError("Expected Catch Block #3"));
+            }
+          }
+          else {
+                        error_queue.push_back(
+                          SyntaxError("Expected Catch Block #4"));
+          }
+
+        }
+
+
+                      else {
+                        error_queue.push_back(
+                          SyntaxError("Expected Catch Block #5"));
+                      }
+
+                    }
+                    else
+                    {
+                      std::string err_message = "Expected '}' at the end of input for " + std::string("'") + open_block.get_val() + "'" + " at LINE: " + std::to_string(open_block.get_line()) + " Column: " + std::to_string(open_block.get_col());
+
+                      error_queue.push_back(
+                          SyntaxError(
+                              std::move(err_message)));
+                    }
+                  }
+                  else
+                  {
+                    std::string err_message = "The Try statement missing body";
+
+                    error_queue.push_back(
+                        SyntaxError(
+                            std::move(err_message)));
+                  }
+
         }
 
         if(keyword_token.get_type() == TokenType::KEYWORD_RETURN) {
@@ -1941,6 +2392,15 @@ namespace AstParser {
               break;
             }
             // TODO: else if(block_frame.block_type == BlockType::STATEMENT_BLOCK) SHOULD BE HARD STOP
+            // However, definitely not. This should work:
+            /*
+              func func1() {
+                {
+                  decl a = 1;
+                  return a;
+                }
+              }
+            */
           }
 
 

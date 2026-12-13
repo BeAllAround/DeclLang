@@ -1473,6 +1473,28 @@ Block=[
         },
 
         {
+
+          R"(
+            while (1) {
+              continue 
+              * 1;
+            }
+          )",
+
+        },
+
+        {
+
+          R"(
+            while (1) {
+              break 
+              * 1;
+            }
+          )",
+
+        },
+
+        {
           R"(
             while+2;
           )",
@@ -1649,8 +1671,10 @@ Block=[
 
 
 
-    TEST_BLOCK("Failing Tests | Break Keyword Out Of The Control Flow Loop") {
+    TEST_BLOCK("Failing Tests | Break/Continue Keyword Out Of The Control Flow Loop") {
       const std::string source_arr[][1] = {
+
+        // START: BREAK KEYWORD
         {
 
           R"(
@@ -1701,7 +1725,60 @@ Block=[
             }
           )",
         },
+        // END: BREAK KEYWORD
 
+        // START: CONTINUE KEYWORD
+        {
+
+          R"(
+            1
+            continue
+          )",
+
+        },
+
+        {
+          R"(
+            while(2) {
+            }
+            continue
+          )",
+        },
+
+        {
+          R"(
+            continue;
+          )",
+        },
+
+        {
+          R"(
+            if(0) {
+              continue;
+            }
+          )",
+        },
+
+        // NESTED
+        {
+          R"(
+            if(0) {
+              if(1) {
+                continue;
+              }
+            }
+          )",
+        },
+
+        // INSIDE OF A FUNCTION
+        {
+          R"(
+            func func1() {
+              continue;
+            }
+          )",
+        },
+        // END: CONTINUE KEYWORD
 
       };
 
@@ -3562,6 +3639,305 @@ Block=[
           },
 
       };
+
+      // IT IS OK FOR CONTEXT TO BE REUSED IN THIS CASE
+      UniquePtr<Context> shrd_context = makeUniqueContext();
+      Context *main_context = obj_cast<Context *>(shrd_context.get());
+      setUpContext(main_context);
+
+      for (size_t i = 0; i < get_arr_size(source_arr); i++)
+      {
+        AstGenerator ast_generator;
+        NodeParser node_parser;
+
+        const std::string &source_code = source_arr[i][0];
+
+        ast_generator.attach_context(main_context);
+        ast_generator.set_source(source_code.c_str());
+
+        SmartASTNode ast_root = ast_generator.parse();
+
+        const auto &errors = ast_generator.get_syntax_errors();
+
+        for (size_t i = 0; i < errors.size(); i++)
+        {
+          const SyntaxError &syntax_error = errors[i];
+          Logger::info(syntax_error.get_error());
+        }
+
+        std::string result = node_parser.node_to_string(ast_root);
+
+        Logger::info(result);
+
+        assertm("Must Contain Errors", errors.size() != 0);
+      }
+    }
+
+  }
+
+  TEST_BLOCK("TRY/CATCH BLOCKS OK") {
+
+      // Empty blocks of try and catch
+      BASIC_AST_TEST(
+      R"(
+        try {
+        } catch(e) {
+         }
+      )",
+      R"(
+Block=[
+  TryBlock=(
+    Block=[],
+    CatchBlock=(
+      CatchParam=(Id(value="e")),
+      Block=[]
+    )
+  )
+]
+      )"
+    );
+
+      BASIC_AST_TEST(
+      R"(
+        try {
+          1 + 3
+        } catch(e) {
+          2 + 4
+        }
+      )",
+      R"(
+Block=[
+  TryBlock=(
+    Block=[
+      Add(
+        left=Num(value="1"), 
+        right=Num(value="3")
+      )
+    ],
+    CatchBlock=(
+      CatchParam=(Id(value="e")),
+      Block=[
+        Add(
+          left=Num(value="2"), 
+          right=Num(value="4")
+        )
+      ]
+    )
+  )
+]
+      )"
+    );
+
+      // Nested Try/Catch #1
+      BASIC_AST_TEST(
+      R"(
+        try {
+          1 + 3
+        } catch(e) {
+          try {
+          } catch(e1) {
+           }
+        }
+      )",
+      R"(
+Block=[
+  TryBlock=(
+    Block=[
+      Add(
+        left=Num(value="1"), 
+        right=Num(value="3")
+      )
+    ],
+    CatchBlock=(
+      CatchParam=(Id(value="e")),
+      Block=[
+        TryBlock=(
+          Block=[],
+          CatchBlock=(
+            CatchParam=(Id(value="e1")),
+            Block=[]
+          )
+        )
+      ]
+    )
+  )
+]
+      )"
+    );
+
+    TEST_BLOCK("Try/Catch Statements | Failing Tests")
+    {
+      const std::string source_arr[][1] = {
+          {
+
+            // No Catch Block
+            R"(
+              try {
+              }
+            )",
+          },
+
+          // No Catch Parameter
+          {
+
+            R"(
+
+              try {
+              } 
+              catch () {
+              }
+
+            )",
+
+          },
+
+          // Catch Parameter MUST BE A NODEID
+          {
+            R"(
+
+              try {
+              } 
+              catch (e+1) {
+              }
+
+            )",
+
+          },
+      };
+
+      // IT IS OK FOR CONTEXT TO BE REUSED IN THIS CASE
+      UniquePtr<Context> shrd_context = makeUniqueContext();
+      Context *main_context = obj_cast<Context *>(shrd_context.get());
+      setUpContext(main_context);
+
+      for (size_t i = 0; i < get_arr_size(source_arr); i++)
+      {
+        AstGenerator ast_generator;
+        NodeParser node_parser;
+
+        const std::string &source_code = source_arr[i][0];
+
+        ast_generator.attach_context(main_context);
+        ast_generator.set_source(source_code.c_str());
+
+        SmartASTNode ast_root = ast_generator.parse();
+
+        const auto &errors = ast_generator.get_syntax_errors();
+
+        for (size_t i = 0; i < errors.size(); i++)
+        {
+          const SyntaxError &syntax_error = errors[i];
+          Logger::info(syntax_error.get_error());
+        }
+
+        std::string result = node_parser.node_to_string(ast_root);
+
+        Logger::info(result);
+
+        assertm("Must Contain Errors", errors.size() != 0);
+      }
+    }
+
+
+  }
+
+
+  TEST_BLOCK("Throw Keyword OK")  {
+
+      BASIC_AST_TEST(
+      R"(
+        throw 1;
+      )",
+      R"(
+Block=[
+  Throw(Num(value="1"))
+]
+      )"
+    );
+
+      BASIC_AST_TEST(
+      R"(
+        throw 1 + 1;
+      )",
+      R"(
+Block=[
+  Throw(Add(
+    left=Num(value="1"), 
+    right=Num(value="1")
+  ))
+]
+      )"
+    );
+
+    BASIC_AST_TEST(
+      R"(
+        func func1() {
+          throw 1 + 1;
+        }
+      )",
+      R"(
+Block=[
+  FuncDef=(
+    Name="func1",
+    Params=(),
+    Body=[
+      Throw(Add(
+        left=Num(value="1"), 
+        right=Num(value="1")
+      ))
+    ]
+  )
+]
+      )"
+    );
+
+    // MEETS THE END OF LINE REQUIREMENT
+    BASIC_AST_TEST(
+      R"(
+        func func1() {
+          throw 1 + 1
+          throw 3
+        }
+      )",
+      R"(
+Block=[
+  FuncDef=(
+    Name="func1",
+    Params=(),
+    Body=[
+      Throw(Add(
+        left=Num(value="1"), 
+        right=Num(value="1")
+      )),
+      Throw(Num(value="3"))
+    ]
+  )
+]
+      )"
+    );
+
+    TEST_BLOCK("Throw Keyword | Failing Tests")
+    {
+      const std::string source_arr[][1] = {
+          // END OF LINE EXPECTED
+          {
+            R"(
+              throw 1 throw 1
+            )",
+          },
+
+          // END OF LINE EXPECTED
+          {
+
+            R"(
+              throw 1 1
+
+            )",
+
+          },
+
+      };
+
 
       // IT IS OK FOR CONTEXT TO BE REUSED IN THIS CASE
       UniquePtr<Context> shrd_context = makeUniqueContext();
