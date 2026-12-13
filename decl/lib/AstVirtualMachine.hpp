@@ -580,7 +580,7 @@ namespace AstVirtualMachine {
                 // TODO: HANDLE MESSAGE BY THROWING AN EXCEPTION and message
                 assert(function_bind.function_bind_p != nullptr);
 
-                function_bind.invoke("", args);
+                return function_bind.invoke("", args);
             }
             case ValueType::Function: {
                 ObjFunction* func = value.func;

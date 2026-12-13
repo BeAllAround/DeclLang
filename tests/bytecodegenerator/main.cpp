@@ -59,11 +59,12 @@ int main() {
       // const std::string &source_code = R"(1 * 2 + 3 * 6 + d)";
       const std::string &source_code = R"(
 
+        a.b = 1
 
-       b = e = 1
 
 
       )";
+      // a.b.c = c = 1
       // a || b
       // a && b
       // a && b && c

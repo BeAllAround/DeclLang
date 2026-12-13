@@ -1007,5 +1007,53 @@ TEST_DECL_PROGRAM_AND_COMPARE(R"(
 
     }
 
+
+    TEST_BLOCK("Member/Attribute Access OK") {
+
+
+      // Member Function Bind OK
+      TEST_DECL_PROGRAM_AND_COMPARE(R"(
+        decl arr = array()
+
+        arr.push(1)
+
+        arr
+      )", make_arr({num(1)}), compareValues); 
+
+      TEST_DECL_PROGRAM_AND_COMPARE(R"(
+        decl arr = array()
+
+        decl _push = arr.push
+
+        _push(100)
+
+        arr
+      )", make_arr({num(100)}), compareValues); 
+
+      TEST_DECL_PROGRAM_AND_COMPARE(R"(
+        decl arr = array(2,)
+
+        arr.push(1)
+        arr.push(10)
+
+        arr
+      )", make_arr({num(2), num(1), num(10)}), compareValues); 
+
+      // Built in Function Namespace can be accessed and called
+      TEST_DECL_PROGRAM_AND_COMPARE(R"(
+        sys.stdout(1, 3)
+      )", makeNumber(0), compareValues); 
+
+      // Unused member discarded via Pop_Top
+      TEST_DECL_PROGRAM_AND_COMPARE(R"(
+        sys.stdout
+      )", obj_cast<ObjFunction* >(
+          context->builtins.get_func("stdout").get_ptr()),
+          compareValues); 
+
+
+
+    }
+
     return 0;
 }

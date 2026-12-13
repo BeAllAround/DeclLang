@@ -290,7 +290,7 @@ namespace ByteCodeEval {
 
       return makeBoolean(false);
   }
-      inline Value callFunc(const LexAnalysis::Token& token, const Value& value, func_args args) {
+    inline Value callFunc(const LexAnalysis::Token& token, const Value& value, func_args args) {
         ValueType t = value.type;
 
         switch(t) {
@@ -300,7 +300,7 @@ namespace ByteCodeEval {
                 // TODO: HANDLE MESSAGE BY THROWING AN EXCEPTION and message
                 assert(function_bind.function_bind_p != nullptr);
 
-                function_bind.invoke("", args);
+                return function_bind.invoke("", args);
             }
             case ValueType::Function: {
                 ObjFunction* func = value.func;
@@ -316,6 +316,69 @@ namespace ByteCodeEval {
         }
 
         // TODO: THROW: NOT A FUNCTION
+        return Null();
+
+    }
+
+    inline Value getMember(const LexAnalysis::Token& token, const Value& value, size_t member_offset) {
+
+        ValueType t = value.type;
+
+        switch(t) {
+            case ValueType::String: {
+                ObjString* obj_str = obj_cast<ObjString*>(value.obj.get_ptr());
+
+                MemberFunctions::offset_table& string_members = obj_str->context->member_functions.string_members;
+
+                MemberFunctions::offset_table::iterator entry = string_members.find(member_offset);
+
+                if(entry != string_members.end()) {
+                    return FunctionBind(value.obj, entry->second);
+                }
+
+                // TODO: THROW message?
+                // return FunctionBind();
+                return Null();
+
+            }
+            case ValueType::Array: {
+                ObjArray* obj_arr = obj_cast<ObjArray*>(value.obj.get_ptr());
+
+                MemberFunctions::offset_table& array_members = obj_arr->context->member_functions.array_members;
+
+                MemberFunctions::offset_table::iterator entry = array_members.find(member_offset);
+
+                if(entry != array_members.end()) {
+                    return FunctionBind(value.obj, entry->second);
+                }
+
+                // TODO: THROW message?
+                // return FunctionBind();
+                return Null();
+
+            }
+            case ValueType::HashTable: {
+                break;
+            }
+            case ValueType::Namespace: {
+                ObjNamespace* _namespace = obj_cast<ObjNamespace*>(value.obj.get_ptr());
+                namespace_look_up_table& namespace_table = _namespace->namespace_table;
+
+                namespace_look_up_table::iterator entry = namespace_table.find(member_offset);
+
+                if(entry != namespace_table.end()) {
+                    // COPY CONSTRUCTOR INVOKED HERE
+                    return entry->second;
+                }
+
+                return Null();
+            }
+            default: {
+                // TODO: THROW message
+                break;
+            }
+        }
+
         return Null();
 
     }
@@ -747,6 +810,61 @@ namespace ByteCodeEval {
 
 
                     break;
+                   }
+
+                   case InstructionOpCode::LOAD_MEMBER_ID: {
+
+                    assert_dbg(
+                        bytecode_instruction->ast_node != nullptr
+                    );
+
+                    NodeId* node_id = node_cast<NodeId*>(bytecode_instruction->ast_node);
+
+                    assert_dbg(
+                        node_id->symbol_ref != 0
+                    );
+
+                    // FIXME: Do NOT use the DECL API Number.
+                    // Add AstNode* to the Value union and its respective enum type
+                    stack_machine->push(
+                        makeNumber(
+                            node_id->symbol_ref
+                        )
+                    );
+
+
+                    break;
+
+                   }
+
+                   case InstructionOpCode::GET_MEMBER: {
+                    Value v_member_offset = stack_machine->pop_and_ret();
+
+
+                    assert_dbg(
+                        v_member_offset.type == ValueType::Number
+                    );
+
+                    size_t member_offset = v_member_offset.num.n;
+
+                    assert_dbg(
+                        bytecode_instruction->ast_node != nullptr
+                    );
+
+                    Value output = getMember(
+                        bytecode_instruction->ast_node->token,
+                        stack_machine->pop_and_ret(),
+                        member_offset
+                    );
+
+                    // std::cout << member_offset << std::endl;
+
+                    stack_machine->push(
+                        std::move(output)
+                    );
+
+                    break;
+
                    }
 
 

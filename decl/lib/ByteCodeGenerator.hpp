@@ -73,6 +73,11 @@ namespace ByteCodeGenerator {
     CONTINUE,
     // END: While loop
 
+    // Member/Attribute Access and Store
+    GET_MEMBER,
+    STORE_MEMBER,
+
+    LOAD_MEMBER_ID,
 
     // START: Try/Catch Block
 
@@ -207,6 +212,16 @@ namespace ByteCodeGenerator {
 
       }
 
+      case InstructionOpCode::GET_MEMBER: {
+        return "GET_MEMBER";
+      }
+      case InstructionOpCode::STORE_MEMBER: {
+        return "STORE_MEMBER";
+      }
+      case InstructionOpCode::LOAD_MEMBER_ID: {
+        return "LOAD_MEMBER_ID";
+      }
+
       default: {
         return ""; // nullptr
       }
@@ -279,12 +294,10 @@ namespace ByteCodeGenerator {
         case NodeType::OP_ASSIGNMENT: {
           NodeAssignment* node_assignment = node_cast<NodeAssignment*>(node);
 
-          /*
           assert(
             node_assignment->left.get()->node_type ==
             NodeType::CONST_ID
           );
-          */
 
           return "(" + 
                   node_assignment->left.get()->token.get_val()
@@ -1055,6 +1068,61 @@ namespace ByteCodeGenerator {
 
           // END: OPERATORS
 
+          // START: Member/Attribute Access and Store
+
+          case NodeType::MEMBER_ACCESS: {
+
+            NodeGetMember* node_get_member = node_cast<NodeGetMember*>(node);
+
+            generateByteCode(
+              node_get_member->obj_or_expr.get(),
+              false
+            );
+
+            assert(
+              node_get_member->member_identifier.get()->node_type == NodeType::CONST_ID
+            );
+
+            NodeId* member_id_node = node_cast<NodeId*>(node_get_member->member_identifier.get());
+
+            assert(
+              member_id_node->symbol_ref != 0
+            );
+
+            Instruction member_id_instr = Instruction(
+              InstructionOpCode::LOAD_MEMBER_ID,
+              bytecode.size()
+            );
+
+
+            member_id_instr.set_ast_node(
+              member_id_node
+            );
+
+            Instruction get_member_instr = Instruction(
+              InstructionOpCode::GET_MEMBER,
+              bytecode.size()
+            );
+
+            get_member_instr.set_ast_node(node_get_member);
+
+            bytecode.push_back(
+              std::move(member_id_instr)
+            );
+
+            bytecode.push_back(
+              std::move(get_member_instr)
+            );
+
+
+
+            IF_DISCARD_EXPR;
+
+            return ByteCodeEntry();
+          }
+
+          // END: Member/Attribute Access and Store
+
 
           case NodeType::CONST_NUM: {
             NodeNum* node_num = node_cast<NodeNum*>(node);
@@ -1127,12 +1195,10 @@ namespace ByteCodeGenerator {
               false
             );
 
-            /*
             assert(
               node_assignment->left.get()->node_type ==
               NodeType::CONST_ID
             );
-            */
 
             offset_type offset = bytecode.size();
 
