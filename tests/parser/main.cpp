@@ -2421,6 +2421,25 @@ Block=[
   )
 ]
       )");
+
+      // Chaining Assignment Expressions OK | Right Associativity
+      BASIC_AST_TEST(
+          R"(
+          a = b = 1
+      )",
+
+          R"(
+Block=[
+  AssignmentExpression(
+    left=Id(value="a"), 
+    right=AssignmentExpression(
+      left=Id(value="b"), 
+      right=Num(value="1")
+    )
+  )
+]
+      )");
+
     }
 
     TEST_BLOCK("Assignment Expressions | Failing Tests")
@@ -3613,6 +3632,29 @@ Block=[
     ), 
     subscript_member_id=Id(value="b"), 
     expr_to_store=Num(value="1")
+  )
+]
+      )"
+    );
+
+      // CHAINING ASSIGNMENT EXPRESSION
+      BASIC_AST_TEST(
+      R"(
+        (a+b).b = c.b = 1;
+      )",
+      R"(
+Block=[
+  StoreMemberSubscript(
+    obj_or_expr=Add(
+      left=Id(value="a"), 
+      right=Id(value="b")
+    ), 
+    subscript_member_id=Id(value="b"), 
+    expr_to_store=StoreMemberSubscript(
+      obj_or_expr=Id(value="c"), 
+      subscript_member_id=Id(value="b"), 
+      expr_to_store=Num(value="1")
+    )
   )
 ]
       )"

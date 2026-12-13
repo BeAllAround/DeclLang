@@ -196,6 +196,7 @@ namespace AstParser {
       */
       case NodeType::CONST_ID:
       case NodeType::MEMBER_ACCESS: // GetMember/member access is of the LVALUE type since we are using it to transform it into StoreMemberSubscript. This is done as an optimization in order to avoid the double lookup either that is a hash table or a namespace.
+      case NodeType::OP_ASSIGNMENT: // A chaining expression is considered to be LValue as well - since it does actually evalute to an LValue
       {
         return ValueCategory::LVALUE;
       }
@@ -2935,7 +2936,7 @@ namespace AstParser {
             if(left_node->node_type == NodeType::MEMBER_ACCESS) {
               NodeGetMember* get_member_node = node_cast<NodeGetMember*>(left_node);
 
-              SmartASTNode right = logical_or_expression();
+              SmartASTNode right = assignment_expression();
 
               SmartASTNode left_store_subscript = make_node<NodeStoreMember>(op_token.token);
 
@@ -2949,7 +2950,8 @@ namespace AstParser {
               left = std::move(left_store_subscript);
 
             } else {
-              SmartASTNode right = logical_or_expression();
+              // Ensure the recursion right associativity since the assignment expressions should be evaluated from left to right
+              SmartASTNode right = assignment_expression();
 
               SmartASTNode left_assign = make_node<NodeAssignment>(op_token.token);
 

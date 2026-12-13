@@ -778,6 +778,7 @@ namespace ByteCodeEval {
                         scope_stack.back().scope_whence == RuntimeScopeWhence::WHILE
                     );
 
+                    // Clean up and garbage-collect scope of the While statement
                     scope_stack.pop_back();
                     break;
                    }
@@ -871,6 +872,7 @@ namespace ByteCodeEval {
                         scope_stack.back().scope_whence == RuntimeScopeWhence::IF
                     );
 
+                    // Clean up and garbage-collect scope of the If statement
                     scope_stack.pop_back();
                     break;
                    }

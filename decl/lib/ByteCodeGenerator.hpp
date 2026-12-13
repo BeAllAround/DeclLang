@@ -70,7 +70,20 @@ namespace ByteCodeGenerator {
 
     JUMP_BACKWARDS,
     BREAK,
+    CONTINUE,
     // END: While loop
+
+
+    // START: Try/Catch Block
+
+    START_TRY_BLOCK,
+    END_TRY_BLOCK,
+
+    TRY_NO_THROW_JUMP, // At the end of the try statement to jump to END_TRY_BLOCK
+    START_CATCH_BLOCK,
+    END_CATCH_BLOCK,
+
+    // END: Try/Catch Block
 
 
     COPY, // This operation pushes the top value of the stack onto the stack. That is why it is a copy.
@@ -155,8 +168,31 @@ namespace ByteCodeGenerator {
       case InstructionOpCode::END_WHILE_BLOCK: {
         return "END_WHILE_BLOCK";
       }
+
+      case InstructionOpCode::START_TRY_BLOCK: {
+        return "START_TRY_BLOCK";
+      }
+
+      case InstructionOpCode::END_TRY_BLOCK: {
+        return "END_TRY_BLOCK";
+      }
+      case InstructionOpCode::TRY_NO_THROW_JUMP: {
+        return "TRY_NO_THROW_JUMP";
+      }
+
+      case InstructionOpCode::START_CATCH_BLOCK: {
+        return "START_CATCH_BLOCK";
+      }
+      case InstructionOpCode::END_CATCH_BLOCK: {
+        return "END_CATCH_BLOCK";
+      }
+
+
       case InstructionOpCode::BREAK: {
         return "BREAK";
+      }
+      case InstructionOpCode::CONTINUE: {
+        return "CONTINUE";
       }
 
       case InstructionOpCode::COPY: {
@@ -211,14 +247,16 @@ namespace ByteCodeGenerator {
         code == InstructionOpCode::POP_JUMP_IF_TRUE ||
         code == InstructionOpCode::POP_JUMP_IF_FALSE ||
         code == InstructionOpCode::JUMP_BACKWARDS  ||
-        code == InstructionOpCode::JUMP_WHILE_IF_FALSE
+        code == InstructionOpCode::JUMP_WHILE_IF_FALSE ||
+        code == InstructionOpCode::TRY_NO_THROW_JUMP
       ) {
         return "(jump to " + std::to_string(jump_to) + ")";
 
       }
 
       if(
-        code == InstructionOpCode::START_WHILE_BLOCK
+        code == InstructionOpCode::START_WHILE_BLOCK ||
+        code == InstructionOpCode::START_TRY_BLOCK
       ) {
         return "(ends at " + std::to_string(jump_to) + ")";
       }
@@ -241,10 +279,12 @@ namespace ByteCodeGenerator {
         case NodeType::OP_ASSIGNMENT: {
           NodeAssignment* node_assignment = node_cast<NodeAssignment*>(node);
 
+          /*
           assert(
             node_assignment->left.get()->node_type ==
             NodeType::CONST_ID
           );
+          */
 
           return "(" + 
                   node_assignment->left.get()->token.get_val()
@@ -661,8 +701,103 @@ namespace ByteCodeGenerator {
             return ByteCodeEntry();
           }
 
+          case NodeType::CONTINUE: {
+            bytecode.push_back(Instruction(
+              InstructionOpCode::CONTINUE,
+              bytecode.size()
+            ));
+
+            return ByteCodeEntry();
+          }
 
           // END: BLOCKS
+
+          // START: TRY/CATCH BLOCK
+          case NodeType::TRY_CATCH_BLOCK: {
+            NodeTryCatchBlock* try_catch_node = node_cast<NodeTryCatchBlock*> (node);
+
+            Instruction start_try_block_instr = Instruction(
+              InstructionOpCode::START_TRY_BLOCK,
+              bytecode.size()
+            );
+
+            size_t start_try_block_instr_index = bytecode.size();
+
+            bytecode.push_back(
+              std::move(start_try_block_instr)
+            );
+
+            ListType* try_body_list = try_catch_node->body.get();
+
+            for(auto start = try_body_list->begin(); start != try_body_list->end(); start++)  {
+              generateByteCode(
+                start->get(),
+                true
+              );
+            }
+
+            Instruction no_try_throw_jump_instr = Instruction(
+              InstructionOpCode::TRY_NO_THROW_JUMP,
+              bytecode.size()
+            );
+
+            size_t no_try_throw_jump_instr_index = bytecode.size();
+
+            bytecode.push_back(
+              std::move(no_try_throw_jump_instr)
+            );
+
+
+            NodeCatchBlock* catch_node = node_cast<NodeCatchBlock*> (try_catch_node->catch_block.get());
+
+            Instruction start_catch_block_instr = Instruction(
+              InstructionOpCode::START_CATCH_BLOCK,
+              bytecode.size()
+            );
+
+            start_catch_block_instr.set_ast_node(catch_node);
+
+            bytecode.push_back(
+              std::move(start_catch_block_instr)
+            );
+
+            ListType* catch_body_list = catch_node->body.get();
+
+            for(auto start = catch_body_list->begin(); start != catch_body_list->end(); start++)  {
+              generateByteCode(
+                start->get(),
+                true
+              );
+            }
+
+            Instruction end_catch_block_instr = Instruction(
+              InstructionOpCode::END_CATCH_BLOCK,
+              bytecode.size()
+            );
+
+            bytecode.push_back(
+              std::move(end_catch_block_instr)
+            );
+
+            bytecode.at(
+              start_try_block_instr_index
+            ).jump_to = bytecode.size();
+
+            bytecode.at(
+              no_try_throw_jump_instr_index
+            ).jump_to = bytecode.size();
+
+            bytecode.push_back(
+              Instruction(
+                InstructionOpCode::END_TRY_BLOCK,
+                bytecode.size()
+              )
+            );
+
+            break;
+          }
+
+          // END: TRY/CATCH BLOCK
 
 
           // START: SHORT CIRCUT EVALUATION
@@ -992,10 +1127,12 @@ namespace ByteCodeGenerator {
               false
             );
 
+            /*
             assert(
               node_assignment->left.get()->node_type ==
               NodeType::CONST_ID
             );
+            */
 
             offset_type offset = bytecode.size();
 

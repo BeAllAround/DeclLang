@@ -60,12 +60,7 @@ int main() {
       const std::string &source_code = R"(
 
 
-      1 + 1;
-
-      while(i < 10) {
-        i = i + 1
-        break
-      }
+       b = e = 1
 
 
       )";

@@ -200,6 +200,8 @@ bool compareValues(const Value& left, const Value& right) {
 }()); \
 })
 
+#define make_arr context->makeArray
+#define num makeNumber
 
 int main() {
 
@@ -272,6 +274,26 @@ int main() {
 
         c = 3 + 2
       )", makeNumber(5), compareValues);
+
+      // Chaining Assignment Expression - right associativity check
+      TEST_DECL_PROGRAM_AND_COMPARE(R"(
+        decl b = 0;
+        decl c = 0;
+
+        b = c = 2
+
+        array(b, c)
+      )", make_arr({ num(2), num(2) }), compareValues);
+
+      TEST_DECL_PROGRAM_AND_COMPARE(R"(
+        decl a = 1;
+        decl b = 0;
+        decl c = 0;
+
+        a = b = c = 20
+
+        array(a, b, c)
+      )", make_arr({ num(20), num(20), num(20) }), compareValues);
 
       TEST_DECL_PROGRAM_AND_COMPARE(R"(
         1 || 2
@@ -459,8 +481,6 @@ TEST_DECL_PROGRAM_AND_COMPARE(R"(
 )", context->makeArray({makeNumber(1), makeNumber(2), makeNumber(0)}),
     compareValues);
 
-#define make_arr context->makeArray
-#define num makeNumber
 
 TEST_DECL_PROGRAM_AND_COMPARE(R"(
   decl a = 0;
