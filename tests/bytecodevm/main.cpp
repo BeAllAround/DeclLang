@@ -296,6 +296,14 @@ int main() {
       )", make_arr({ num(20), num(20), num(20) }), compareValues);
 
       TEST_DECL_PROGRAM_AND_COMPARE(R"(
+        decl a = 1;
+        decl b = 0;
+        decl c = 0;
+
+        a = b = c = 20
+      )", makeNumber(20), compareValues);
+
+      TEST_DECL_PROGRAM_AND_COMPARE(R"(
         1 || 2
       )", makeNumber(1), compareValues);
 
