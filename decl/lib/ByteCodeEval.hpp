@@ -844,7 +844,7 @@ namespace ByteCodeEval {
                     }
 
                     // Clean up and garbabe-collect all of the nested scope from the back
-                    // The Rest of the scopes must be cleaned up due to the START_IF_BLOCK BEING LINEAR RULE
+                    // The Rest of the scopes must be cleaned up due to the END_WHILE_BLOCK BEING THE LINEAR RULE: LIFO (last in, first out)
                     // On top of that, these MUST BE garbage-collected since they are inner (nested) scopes with the "break" keyword "terminating" all of them.
                     for(size_t i = 0; i < number_of_scopes_to_clear; i++) {
                         scope_stack.pop_back();
