@@ -1121,6 +1121,55 @@ namespace ByteCodeGenerator {
             return ByteCodeEntry();
           }
 
+          case NodeType::MEMBER_STORE_SUBSCRIPT: {
+
+            NodeStoreMember* node_get_member = node_cast<NodeStoreMember*>(node);
+
+            // Right to Left
+            generateByteCode(
+              node_get_member->expr_to_store.get(),
+              false
+            );
+
+            generateByteCode(
+              node_get_member->obj_or_expr.get(),
+              false
+            );
+
+
+            assert(
+              node_get_member->subscript_member_id.get()->node_type == NodeType::CONST_ID
+            );
+
+            NodeId* member_id_node = node_cast<NodeId*>(node_get_member->subscript_member_id.get());
+
+            assert(
+              member_id_node->symbol_ref != 0
+            );
+
+            Instruction subscript_member_id_to_store = Instruction(
+              InstructionOpCode::STORE_MEMBER,
+              bytecode.size()
+            );
+
+
+            subscript_member_id_to_store.set_ast_node(
+              member_id_node
+            );
+
+
+            bytecode.push_back(
+              std::move(subscript_member_id_to_store)
+            );
+
+
+
+            // Since it evalutes to the member stored - just like the assignment with assignment expressions
+            IF_DISCARD_EXPR;
+
+            return ByteCodeEntry();
+          }
+
           // END: Member/Attribute Access and Store
 
 

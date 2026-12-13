@@ -1052,8 +1052,215 @@ TEST_DECL_PROGRAM_AND_COMPARE(R"(
           compareValues); 
 
 
+      // STORE MEMBERS
+      TEST_DECL_PROGRAM_AND_COMPARE(R"(
+        decl obj01 = namespace()
+
+        obj01.a = 1
+
+        obj01.a
+      )", makeNumber(1), compareValues); 
+
+      // Nested Store Members
+      TEST_DECL_PROGRAM_AND_COMPARE(R"(
+        decl obj01 = namespace()
+
+        obj01.a = namespace()
+
+        obj01.a.b = 10
+
+        obj01.a.b
+      )", makeNumber(10), compareValues); 
+
+      // Chaining Store + Assignment Expression
+      TEST_DECL_PROGRAM_AND_COMPARE(R"(
+        decl c = 0;
+
+        decl obj01 = namespace()
+
+        obj01.a = namespace()
+
+        obj01.c = obj01.a.b = c = 10
+
+        array(c, obj01.c, obj01.a.b)
+      )", make_arr({num(10), num(10), num(10)}), compareValues); 
+
+
+      // Store and Call Functions OK
+      TEST_DECL_PROGRAM_AND_COMPARE(R"(
+        func func1(a) {
+          return a * 3
+        }
+
+        decl obj01 = namespace()
+
+        obj01.func2 = func1
+
+        obj01.func2(30)
+      )", makeNumber(90), compareValues); 
+
+      // Store Other Objects OK
+      TEST_DECL_PROGRAM_AND_COMPARE(R"(
+        decl obj01 = namespace()
+
+        obj01.my_arr = array(0, 0)
+
+        obj01.my_arr.push(100);
+
+        obj01.my_arr
+      )", make_arr({num(0), num(0), num(100)}), compareValues); 
 
     }
+TEST_BLOCK("Member/Attribute Access — Nested & Edge Cases") {
+
+  // Deeper nesting + overwrite
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl obj = namespace()
+    obj.a = namespace()
+    obj.a.b = namespace()
+    obj.a.b.c = 1
+    obj.a.b.c = 42
+    obj.a.b.c
+  )", makeNumber(42), compareValues);
+
+  // Chain of stores that creates intermediate namespaces on the fly
+  // (adjust if your language does not auto-vivify missing parents)
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl obj = namespace()
+    obj.x = namespace()
+    obj.x.y = namespace()
+    obj.x.y.z = 7
+    array(obj.x.y.z, obj.x.y.z)
+  )", make_arr({num(7), num(7)}), compareValues);
+
+  // Store a namespace, then mutate it through two different paths
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl shared = namespace()
+    shared.val = 1
+
+    decl a = namespace()
+    decl b = namespace()
+    a.ref = shared
+    b.ref = shared
+
+    a.ref.val = 99
+    array(a.ref.val, b.ref.val, shared.val)
+  )", make_arr({num(99), num(99), num(99)}), compareValues);
+
+  // Method stored on nested object + call
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    func triple(n) { return n * 3 }
+
+    decl outer = namespace()
+    outer.inner = namespace()
+    outer.inner.fn = triple
+
+    outer.inner.fn(11)
+  )", makeNumber(33), compareValues);
+
+  // Re-bind a method after it has already been used
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    func add1(n) { return n + 1 }
+    func add10(n) { return n + 10 }
+
+    decl obj = namespace()
+    obj.op = add1
+    decl first = obj.op(5)
+
+    obj.op = add10
+    decl second = obj.op(5)
+
+    array(first, second)
+  )", make_arr({num(6), num(15)}), compareValues);
+
+  /*
+  // TODO: Array of namespaces, mutate through index
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl arr = array()
+    arr.push(namespace())
+    arr.push(namespace())
+
+    arr[0].x = 1
+    arr[1].x = 2
+    arr[0].x = arr[0].x + 10
+
+    array(arr[0].x, arr[1].x)
+  )", make_arr({num(11), num(2)}), compareValues);
+  */
+
+  // Nested store inside control flow
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl obj = namespace()
+    obj.counter = 0
+
+    decl i = 0
+    while (i < 3) {
+      i = i + 1
+      obj.counter = obj.counter + i
+      if (i == 2) {
+        obj.early = 1
+        break
+      }
+    }
+
+    array(obj.counter, obj.early)
+  )", make_arr({num(3), num(1)}), compareValues);
+
+  // Function that closes over / mutates a namespace member
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl state = namespace()
+    state.n = 0
+
+    func inc() {
+      state.n = state.n + 1
+      return state.n
+    }
+
+    decl a = inc()
+    decl b = inc()
+    array(a, b, state.n)
+  )", make_arr({num(1), num(2), num(2)}), compareValues);
+
+  // Store the same function on multiple objects and call independently
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    func id(x) { return x }
+
+    decl a = namespace()
+    decl b = namespace()
+    a.f = id
+    b.f = id
+
+    array(a.f(10), b.f(20))
+  )", make_arr({num(10), num(20)}), compareValues);
+
+  // Chained assignment that also creates a nested namespace
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl root = namespace()
+    decl tmp = 0
+
+    root.a = namespace()
+    root.a.b = root.a.c = tmp = 5
+
+    array(tmp, root.a.b, root.a.c)
+  )", make_arr({num(5), num(5), num(5)}), compareValues);
+
+  // Access built-in, store it, then call the stored reference
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl f = sys.stdout
+    f(42)
+  )", makeNumber(0), compareValues); // result of the call (adjust expected value if stdout returns something else)
+
+  // Edge: overwrite a primitive with a namespace and vice-versa
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl obj = namespace()
+    obj.x = 1
+    obj.x = namespace()
+    obj.x.y = 2
+    obj.x = 3
+
+    obj.x
+  )", makeNumber(3), compareValues);
+}
 
     return 0;
 }

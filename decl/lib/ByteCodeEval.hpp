@@ -383,6 +383,31 @@ namespace ByteCodeEval {
 
     }
 
+    inline Value storeMember(const LexAnalysis::Token& token, const Value& value, size_t member_offset, const Value& to_store) {
+        ValueType t = value.type;
+
+        switch(t) {
+            case ValueType::Namespace: {
+                ObjNamespace* _namespace = value._cast_namespace_ptr();
+                // obj_cast<ObjNamespace*>(value.obj.get_ptr());
+                namespace_look_up_table& namespace_table = _namespace->namespace_table;
+
+                // namespace_table.insert({member_offset, to_store});
+                namespace_table[member_offset] = to_store;
+
+                // return Null();
+                return to_store;
+            }
+            default: {
+                // TODO: throw exception or assert?
+                break;
+            }
+        }
+
+        return Null();
+
+    }
+
   inline Value valueAsBoolean(const Value& value) {
     ValueType t = value.type;
 
@@ -848,6 +873,10 @@ namespace ByteCodeEval {
                     size_t member_offset = v_member_offset.num.n;
 
                     assert_dbg(
+                        member_offset != 0
+                    );
+
+                    assert_dbg(
                         bytecode_instruction->ast_node != nullptr
                     );
 
@@ -867,6 +896,38 @@ namespace ByteCodeEval {
 
                    }
 
+                   case InstructionOpCode::STORE_MEMBER: {
+
+                    assert_dbg(
+                        bytecode_instruction->ast_node != nullptr
+                    );
+
+                    NodeId* id_to_store = node_cast<NodeId*>(bytecode_instruction->ast_node);
+
+                    size_t member_offset = id_to_store->symbol_ref;
+
+                    assert_dbg(
+                        member_offset != 0
+                    );
+
+                    Value expr_obj = stack_machine->pop_and_ret();
+
+                    Value result_to_store = stack_machine->pop_and_ret();
+
+
+                    stack_machine->push(
+                        storeMember(
+                            id_to_store->token,
+                            expr_obj,
+                            member_offset,
+                            result_to_store
+                        )
+                    );
+
+
+                    break;
+
+                   }
 
                    // START: WHILE SCOPE
                    case InstructionOpCode::START_WHILE_BLOCK: {
