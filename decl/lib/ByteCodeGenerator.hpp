@@ -88,6 +88,8 @@ namespace ByteCodeGenerator {
     START_CATCH_BLOCK,
     END_CATCH_BLOCK,
 
+    THROW,
+
     // END: Try/Catch Block
 
 
@@ -172,6 +174,10 @@ namespace ByteCodeGenerator {
       }
       case InstructionOpCode::END_WHILE_BLOCK: {
         return "END_WHILE_BLOCK";
+      }
+
+      case InstructionOpCode::THROW: {
+        return "THROW";
       }
 
       case InstructionOpCode::START_TRY_BLOCK: {
@@ -726,6 +732,33 @@ namespace ByteCodeGenerator {
           // END: BLOCKS
 
           // START: TRY/CATCH BLOCK
+
+          case NodeType::THROW: {
+
+            NodeThrow* throw_node = node_cast<NodeThrow*> (node);
+
+            generateByteCode(
+              throw_node->expression.get(),
+              false
+            );
+
+
+            Instruction throw_instr = Instruction(
+              InstructionOpCode::THROW,
+              bytecode.size()
+            );
+
+            throw_instr.set_ast_node(throw_node);
+
+            bytecode.push_back(
+              std::move(throw_instr)
+            );
+
+            // There is no discarding the throw keyword and its expression since that is an exception (special case) where the VM handles its expression and pops it off
+            return ByteCodeEntry();
+          }
+
+
           case NodeType::TRY_CATCH_BLOCK: {
             NodeTryCatchBlock* try_catch_node = node_cast<NodeTryCatchBlock*> (node);
 
