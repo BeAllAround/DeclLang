@@ -54,11 +54,34 @@ bool compareValues(const Value& left, const Value& right) {
         return left.get_num().n == right.get_num().n;
     }
 
+    if(left.type == ValueType::Boolean) {
+      return left.get_boolean()._bool == right.get_boolean()._bool;
+    }
+
     if(left.type == ValueType::Namespace) {
         ObjNamespace* namespace_a =  obj_cast<ObjNamespace*>(left.obj.get_ptr());
         ObjNamespace* namespace_b =  obj_cast<ObjNamespace*>(right.obj.get_ptr());
 
         return namespace_a == namespace_b;
+    }
+
+    if(left.type == ValueType::Array) {
+        ObjArray* array_a =  obj_cast<ObjArray*>(left.obj.get_ptr());
+        ObjArray* array_b =  obj_cast<ObjArray*>(right.obj.get_ptr());
+
+        if(array_a->size() != array_b->size()) {
+          return false;
+        }
+
+        for(size_t i = 0; i < array_a->size(); i++) {
+
+          if(!compareValues(array_a->at(i), array_b->at(i))) {
+            return false;
+          }
+
+        }
+
+        return true;
     }
 
     if(left.type == ValueType::Function) {
@@ -132,6 +155,7 @@ bool compareValues(const Value& left, const Value& right) {
                                                                               \
     /* SETTING UP VIRTUAL MACHINE */                                          \
     ByteCodeVM virtual_machine;                                               \
+    virtual_machine.attach_context(context);                                  \
                                                                               \
     assertm("Program_segment MUST NOT BE EMPTY",                              \
             program_segment.size() != 0);                                     \
@@ -166,6 +190,8 @@ bool compareValues(const Value& left, const Value& right) {
                                                                               \
     std::cout << "Interpreter Output: ";                                      \
     printValueLn(std::cout, virtual_machine.last_main_value);                 \
+    std::cout << "To match: ";                                                \
+    printValueLn(std::cout, value_to_cmp);                                    \
                                                                               \
     assertm(                                                                  \
         "Ouput Matches",                                                      \
@@ -174,7 +200,33 @@ bool compareValues(const Value& left, const Value& right) {
 }()); \
 })
 
+
 int main() {
+
+    // Code Block intended for simple try runs
+    TEST_BLOCK("Simple runs") {
+
+      /*
+      TEST_DECL_PROGRAM_AND_COMPARE(R"(
+
+        decl i = 0;
+
+        while(i < 10) {
+
+          i = i + 1
+          break
+        }
+
+        i
+
+      )", makeNumber(1), compareValues);
+
+      return 0;
+
+      */
+
+    }
+
     TEST_BLOCK("ByteCodeEval | VMEval OK")
     {
 
@@ -198,6 +250,7 @@ int main() {
         c
       )", makeNumber(2), compareValues);
 
+      // Assignment Expression evaluates to the "assigned" expression
       TEST_DECL_PROGRAM_AND_COMPARE(R"(
         decl c = 2;
 
@@ -278,6 +331,58 @@ int main() {
 
         // return 0;
 
+        // Function Returns out of the while loop
+        TEST_DECL_PROGRAM_AND_COMPARE(R"(
+          func func1(a) {
+            while(1) {
+              return a;
+            }
+          }
+
+          func1(10);
+        )", makeNumber(10), compareValues);
+
+
+        // Function Returns out of the while loop + If Statement
+        TEST_DECL_PROGRAM_AND_COMPARE(R"(
+          func func1(a) {
+            while(1) {
+              if(1) {
+                return a + 1;
+              }
+            }
+          }
+
+          func1(15);
+        )", makeNumber(16), compareValues);
+
+        // Function with no arguments returns
+        TEST_DECL_PROGRAM_AND_COMPARE(R"(
+          func func1() {
+            return 11;
+          }
+
+          func1();
+        )", makeNumber(11), compareValues);
+
+
+      }
+
+      TEST_BLOCK("Built-in Functions OK") {
+
+        TEST_DECL_PROGRAM_AND_COMPARE(R"(
+          namespace()
+        )", context->makeNamespace(), [](const Value& left, const Value& right) {
+          return left.type == right.type;
+        });
+
+        TEST_DECL_PROGRAM_AND_COMPARE(R"(
+          array()
+        )", context->makeArray(), compareValues);
+
+        TEST_DECL_PROGRAM_AND_COMPARE(R"(
+          array(1)
+        )", context->makeArray({makeNumber(1)}), compareValues);
 
       }
 
@@ -350,8 +455,12 @@ TEST_DECL_PROGRAM_AND_COMPARE(R"(
     }
   }
 
-  a + b + c
-)", makeNumber(3), compareValues);
+  array(a, b, c)
+)", context->makeArray({makeNumber(1), makeNumber(2), makeNumber(0)}),
+    compareValues);
+
+#define make_arr context->makeArray
+#define num makeNumber
 
 TEST_DECL_PROGRAM_AND_COMPARE(R"(
   decl a = 0;
@@ -365,8 +474,8 @@ TEST_DECL_PROGRAM_AND_COMPARE(R"(
     b = b + 1
   }
 
-  a + b
-)", makeNumber(2), compareValues);   // a=1, the (b=20) is skipped, then b becomes 1
+  array(a, b)
+)", context->makeArray({makeNumber(1), makeNumber(1)}), compareValues);   // a=1, the (b=20) is skipped, then b becomes 1
 
 TEST_DECL_PROGRAM_AND_COMPARE(R"(
   decl x = 0;
@@ -381,8 +490,8 @@ TEST_DECL_PROGRAM_AND_COMPARE(R"(
     }
   }
 
-  x + y + z
-)", makeNumber(8), compareValues);   // y=5, z=3, the (z=9) skipped
+  array(x, y, z)
+)", make_arr({num(0), num(5), num(3) }), compareValues);   // y=5, z=3, the (z=9) skipped
 
 // ---------- Deeper nesting with mixed short-circuit ----------
 
@@ -401,8 +510,8 @@ TEST_DECL_PROGRAM_AND_COMPARE(R"(
     }
   }
 
-  p + q + r + s
-)", makeNumber(5), compareValues);   // p=0, q=0, r=1, s=4
+  array(p, q, r, s)
+)", make_arr({num(0), num(0), num(1), num(4) }), compareValues);   // p=0, q=0, r=1, s=4
 
 TEST_DECL_PROGRAM_AND_COMPARE(R"(
   decl a = 0;
@@ -424,8 +533,8 @@ TEST_DECL_PROGRAM_AND_COMPARE(R"(
     }
   }
 
-  a + b + c
-)", makeNumber(4), compareValues);
+  array(a, b, c)
+)", make_arr({num(0), num(0), num(4) }), compareValues);
 
 // ---------- Condition side effects that must be skipped by nesting ----------
 
@@ -441,8 +550,8 @@ TEST_DECL_PROGRAM_AND_COMPARE(R"(
     }
   }
 
-  x + y
-)", makeNumber(31), compareValues);
+  array(x, y)
+)", make_arr({num(10), num(21)}), compareValues);
 
 TEST_DECL_PROGRAM_AND_COMPARE(R"(
   decl x = 0;
@@ -456,8 +565,8 @@ TEST_DECL_PROGRAM_AND_COMPARE(R"(
     }
   }
 
-  x + y
-)", makeNumber(18), compareValues);
+  array(x, y)
+)", make_arr({num(10), num(8)}), compareValues);
 
       }
 
@@ -526,24 +635,25 @@ TEST_DECL_PROGRAM_AND_COMPARE(R"(
           1 || (a = 1) || (b = 1);
           0 && (c = 1);
 
-          a + b + c
-        )", makeNumber(0), compareValues);
+          array(a, b, c)
+        )", make_arr({num(0), num(0), num(0)}), compareValues);
 
       TEST_DECL_PROGRAM_AND_COMPARE(R"(
         decl a = 0;
         decl b = 0;
 
         (1 && (a = 5)) || (b = 7);
-        a + b
-      )", makeNumber(5), compareValues);
+
+        array(a, b)
+      )", make_arr({num(5), num(0)}), compareValues);
 
       TEST_DECL_PROGRAM_AND_COMPARE(R"(
         decl a = 0;
         decl b = 0;
 
         (0 && (a = 5)) || (b = 7);
-        a + b
-      )", makeNumber(7), compareValues);
+        array(a, b)
+      )", make_arr({num(0), num(7)}), compareValues);
 
       // ---------- Precedence + mixed operators ----------
 
@@ -596,8 +706,8 @@ TEST_DECL_PROGRAM_AND_COMPARE(R"(
           c = 3
         }
 
-        a + b + c
-      )", makeNumber(6), compareValues);          // a=1, b=2, c=3
+        array(a, b, c)
+      )", make_arr({num(1), num(2), num(3)}), compareValues);          // a=1, b=2, c=3
 
       // ---------- Longer nested expression with side effects ----------
 
@@ -609,8 +719,8 @@ TEST_DECL_PROGRAM_AND_COMPARE(R"(
 
         (1 && (p = 1) && 0) || (q = 2) || (r = 3) && (s = 4);
 
-        p + q + r + s
-      )", makeNumber(3), compareValues);          // p=1, q=2, r=0, s=0
+        array(p, q, r, s)
+      )", make_arr({num(1), num(2), num(0), num(0)}), compareValues);          // p=1, q=2, r=0, s=0
 
       }
 
@@ -650,6 +760,220 @@ TEST_DECL_PROGRAM_AND_COMPARE(R"(
 
           i
         )", makeNumber(108), compareValues);
+
+      }
+
+
+      TEST_BLOCK("While Loop Break") {
+        // Simple break
+
+        TEST_DECL_PROGRAM_AND_COMPARE(R"(
+
+          decl i = 0;
+
+          while(i < 10) {
+
+            i = i + 1
+            break
+          }
+
+          i
+        )", makeNumber(1), compareValues);
+
+// ---------- Basic nested while + break ----------
+
+TEST_DECL_PROGRAM_AND_COMPARE(R"(
+  decl i = 0;
+  decl j = 0;
+
+  while (i < 5) {
+    i = i + 1;
+    while (j < 10) {
+      j = j + 1;
+      break
+    }
+  }
+
+  array(i, j)
+)", make_arr({num(5), num(5)}), compareValues);   // i=5, j=5
+
+TEST_DECL_PROGRAM_AND_COMPARE(R"(
+  decl i = 0;
+  decl j = 0;
+
+  while (i < 3) {
+    i = i + 1;
+    j = 0;
+    while (j < 5) {
+      j = j + 1;
+      if (j == 2) {
+        break
+      }
+    }
+  }
+
+  array(i, j)
+)", make_arr({num(3), num(2)}), compareValues);   // i=3, j=2 (inner always breaks at 2)
+
+// ---------- break in outer vs inner ----------
+
+TEST_DECL_PROGRAM_AND_COMPARE(R"(
+  decl a = 0;
+  decl b = 0;
+
+  while (a < 10) {
+    a = a + 1;
+    while (b < 10) {
+      b = b + 1;
+      if (b == 3) {
+        break
+      }
+    }
+    if (a == 2) {
+      break
+    }
+  }
+
+  array(a, b)
+)", make_arr({num(2), num(10)}), compareValues);   // a=2, b=10
+
+TEST_DECL_PROGRAM_AND_COMPARE(R"(
+  decl x = 0;
+  decl y = 0;
+  decl z = 0;
+
+  while (x < 4) {
+    x = x + 1;
+    y = 0;
+    while (y < 4) {
+      y = y + 1;
+      z = z + 1;
+      if (y == 2) {
+        break
+      }
+    }
+    if (x == 3) {
+      break
+    }
+  }
+
+  array(x, y, z)
+)", make_arr({num(3), num(2), num(6)}), compareValues);   // x=3, y=2, z=6
+
+// ---------- Logical conditions + short-circuit inside loops ----------
+
+TEST_DECL_PROGRAM_AND_COMPARE(R"(
+  decl i = 0;
+  decl side = 0;
+
+  while (i < 5 && (side = side + 1)) {
+    i = i + 1;
+    if (i == 3 || 0) {
+      break
+    }
+  }
+
+  array(i, side)
+)", make_arr({num(3), num(3)}), compareValues);   // i=3, side=3
+
+TEST_DECL_PROGRAM_AND_COMPARE(R"(
+  decl n = 0;
+  decl m = 0;
+
+  while (n < 10) {
+    n = n + 1;
+    if (0 && (m = 99)) {
+      break
+    }
+    if (n == 4 || (m = m + 1) && 0) {
+      break
+    }
+  }
+
+  array(n, m)
+)", make_arr({num(4), num(3)}), compareValues);   // n=4, m=1 (the (m=m+1) runs once before the && 0)
+
+// ---------- Deeper nesting ----------
+
+TEST_DECL_PROGRAM_AND_COMPARE(R"(
+  decl a = 0;
+  decl b = 0;
+  decl c = 0;
+
+  while (a < 3) {
+    a = a + 1;
+    b = 0;
+    while (b < 3) {
+      b = b + 1;
+      c = 0;
+      while (c < 3) {
+        c = c + 1;
+        if (c == 2) {
+          break
+        }
+      }
+      if (b == 2) {
+        break
+      }
+    }
+    if (a == 2) {
+      break
+    }
+  }
+
+  array(a, b, c)
+)", make_arr({num(2), num(2), num(2)}), compareValues);   // a=2, b=2, c=2
+
+TEST_DECL_PROGRAM_AND_COMPARE(R"(
+  decl total = 0;
+  decl i = 0;
+
+  while (i < 5) {
+    i = i + 1;
+    decl j = 0;
+    while (j < 5) {
+      j = j + 1;
+      if (i == 2 && j == 3) {
+        break
+      }
+      total = total + 1
+    }
+    if (i == 4) {
+      break
+    }
+  }
+
+  total
+)", makeNumber(17), compareValues);  // outer runs 1..4, inner full for i=1,3 and partial for i=2
+
+// ---------- break immediately / never / after side effects ----------
+
+TEST_DECL_PROGRAM_AND_COMPARE(R"(
+  decl x = 0;
+
+  while (1) {
+    x = x + 1;
+    break;
+    x = x + 100
+  }
+
+  x
+)", makeNumber(1), compareValues);
+
+TEST_DECL_PROGRAM_AND_COMPARE(R"(
+  decl x = 0;
+  decl y = 0;
+
+  while (x < 3) {
+    x = x + 1;
+    while (1) {
+      y = y + 1;
+      break
+    }
+  }
+
+  array(x, y)
+)", make_arr({num(3), num(3)}), compareValues);   // y incremented once per outer iteration
 
       }
 

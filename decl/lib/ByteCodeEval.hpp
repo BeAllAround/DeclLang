@@ -290,7 +290,35 @@ namespace ByteCodeEval {
 
       return makeBoolean(false);
   }
+      inline Value callFunc(const LexAnalysis::Token& token, const Value& value, func_args args) {
+        ValueType t = value.type;
 
+        switch(t) {
+            case ValueType::FunctionBind: {
+                const FunctionBind& function_bind = value.function_bind;
+
+                // TODO: HANDLE MESSAGE BY THROWING AN EXCEPTION and message
+                assert(function_bind.function_bind_p != nullptr);
+
+                function_bind.invoke("", args);
+            }
+            case ValueType::Function: {
+                ObjFunction* func = value.func;
+
+                // TODO: HANDLE MESSAGE BY THROWING AN EXCEPTION and message
+                assert(func->func_ptr != nullptr);
+
+                return func->call(args);
+            }
+            default: {
+                break;
+            }
+        }
+
+        // TODO: THROW: NOT A FUNCTION
+        return Null();
+
+    }
 
   inline Value valueAsBoolean(const Value& value) {
     ValueType t = value.type;
@@ -460,6 +488,8 @@ namespace ByteCodeEval {
     ScopeStack scope_stack; // Scope-stack unwinding: a separate stack for scopes allows us to easily clean up, unwind, garbage-collect all scopes. Due to the scope unwinding, we are easily return out of functions while garbage collecting all of the previous/nested scopes leading up to that point.
     Value last_main_value; // NOTE FOR UNIT TESTING PURPOSES
 
+    Context* context {nullptr};
+
     ByteCodeVM() = default;
 
     // TODO: Enable for optimization and head start of the program
@@ -474,9 +504,19 @@ namespace ByteCodeEval {
     }
     */
 
+    void attach_context(Context* context) {
+        this->context = context;
+    }
+
     void set_up_main_section(ByteCodeSection* main_section) {
+
+        assert(
+            context != nullptr
+        );
+
         // vm_stack.reserve(100); // See the CAUTION below
 
+        RuntimeScopeFrame main_runtime_scope_frame = RuntimeScopeFrame(RuntimeScopeWhence::TOP_LEVEL);
         VMFrame vmframe;
 
         vmframe.byte_code_section = main_section;
@@ -486,9 +526,22 @@ namespace ByteCodeEval {
             std::move(vmframe)
         );
 
+        // Setting up Built-in (Global) symbols (functions, variables, etc.)
+        Context::BuiltIns& builtsin = context->builtins;
+
+        // TODO: THERE SHOULD BE AN OPTIMIZATION ON BYTECODE LEVEL WHERE BUILT-IN UTILITIES ARE LOOKED UP BY "GLOBAL NAMESPACE" and specify a separate InstructionOpCode
+        // We don't wanna be looking up variables by unwinding scopes in reverse. Looking by variables by level
+        // IF WE END UP IN A REALLY NESTED SCOPE, THIS UNDOUBTABLY IS A HUGE PERFORMANCE HIT.
+        for(auto start = builtsin.scope.begin(); start != builtsin.scope.end(); start++) {
+          size_t key_sym = start->first;
+          const Value& value = start->second;
+          main_runtime_scope_frame.insert_def_entry(key_sym, value);
+        }
+
         scope_stack.push_back(
-            RuntimeScopeFrame(RuntimeScopeWhence::TOP_LEVEL)
+            std::move(main_runtime_scope_frame)
         );
+
     }
 
     void set_up_function_sections(ProgramSegment& program_segment) {
@@ -593,6 +646,10 @@ namespace ByteCodeEval {
                 switch(instr_op_code) {
                    case InstructionOpCode::Call: {
 
+                    assert_dbg(
+                        bytecode_instruction->ast_node != nullptr
+                    );
+
                     NodeFuncCall* node_func_call = node_cast<NodeFuncCall* >(
                         bytecode_instruction->ast_node);
 
@@ -608,11 +665,15 @@ namespace ByteCodeEval {
                         args[i-1] = stack_machine->pop_and_ret();
                     }
 
-                    // Pop the function callee
+                    // Pop the function callee: function being called
                     Value callee = stack_machine->pop_and_ret();
 
                     if(callee.type == ValueType::ByteCodeSectionFunc) {
                         ByteCodeSection* func_section = callee.func_section;
+
+                        assert_dbg(
+                            func_section->ast_node != nullptr
+                        );
 
                         NodeFunction* node_func = node_cast<NodeFunction*>(
                             func_section->ast_node
@@ -675,6 +736,13 @@ namespace ByteCodeEval {
 
                         goto RESUME;
 
+                    } else { // Built-in function or function bind, or any Function defined at the API Level.
+                        Value result = callFunc(node_func_call->token, callee, args);
+
+                        stack_machine->push(
+                            result
+                        );
+
                     }
 
 
@@ -700,6 +768,10 @@ namespace ByteCodeEval {
                     break;
                    }
                    case InstructionOpCode::END_WHILE_BLOCK: {
+
+                    // std::cout << current_vmframe->current_bytecode_pos->offset << std::endl;
+                    // std::cout << (scope_stack.back().scope_whence == RuntimeScopeWhence::IF) << std::endl;
+
                     // Should be OK since this linear execution
                     assert_dbg(
                         scope_stack.size() != 0 &&
@@ -737,6 +809,47 @@ namespace ByteCodeEval {
 
                     current_vmframe->current_bytecode_pos = current_vmframe->get_start_of_bytecode() + jump_to;
                     // Prevent further the advancing of current_bytecode_pos
+                    goto RESUME;
+
+                   }
+
+                   // No additional checks needed since we already check if break is within the while block at compile time
+                   case InstructionOpCode::BREAK: {
+
+                    size_t number_of_scopes_to_clear = 0;
+
+                    for(size_t i = scope_stack.size(); i > 0; i--) {
+                        RuntimeScopeFrame& runtime_scope = scope_stack[i - 1];
+
+                        if(runtime_scope.scope_whence == RuntimeScopeWhence::WHILE) {
+
+                            assert_dbg(
+                                runtime_scope.instruction != nullptr
+                            );
+
+                            // THE JUMP TO END_WHILE_BLOCK
+                            size_t break_jump_to = runtime_scope.instruction->jump_to;
+
+                            assert_dbg(
+                                break_jump_to != 0 // Jump destination can never really be 0
+                            );
+
+                            current_vmframe->current_bytecode_pos = current_vmframe->get_start_of_bytecode() + break_jump_to;
+
+                            break;
+                        }
+                        else {
+                            number_of_scopes_to_clear++;
+                        }
+                    }
+
+                    // Clean up and garbabe-collect all of the nested scope from the back
+                    // The Rest of the scopes must be cleaned up due to the START_IF_BLOCK BEING LINEAR RULE
+                    // On top of that, these MUST BE garbage-collected since they are inner (nested) scopes with the "break" keyword "terminating" all of them.
+                    for(size_t i = 0; i < number_of_scopes_to_clear; i++) {
+                        scope_stack.pop_back();
+                    }
+
                     goto RESUME;
 
                    }

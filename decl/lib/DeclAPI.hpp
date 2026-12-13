@@ -875,6 +875,10 @@ namespace DeclAPI
             return arr.at(i);
         }
 
+        size_t size() {
+            return arr.size();
+        }
+
 
         ~ObjArray() {
 
@@ -1147,6 +1151,7 @@ namespace DeclAPI
         inline ObjArray* makeObjArray();
         inline SharedPtr makeSharedArray();
         inline Array makeArray();
+        inline Array makeArray(std::initializer_list<Value>);
 
 
         // inline String makeString(const String&);
@@ -1406,6 +1411,21 @@ make: *** [Makefile:22: run_api_tests] Error 1
         return Array(this->makeSharedArray());
     }
 
+    template<>
+    inline Array Context::makeArray(std::initializer_list<Value> args) {
+        SharedPtr arr = this->makeSharedArray();
+
+        ObjArray* arr_ptr = obj_cast<ObjArray*>(arr.get_ptr());
+
+        for(auto start = args.begin(); start != args.end(); start++) {
+            arr_ptr->push(
+                *start
+            );
+        }
+
+        return Array(arr);
+    }
+
     #define function_always_inline __attribute__((always_inline))
 
     // START: DECL OPERATIONS
@@ -1470,6 +1490,19 @@ make: *** [Makefile:22: run_api_tests] Error 1
                 // TODO: Throw?
             }
             return _this->context->makeNamespace();
+        }
+
+        Value create_array(ObjFunction* _this, func_args args) {
+            Value arr = _this->context->makeArray();
+
+            ObjArray* arr_ptr = obj_cast<ObjArray*>(arr.obj.get_ptr());
+
+            for(size_t i = 0; i < args.size(); i++) {
+                const Value& item = DECL_ARGS_GET(args, i);
+                arr_ptr->push(item);
+            }
+
+            return arr;
         }
 
     }
@@ -1579,6 +1612,11 @@ make: *** [Makefile:22: run_api_tests] Error 1
             context->makeSharedFunction(NamespaceFunctions::create_namespace)
         );
 
+        builtins.add_func(
+            "array",
+            context->makeSharedFunction(NamespaceFunctions::create_array)
+        );
+
         // END: FUNCTIONS
 
         // START: Sys namespace
@@ -1632,6 +1670,12 @@ make: *** [Makefile:22: run_api_tests] Error 1
             )
         );
 
+        builtins.add_sym(
+            context->insert_if_not_and_get_symbol_offset("array"),
+            obj_cast<ObjFunction*>(
+                builtins.get_func("array").get_ptr()
+            )
+        );
 
         // END: ADDING SYMBOLS FOR THE BUILT-IN TOP-LEVEL(GLOBAL) SCOPE
 

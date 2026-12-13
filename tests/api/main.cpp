@@ -2501,6 +2501,28 @@ make: *** [Makefile:11: run_api_tests] Error 1
 
     }
 
+    TEST_BLOCK("Builtin Create Array Function") {
+
+        ObjFunction* make_array = obj_cast<ObjFunction*>(
+            main_context->builtins.get_func("array").get_ptr()
+        );
+
+
+
+        Value arr = make_array->call({makeNumber(1), makeNumber(2), makeNumber(3)});
+        std::stringstream ss;
+
+        printValue(ss, arr);
+
+        std::cout << ss.str() << std::endl;
+
+        assertm(
+            "Prints Array",
+            ss.str() == "[1, 2, 3]"
+        );
+
+    }
+
 
     return 0;
 }

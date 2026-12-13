@@ -527,6 +527,7 @@ namespace ByteCodeGenerator {
 
               // Scope should be pushed onto the top after the condition bytecode
               // This generates more efficient code in terms of the lookup of variables that are part of the condition.
+              // That way, we are not adding extra level-up to look up variables from.
               bytecode.push_back(Instruction(
                   InstructionOpCode::START_IF_BLOCK,
                   bytecode.size()
@@ -585,6 +586,8 @@ namespace ByteCodeGenerator {
 
             size_t start_while_block_instr_index = bytecode.size();
 
+            // TODO: Consider optimizing this at some point since the condition will be interpreted more efficiently at runtime due to the variable look + START_WHILE_BLOCK
+            // That way, we are not adding extra level-up to look up variables from.
             bytecode.push_back(Instruction(
                 InstructionOpCode::START_WHILE_BLOCK,
                 bytecode.size()
