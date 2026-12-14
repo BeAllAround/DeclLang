@@ -276,10 +276,13 @@ namespace ByteCodeGenerator {
       }
 
       if(
-        code == InstructionOpCode::START_WHILE_BLOCK ||
-        code == InstructionOpCode::START_TRY_BLOCK
+        code == InstructionOpCode::START_WHILE_BLOCK
       ) {
         return "(ends at " + std::to_string(jump_to) + ")";
+      }
+
+      if(code == InstructionOpCode::START_TRY_BLOCK) {
+        return "(caught at " + std::to_string(jump_to) + ")";
       }
 
       if(ast_node == nullptr) {
@@ -782,6 +785,14 @@ namespace ByteCodeGenerator {
               );
             }
 
+
+            bytecode.push_back(
+              Instruction(
+                InstructionOpCode::END_TRY_BLOCK,
+                bytecode.size()
+              )
+            );
+
             Instruction no_try_throw_jump_instr = Instruction(
               InstructionOpCode::TRY_NO_THROW_JUMP,
               bytecode.size()
@@ -793,7 +804,6 @@ namespace ByteCodeGenerator {
               std::move(no_try_throw_jump_instr)
             );
 
-
             NodeCatchBlock* catch_node = node_cast<NodeCatchBlock*> (try_catch_node->catch_block.get());
 
             Instruction start_catch_block_instr = Instruction(
@@ -802,6 +812,10 @@ namespace ByteCodeGenerator {
             );
 
             start_catch_block_instr.set_ast_node(catch_node);
+
+            bytecode.at(
+              start_try_block_instr_index
+            ).jump_to = bytecode.size();
 
             bytecode.push_back(
               std::move(start_catch_block_instr)
@@ -825,20 +839,12 @@ namespace ByteCodeGenerator {
               std::move(end_catch_block_instr)
             );
 
-            bytecode.at(
-              start_try_block_instr_index
-            ).jump_to = bytecode.size();
 
             bytecode.at(
               no_try_throw_jump_instr_index
             ).jump_to = bytecode.size();
 
-            bytecode.push_back(
-              Instruction(
-                InstructionOpCode::END_TRY_BLOCK,
-                bytecode.size()
-              )
-            );
+
 
             break;
           }

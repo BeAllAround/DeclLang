@@ -59,8 +59,10 @@ int main() {
       // const std::string &source_code = R"(1 * 2 + 3 * 6 + d)";
       const std::string &source_code = R"(
 
-        throw 1 + 1
-
+        try{
+        }
+        catch (err) {
+        }
 
 
       )";

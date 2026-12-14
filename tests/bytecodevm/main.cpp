@@ -200,6 +200,107 @@ bool compareValues(const Value& left, const Value& right) {
 }()); \
 })
 
+// When using this macro for testing, the program MUST THROW
+#define TEST_DECL_PROGRAM_AND_COMPARE_THROW(SOURCE_CODE, VALUE, COMPARE_EXPR) ({ \
+([]() {  \
+    /* SETTING UP CONTEXT */                                                  \
+    UniquePtr<Context> shrd_context = makeUniqueContext();                    \
+    Context* context = obj_cast<Context*>(shrd_context.get());                \
+    setUpContext(context);                                                    \
+    setUpBuilts(context);                                                     \
+                                                                              \
+    /* SETTING UP AST PARSER AND ERROR HANDLING */                            \
+    AstGenerator ast_generator;                                               \
+    NodeParser node_parser;                                                   \
+                                                                              \
+    const std::string& source_code = (SOURCE_CODE);                           \
+                                                                              \
+    ast_generator.set_source(source_code.c_str());                            \
+    ast_generator.attach_context(context);                                    \
+                                                                              \
+    assertm("Block Stack Empty", ast_generator.block_stack.size() == 0);      \
+    SmartASTNode ast_root = ast_generator.parse();                            \
+    assertm("Block Stack Cleared", ast_generator.block_stack.size() == 0);    \
+                                                                              \
+    const auto& errors = ast_generator.get_syntax_errors();                   \
+                                                                              \
+    if (errors.size() != 0) {                                                 \
+      Logger::info("----------START ERROR----------");                       \
+    }                                                                         \
+                                                                              \
+    for (size_t i = 0; i < errors.size(); i++) {                              \
+      const SyntaxError& syntax_error = errors[i];                            \
+      Logger::info(syntax_error.get_error());                                 \
+    }                                                                         \
+                                                                              \
+    if (errors.size() != 0) {                                                 \
+      Logger::info("----------END ERROR----------");                         \
+    }                                                                         \
+                                                                              \
+    std::string result = node_parser.node_to_string(ast_root);               \
+    Logger::info(result);                                                     \
+                                                                              \
+    assertm("Must NOT Contain Errors", errors.size() == 0);                   \
+                                                                              \
+    /* SETTING UP BYTECODE GENERATOR */                                       \
+    Generator bytecode_generator = Generator();                               \
+    std::string err_message;                                                  \
+                                                                              \
+    Value value_to_cmp = (VALUE);                                             \
+                                                                              \
+    assertm("Program Segment MUST be zero",                                   \
+            bytecode_generator.current_program_segment == 0);                \
+                                                                              \
+    bytecode_generator.generateProgram(ast_root);                             \
+                                                                              \
+    assertm("Following bytecode generation, program Segment MUST be zero",    \
+            bytecode_generator.current_program_segment == 0);                \
+                                                                              \
+    ProgramSegment& program_segment = bytecode_generator.program_segment;    \
+    displayByteCode(program_segment);                                         \
+                                                                              \
+    /* SETTING UP VIRTUAL MACHINE */                                          \
+    ByteCodeVM virtual_machine;                                               \
+    virtual_machine.attach_context(context);                                  \
+                                                                              \
+    assertm("Program_segment MUST NOT BE EMPTY",                              \
+            program_segment.size() != 0);                                     \
+                                                                              \
+    virtual_machine.set_up_main_section(&program_segment[0]);                 \
+                                                                              \
+    virtual_machine.set_up_function_sections(program_segment);                \
+                                                                              \
+    assertm("Program VM Stack MUST be 1 - main_section",                      \
+            virtual_machine.vm_stack.size() == 1);                            \
+                                                                              \
+    assertm("Main Program Stack Machine Empty",                               \
+            virtual_machine.vm_stack.back().stack_machine.size() == 0);       \
+                                                                              \
+    virtual_machine.execute();                                                \
+                                                                              \
+    assertm("Following the thrown value, The VM Stack MUST be 0",             \
+            virtual_machine.vm_stack.size() == 0);                            \
+                                                                              \
+                                                                              \
+    assertm("Following the thrown value, MAIN Program Scope MUST be 0", /* even the main (top-level must be cleared)*/       \
+            virtual_machine.scope_stack.size() == 0);                         \
+                                                                              \
+                                                                              \
+    assertm("Virtual Machine must throw",  \
+            virtual_machine.is_thrown == true                                 \
+          );                                                                  \
+    std::cout << "Interpreter Throws: ";                                      \
+    printValueLn(std::cout, virtual_machine.thrown_value);                    \
+    std::cout << "To match: ";                                                \
+    printValueLn(std::cout, value_to_cmp);                                    \
+        \
+    assertm(                                                                  \
+        "Ouput Matches the value thrown",                                     \
+        (COMPARE_EXPR)(virtual_machine.thrown_value, value_to_cmp)         \
+    );                                                                        \
+}()); \
+})
+
 #define make_arr context->makeArray
 #define num makeNumber
 
@@ -1260,6 +1361,322 @@ TEST_BLOCK("Member/Attribute Access — Nested & Edge Cases") {
 
     obj.x
   )", makeNumber(3), compareValues);
+}
+
+
+    TEST_BLOCK("Exceptions Try and Catch") {
+      // No Exceptions Thrown OK
+      TEST_DECL_PROGRAM_AND_COMPARE(R"(
+        decl c = 0
+
+        try {
+          c = 1
+        } catch(e) {
+          c = 2
+        }
+
+        c
+      )", makeNumber(1), compareValues);
+
+      // No Exceptions Thrown OK
+      TEST_DECL_PROGRAM_AND_COMPARE(R"(
+        func func1(a, b) {
+          return a + b
+        }
+        decl c = 0
+
+        try {
+          c = func1(1, 2)
+        } catch(e) {
+          c = 2
+        }
+
+        c
+      )", makeNumber(3), compareValues);
+
+      // TRY_NO_THROW_JUMP after jumping to the end of the bytecode buffer
+      TEST_DECL_PROGRAM_AND_COMPARE(R"(
+        try {
+        } catch(e) {
+        }
+      )", Null(), compareValues);
+      
+
+      // Top level of the program throws
+      TEST_DECL_PROGRAM_AND_COMPARE_THROW(R"(
+        throw 77;
+      )", makeNumber(77), compareValues);
+
+      // Top level of the program throws an expression
+      TEST_DECL_PROGRAM_AND_COMPARE_THROW(R"(
+        throw 77 + 23;
+      )", makeNumber(100), compareValues);
+
+      // Unreachable code OK after the throw
+      TEST_DECL_PROGRAM_AND_COMPARE_THROW(R"(
+        throw 22;
+
+        array(1, 2)
+      )", makeNumber(22), compareValues);
+
+      // Function throws
+      TEST_DECL_PROGRAM_AND_COMPARE_THROW(R"(
+        func func1(a) {
+          if(a == 2) {
+            throw a
+          }
+          return 1
+        }
+
+        func1(2)
+      )", makeNumber(2), compareValues);
+
+
+      // Recursion throw
+      TEST_DECL_PROGRAM_AND_COMPARE_THROW(R"(
+
+        func func1(a) {
+          if(a == 10) {
+            throw 10 + 100
+          }
+          return func1(a+1) + 1
+        }
+
+        func1(0)
+      )", makeNumber(110), compareValues);
+
+      // Exception Caught
+      TEST_DECL_PROGRAM_AND_COMPARE(R"(
+        decl c = 0
+
+        try {
+          throw 22
+          c = 1
+        } catch(e) {
+          c = e
+        }
+
+        c
+      )", makeNumber(22), compareValues);
+
+    }
+TEST_BLOCK("Exceptions | Nested & Edge Cases") {
+
+  // Nested try: inner catch handles it, outer is not entered
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl a = 0
+    decl b = 0
+
+    try {
+      try {
+        throw 10
+        a = 1
+      } catch(e) {
+        a = e
+      }
+      b = 2
+    } catch(e) {
+      b = 99
+    }
+
+    array(a, b)
+  )", make_arr({num(10), num(2)}), compareValues);
+
+  // Nested try: inner does not catch, outer does
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl a = 0
+    decl b = 0
+
+    try {
+      try {
+        throw 20
+      } catch(e) {
+        throw e 
+      }
+      b = 2
+    } catch(e) {
+      a = e
+      b = 3
+    }
+
+    array(a, b)
+  )", make_arr({num(20), num(3)}), compareValues);
+
+  // Rethrow from catch, caught by outer
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl result = 0
+
+    try {
+      try {
+        throw 5
+      } catch(e) {
+        throw e + 1
+      }
+    } catch(e) {
+      result = e
+    }
+
+    result
+  )", makeNumber(6), compareValues);
+
+  // Throw inside catch (new exception replaces the old one)
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl result = 0
+
+    try {
+      try {
+        throw 1
+      } catch(e) {
+        throw 100
+      }
+    } catch(e) {
+      result = e
+    }
+
+    result
+  )", makeNumber(100), compareValues);
+
+  // Function throws, caught by caller
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    func may_throw(x) {
+      if (5 < x) {
+        throw x * 2
+      }
+      return x
+    }
+
+    decl a = 0
+    decl b = 0
+
+    try {
+      a = may_throw(3)
+      b = may_throw(10)
+      a = 99
+    } catch(e) {
+      b = e
+    }
+
+    array(a, b)
+  )", make_arr({num(3), num(20)}), compareValues);
+
+  // Recursive calls: throw unwinds several frames, then is caught
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    func rec(n) {
+      if (n == 4) {
+        throw n * 10
+      }
+      return rec(n + 1) + 1
+    }
+
+    decl result = 0
+    try {
+      result = rec(0)
+    } catch(e) {
+      result = e
+    }
+
+    result
+  )", makeNumber(40), compareValues);
+
+  // try/catch inside a loop — some iterations throw, loop continues
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl i = 0
+    decl sum = 0
+    decl caught = 0
+
+    while (i < 5) {
+      i = i + 1
+      try {
+        if (i == 2 || i == 4) {
+          throw i
+        }
+        sum = sum + i
+      } catch(e) {
+        caught = caught + 1
+        sum = sum + e
+      }
+    }
+
+    array(sum, caught)
+  )", make_arr({num(15), num(2)}), compareValues);  // 1+2+3+4+5 = 15, two catches
+
+  // Exception value is itself an expression with side effects
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl x = 0
+
+    try {
+      throw (x = 7) + 3
+    } catch(e) {
+    }
+
+    array(x)
+  )", make_arr({num(7)}), compareValues); // x should already be 7
+
+  // More precise version of the above
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl x = 0
+    decl thrown = 0
+
+    try {
+      throw (x = 7) + 3
+    } catch(e) {
+      thrown = e
+    }
+
+    array(x, thrown)
+  )", make_arr({num(7), num(10)}), compareValues);
+
+  // Catch, then continue and throw a different exception later
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl log = array()
+
+    try {
+      try {
+        throw 1
+      } catch(e) {
+        log.push(e)
+      }
+      throw 2
+    } catch(e) {
+      log.push(e)
+    }
+
+    log
+  )", make_arr({num(1), num(2)}), compareValues);
+
+  // Empty catch still swallows the exception
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl reached = 0
+
+    try {
+      throw 42
+    } catch(e) {
+    }
+
+    reached = 1
+    reached
+  )", makeNumber(1), compareValues);
+
+  // Throw from inside a nested function called from try
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    func inner() {
+      throw 77
+    }
+
+    func outer() {
+      inner()
+      return 1
+    }
+
+    decl result = 0
+    try {
+      result = outer()
+    } catch(e) {
+      result = e
+    }
+
+    result
+  )", makeNumber(77), compareValues);
 }
 
     return 0;

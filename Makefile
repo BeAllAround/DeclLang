@@ -53,5 +53,8 @@ depth_run_runtime_tests:
 depth_run_lexer_tests:
 	g++ tests/lexer/main.cpp -o out.out -I ~/Project -I./ -Wunreachable-code -Wold-style-cast -Wall -Werror --std=c++11 -O3 && ./out.out
 
+depth_run_bytecode_vm_tests:
+	g++ tests/bytecodevm/main.cpp -o out.out -I ~/Project -I./ -Wunreachable-code -Wold-style-cast -Wall -Wextra --std=c++11 -O3 && ./out.out
+
 check_leak:
 	valgrind --leak-check=full --show-leak-kinds=all --track-origins=yes --verbose ./out.out

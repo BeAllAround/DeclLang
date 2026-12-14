@@ -440,6 +440,9 @@ namespace ByteCodeEval {
     IF,
     WHILE,
     FUNCTION,
+
+    TRY,
+    CATCH,
   };
 
   // Scope_table is used for definitions/declarations of variables and function definitions
@@ -574,23 +577,27 @@ namespace ByteCodeEval {
 
     VMStack vm_stack;
     ScopeStack scope_stack; // Scope-stack unwinding: a separate stack for scopes allows us to easily clean up, unwind, garbage-collect all scopes. Due to the scope unwinding, we are easily return out of functions while garbage collecting all of the previous/nested scopes leading up to that point.
-    Value last_main_value; // NOTE FOR UNIT TESTING PURPOSES
+
+    Value thrown_value {makeNull()};
+    bool is_thrown {false};
+
+    #ifdef _DECL_BYTE_CODE_EVAL_DEBUGGING_ENABLED
+    Value last_main_value {makeNull()}; // NOTE FOR UNIT TESTING PURPOSES
+    #endif
 
     Context* context {nullptr};
 
-    ByteCodeVM() = default;
+    // ByteCodeVM() = default;
 
     // TODO: Enable for optimization and head start of the program
     // What's the best predefined capacity in this case
     // Should be Solid Optimization for deep recursions, etc.
     // TODO: Benchmark this
-    /*
     ByteCodeVM() {
         #define CALL_STACK_DEPTH 100000
         vm_stack.reserve(CALL_STACK_DEPTH);
         scope_stack.reserve(1000);
     }
-    */
 
     void attach_context(Context* context) {
         this->context = context;
@@ -697,7 +704,7 @@ namespace ByteCodeEval {
 
         }
 
-        // Clean up and garbabe-collect all of the nested scope from the back
+        // Clean up and garbabe-collect all of the nested scopes from the back: Unwind and clean up
         for(size_t i = 0; i < number_of_scopes_to_clear; i++) {
             scope_stack.pop_back();
         }
@@ -710,6 +717,11 @@ namespace ByteCodeEval {
 
         while(true) {
             RESUME: {}
+
+            // Introduced in the case of a thrown value/exception
+            if(vm_stack.size() == 0) {
+                break;
+            }
 
             // CAUTION: Upon the vm_stack reallocation, these pointer addresses are moved and WILL RESULT IN SEGMATION DUMPED unless treated carefully
             // MAKE SURE TO ALWAYS JUMP TO RESUME AFTER ANY MUTATION OF vm_stack such as push_back and similar.
@@ -782,6 +794,10 @@ namespace ByteCodeEval {
                         // e.g. func func1(arg1, arg2)
 
                         RuntimeScopeFrame runtime_scope_frame = RuntimeScopeFrame(RuntimeScopeWhence::FUNCTION);
+
+                        runtime_scope_frame.set_bytecode_instruction(
+                            bytecode_instruction // CALL
+                        );
 
                         for(auto start = params_list->begin(); start != params_list->end(); start++) {
                             NodeId* node_id = node_cast<NodeId*>(start->get());
@@ -929,6 +945,227 @@ namespace ByteCodeEval {
 
                    }
 
+                   // START: TRY/CATCH SCOPE
+
+                   // "Simulating" throw with the stack unwinding of VM Frames and Scopes
+                   case InstructionOpCode::THROW: {
+
+                    Value value_thr = stack_machine->pop_and_ret();
+
+        size_t number_of_scopes_to_clear = 0;
+
+        RuntimeScopeFrame runtime_scope_frame_catch;
+        bool try_caught = false;
+
+        // This clears and garbage-collects the function scope with all of its nested scopes
+        // This is done so that the function can return, still garbage-collect all of its existing/current scopes
+        // Stack unwinding and garbage collection up to the point the exception can or cannot be caught
+        // If it cannot be caught by the tryc/catch block, it unwinds all the way to the TOP_LEVEL (MAIN).
+        for(size_t i = scope_stack.size(); i > 0; i--) {
+            RuntimeScopeFrame& runtime_scope = scope_stack[i - 1];
+
+            if(runtime_scope.scope_whence == RuntimeScopeWhence::FUNCTION) {
+                assert_dbg(
+                    vm_stack.size() != 0
+                );
+
+                VMFrame& func_vm_frame = vm_stack.back();
+                // Scope unwinding MUST MATCH with the VM Frame unwinding
+                assert_dbg(
+                    func_vm_frame.byte_code_section->type == ByteCodeSectionType::FUNC &&
+                    runtime_scope.instruction != nullptr &&
+                    runtime_scope.instruction->ast_node != nullptr
+                );
+
+                // START: Stack Trace
+                std::cout << runtime_scope.instruction->ast_node->token.to_string() << std::endl;
+                std::cout << (func_vm_frame.current_bytecode_pos-1)->to_string_readable() << std::endl;
+                // END: Stack Trace
+
+                // VM_Frame unwound
+                vm_stack.pop_back();
+
+                number_of_scopes_to_clear++;
+            }
+            // TOP_LEVEL/MAIN. See the set_up_main_section function
+            else if(runtime_scope.scope_whence == RuntimeScopeWhence::TOP_LEVEL) {
+
+                assert_dbg(
+                    vm_stack.size() != 0
+                );
+
+                VMFrame& main_vm_frame = vm_stack.back();
+
+                // Scope unwinding MUST MATCH with the VM Frame unwinding
+                assert_dbg(
+                    main_vm_frame.byte_code_section->type == ByteCodeSectionType::MAIN
+                );
+
+                assert_dbg(
+                    main_vm_frame.current_bytecode_pos != nullptr &&
+                    main_vm_frame.current_bytecode_pos != vm_stack.back().get_end_of_bytecode()
+                );
+
+                // Used for stack trace
+                std::cout << (main_vm_frame.current_bytecode_pos-1)->to_string_readable() << std::endl;
+
+
+                // Unwind the main VM Frame
+                vm_stack.pop_back();
+
+                is_thrown = true;
+                thrown_value = value_thr;
+
+                number_of_scopes_to_clear++;
+                break;
+            }
+            else if(runtime_scope.scope_whence == RuntimeScopeWhence::TRY) {
+                assert_dbg(
+                    runtime_scope.instruction != nullptr
+                );
+
+                assert_dbg(
+                    vm_stack.size() != 0
+                );
+
+                VMFrame& try_origin_vm_frame = vm_stack.back();
+                
+                size_t jump_to_the_catch_block = runtime_scope.instruction->jump_to;
+
+                assert_dbg(
+                    jump_to_the_catch_block != 0 // Jump CANNOT be 0 in this case
+                );
+
+                try_origin_vm_frame.current_bytecode_pos = try_origin_vm_frame.get_start_of_bytecode() + jump_to_the_catch_block;
+
+                ByteCodePtr catch_instr = try_origin_vm_frame.current_bytecode_pos;
+
+                assert_dbg(
+                    catch_instr->ast_node != nullptr
+                );
+
+                NodeCatchBlock* catch_node = node_cast<NodeCatchBlock*> (catch_instr->ast_node);
+
+                NodeId* catch_param_id = node_cast<NodeId*>(
+                    catch_node->catch_param_id.get()
+                );
+
+                assert_dbg(
+                    catch_param_id->symbol_ref != 0
+                );
+
+                // Advance and consume the START_CATCH_BLOCK
+                // This is acceptable since if nothing is thrown, the TRY_NO_THROW_JUMP will never have the START_CATCH_BLOCK INSTRUCTION EXECUTE.
+                try_origin_vm_frame.current_bytecode_pos++;
+
+                // START_CATCH_BLOCK
+                RuntimeScopeFrame runtime_scope_frame_of_catch = RuntimeScopeFrame(
+                    RuntimeScopeWhence::CATCH
+                );
+
+                runtime_scope_frame_of_catch.set_bytecode_instruction(
+                    catch_instr
+                );
+
+                // Building the catch(identifier) scope
+                runtime_scope_frame_of_catch.insert_def_entry(
+                    catch_param_id->symbol_ref,
+                    value_thr
+                );
+
+
+                try_caught = true;
+                runtime_scope_frame_catch = std::move(runtime_scope_frame_of_catch);
+
+
+                // NOTE: MAKE SURE NOT TO FORGET TO CLEAN UP THE TRY_BLOCK ITSELF!
+                number_of_scopes_to_clear++;
+                break;
+            } else {
+                number_of_scopes_to_clear++; // Clean up other scopes
+            }
+
+        }
+
+        // Clean up and garbabe-collect all of the nested scopes from the back
+        for(size_t i = 0; i < number_of_scopes_to_clear; i++) {
+            scope_stack.pop_back();
+        }
+
+        // Finally, push the catch block given the fact is is caught
+        if(try_caught) {
+            scope_stack.push_back(
+                std::move(runtime_scope_frame_catch)
+            );
+        }
+
+        goto RESUME;
+
+                   }
+
+                   case InstructionOpCode::START_TRY_BLOCK: {
+                    RuntimeScopeFrame runtime_scope_frame = RuntimeScopeFrame(
+                        RuntimeScopeWhence::TRY
+                    );
+
+                    runtime_scope_frame.set_bytecode_instruction(
+                        current_vmframe->current_bytecode_pos
+                    );
+
+                    scope_stack.push_back(
+                        std::move(runtime_scope_frame)
+                    );
+
+                    break;
+                   }
+
+                   case InstructionOpCode::END_TRY_BLOCK: {
+
+                    // std::cout << current_vmframe->current_bytecode_pos->offset << std::endl;
+                    // std::cout << (scope_stack.back().scope_whence == RuntimeScopeWhence::IF) << std::endl;
+
+                    // MUST BE OK due to the linear execution OF LIFO
+                    assert_dbg(
+                        scope_stack.size() != 0 &&
+                        scope_stack.back().scope_whence == RuntimeScopeWhence::TRY
+                    );
+
+                    // Clean up and garbage-collect scope of the While statement
+                    scope_stack.pop_back();
+                    break;
+                   }
+
+                   case InstructionOpCode::TRY_NO_THROW_JUMP: {
+
+                    size_t jump_to = current_vmframe->current_bytecode_pos->jump_to;
+
+                    assert_dbg(jump_to != 0);
+
+                    current_vmframe->current_bytecode_pos = current_vmframe->get_start_of_bytecode() + jump_to;
+                    // Prevent further the advancing of current_bytecode_pos
+                    goto RESUME;
+
+                   }
+
+                   case InstructionOpCode::END_CATCH_BLOCK: {
+
+                    // std::cout << current_vmframe->current_bytecode_pos->offset << std::endl;
+                    // std::cout << (scope_stack.back().scope_whence == RuntimeScopeWhence::IF) << std::endl;
+
+                    // MUST BE OK due to the linear execution OF LIFO
+                    assert_dbg(
+                        scope_stack.size() != 0 &&
+                        scope_stack.back().scope_whence == RuntimeScopeWhence::CATCH
+                    );
+
+                    // Clean up and garbage-collect scope of the While statement
+                    scope_stack.pop_back();
+                    break;
+                   }
+
+                   // END: TRY/CATCH SCOPE
+
+
                    // START: WHILE SCOPE
                    case InstructionOpCode::START_WHILE_BLOCK: {
 
@@ -951,7 +1188,7 @@ namespace ByteCodeEval {
                     // std::cout << current_vmframe->current_bytecode_pos->offset << std::endl;
                     // std::cout << (scope_stack.back().scope_whence == RuntimeScopeWhence::IF) << std::endl;
 
-                    // Should be OK since this linear execution
+                    // MUST BE OK due to the linear execution OF LIFO
                     assert_dbg(
                         scope_stack.size() != 0 &&
                         scope_stack.back().scope_whence == RuntimeScopeWhence::WHILE
@@ -1023,7 +1260,7 @@ namespace ByteCodeEval {
                         }
                     }
 
-                    // Clean up and garbabe-collect all of the nested scope from the back
+                    // Clean up and garbabe-collect all of the nested scopes from the back
                     // The Rest of the scopes must be cleaned up due to the END_WHILE_BLOCK BEING THE LINEAR RULE: LIFO (last in, first out)
                     // On top of that, these MUST BE garbage-collected since they are inner (nested) scopes with the "break" keyword "terminating" all of them.
                     for(size_t i = 0; i < number_of_scopes_to_clear; i++) {
@@ -1045,7 +1282,7 @@ namespace ByteCodeEval {
                     break;
                    }
                    case InstructionOpCode::END_IF_BLOCK: {
-                    // Should be OK since this linear execution
+                    // MUST BE OK due to the linear execution OF LIFO
                     assert_dbg(
                         scope_stack.size() != 0 &&
                         scope_stack.back().scope_whence == RuntimeScopeWhence::IF
