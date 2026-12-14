@@ -1689,6 +1689,172 @@ TEST_BLOCK("Exceptions | Nested & Edge Cases") {
 
     result
   )", makeNumber(77), compareValues);
+
+  // throw exits a single while, caught outside
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl i = 0
+    decl sum = 0
+    decl caught = 0
+
+    try {
+      while (i < 10) {
+        i = i + 1
+        sum = sum + i
+        if (i == 4) {
+          throw 100
+        }
+      }
+      sum = 999
+    } catch(e) {
+      caught = e
+    }
+
+    array(i, sum, caught)
+  )", make_arr({num(4), num(10), num(100)}), compareValues);
+
+  // throw exits nested whiles, caught by outer try
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl a = 0
+    decl b = 0
+    decl result = 0
+
+    try {
+      while (a < 5) {
+        a = a + 1
+        b = 0
+        while (b < 5) {
+          b = b + 1
+          if (a == 2 && b == 3) {
+            throw 42
+          }
+        }
+      }
+    } catch(e) {
+      result = e
+    }
+
+    array(a, b, result)
+  )", make_arr({num(2), num(3), num(42)}), compareValues);
+
+  // try/catch *inside* the loop — throw is caught, loop continues
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl i = 0
+    decl good = 0
+    decl bad = 0
+
+    while (i < 6) {
+      i = i + 1
+      try {
+        if (i == 2 || i == 5) {
+          throw i
+        }
+        good = good + 1
+      } catch(e) {
+        bad = bad + 1
+      }
+    }
+
+    array(i, good, bad)
+  )", make_arr({num(6), num(4), num(2)}), compareValues);
+
+  // throw inside inner try, not caught by it, exits loop and is caught outside
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl i = 0
+    decl inner_caught = 0
+    decl outer_caught = 0
+
+    try {
+      while (i < 10) {
+        i = i + 1
+        try {
+          if (i == 3) {
+            throw 30
+          }
+        } catch(e) {
+          if (e == 99) {
+            inner_caught = 1
+          }
+          throw e 
+        }
+      }
+    } catch(e) {
+      outer_caught = e
+    }
+
+    array(i, inner_caught, outer_caught)
+  )", make_arr({num(3), num(0), num(30)}), compareValues);
+
+  // break vs throw in the same loop
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl i = 0
+    decl mode = 0
+
+    try {
+      while (i < 10) {
+        i = i + 1
+        if (i == 3) {
+          break
+        }
+        if (i == 7) { 
+          throw 70
+        }
+      }
+      mode = 1
+    } catch(e) {
+      mode = 2
+    }
+
+    array(i, mode)
+  )", make_arr({num(3), num(1)}), compareValues);
+
+  // opposite: throw happens before any break
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl i = 0
+    decl mode = 0
+
+    try {
+      while (i < 10) {
+        i = i + 1
+        if (i == 4) {
+          throw 40
+        }
+        if (i == 6) {
+          break
+        }
+      }
+      mode = 1
+    } catch(e) {
+      mode = e
+    }
+
+    array(i, mode)
+  )", make_arr({num(4), num(40)}), compareValues);
+
+  // Nested loops + throw from deepest level + side-effect counters
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl x = 0
+    decl y = 0
+    decl z = 0
+    decl thrown = 0
+
+    try {
+      while (x < 4) {
+        x = x + 1
+        y = 0
+        while (y < 4) {
+          y = y + 1
+          z = z + 1
+          if (x == 2 && y == 2) {
+            throw 99
+          }
+        }
+      }
+    } catch(e) {
+      thrown = e
+    }
+
+    array(x, y, z, thrown)
+  )", make_arr({num(2), num(2), num(6), num(99)}), compareValues);
 }
 
     return 0;
