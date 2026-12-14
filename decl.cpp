@@ -103,6 +103,7 @@ void runProgram(const std::string& source_code, int argc, char **argv) {
     /* SETTING UP CONTEXT */                                                  
     UniquePtr<Context> shrd_context = makeUniqueContext();
     Context* context = obj_cast<Context*>(shrd_context.get());
+
     setUpContext(context);
     setUpBuilts(context);
     setUpSysArguments(context, argc, argv);
