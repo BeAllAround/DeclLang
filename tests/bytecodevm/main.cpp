@@ -1186,6 +1186,18 @@ TEST_DECL_PROGRAM_AND_COMPARE(R"(
         array(c, obj01.c, obj01.a.b)
       )", make_arr({num(10), num(10), num(10)}), compareValues); 
 
+      // Assignment Expression and Function Call
+      TEST_DECL_PROGRAM_AND_COMPARE(R"(
+        func func_a(a, b) {
+          return a + b
+        }
+
+        decl c = 0;
+
+        c = func_a(1, 5) && 4
+
+        c
+      )", makeNumber(4), compareValues); 
 
       // Store and Call Functions OK
       TEST_DECL_PROGRAM_AND_COMPARE(R"(
