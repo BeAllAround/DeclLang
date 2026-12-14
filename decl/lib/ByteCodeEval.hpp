@@ -447,6 +447,8 @@ namespace ByteCodeEval {
 
     TRY,
     CATCH,
+
+    Invalid, // Default Value
   };
 
   // Scope_table is used for definitions/declarations of variables and function definitions
@@ -455,7 +457,7 @@ namespace ByteCodeEval {
 
   class RuntimeScopeFrame {
     public:
-      RuntimeScopeWhence scope_whence;
+      RuntimeScopeWhence scope_whence {RuntimeScopeWhence::Invalid};
       scope_table scope;
 
       // Used for the while block to idenfity where we jump to once the break or continue keyword is executed. This method is highly ineffecient since it involves scope unwinding until we get to the first while block to break out of.

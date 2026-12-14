@@ -1160,7 +1160,7 @@ namespace ByteCodeGenerator {
             return ByteCodeEntry();
           }
 
-          case NodeType::MEMBER_STORE_SUBSCRIPT: {
+          case NodeType::MEMBER_STORE: {
 
             NodeStoreMember* node_get_member = node_cast<NodeStoreMember*>(node);
 

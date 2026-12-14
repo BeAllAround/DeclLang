@@ -122,7 +122,10 @@ namespace AstParser {
     // Postfix Expressions
     CALL_FUNC,
     MEMBER_ACCESS,
-    MEMBER_STORE_SUBSCRIPT,
+    MEMBER_STORE,
+
+    GET_SUBSCRIPT,
+    STORE_SUBSCRIPT,
 
 
 
@@ -195,8 +198,9 @@ namespace AstParser {
       }
       */
       case NodeType::CONST_ID:
-      case NodeType::MEMBER_ACCESS: // GetMember/member access is of the LVALUE type since we are using it to transform it into StoreMemberSubscript. This is done as an optimization in order to avoid the double lookup either that is a hash table or a namespace.
+      case NodeType::MEMBER_ACCESS: // GetMember/member access is of the LVALUE type since we are using it to transform it into StoreMember. This is done as an optimization in order to avoid the double lookup either that is a hash table or a namespace.
       case NodeType::OP_ASSIGNMENT: // A chaining expression is considered to be LValue as well - since it does actually evalute to an LValue
+      case NodeType::GET_SUBSCRIPT: // Subscript access arr[0]
       {
         return ValueCategory::LVALUE;
       }
@@ -640,10 +644,30 @@ namespace AstParser {
       SmartASTNode subscript_member_id;
       SmartASTNode expr_to_store;
 
-      NodeStoreMember(const Token& token) : ASTNode(NodeType::MEMBER_STORE_SUBSCRIPT, token) {}
+      NodeStoreMember(const Token& token) : ASTNode(NodeType::MEMBER_STORE, token) {}
 
   };
 
+  class NodeGetSubscript : public ASTNode
+  {
+    public:
+      SmartASTNode obj_or_expr;
+      SmartASTNode subscript_expr;
+
+      NodeGetSubscript(const Token& token) : ASTNode(NodeType::GET_SUBSCRIPT, token) {}
+
+  };
+
+  class NodeStoreSubscript: public ASTNode
+  {
+    public:
+      SmartASTNode obj_or_expr;
+      SmartASTNode subscript_expr;
+      SmartASTNode expr_to_store;
+
+      NodeStoreSubscript(const Token& token) : ASTNode(NodeType::STORE_SUBSCRIPT, token) {}
+
+  };
 
   // THIS IS CONSIDERED TO BE TOP-LEVEL BLOCK ON ITS OWN
   // I WILL INTRODUCE THE STATEMENT BLOCKS LATER ON
@@ -1818,12 +1842,12 @@ namespace AstParser {
 
         break;
       }
-      case NodeType::MEMBER_STORE_SUBSCRIPT: {
+      case NodeType::MEMBER_STORE: {
         NodeStoreMember *node_store_member = node_cast<NodeStoreMember*>(node_ptr);
 
         std::string indent_string = repeat_string(" ", indent_count);
 
-        std::string MEMBER_result = "StoreMemberSubscript(";
+        std::string MEMBER_result = "StoreMember(";
 
         MEMBER_result += "\n" + indent_string;
         MEMBER_result += "obj_or_expr=";
@@ -1832,6 +1856,72 @@ namespace AstParser {
         MEMBER_result += ", \n" + indent_string;
         MEMBER_result += "subscript_member_id=";
         MEMBER_result += _node_to_string(node_store_member->subscript_member_id.get(), indent_count + indent_level);
+
+        MEMBER_result += ", \n" + indent_string;
+        MEMBER_result += "expr_to_store=";
+        MEMBER_result += _node_to_string(node_store_member->expr_to_store.get(), indent_count + indent_level);
+
+        // Closing backwards indent_count - indent_level
+        MEMBER_result += "\n" + repeat_string(" ", indent_count - indent_level);
+        MEMBER_result += ")";
+
+        /*
+        // NOTE: node_member->member_identifier is NodeId already. Meaning we already perform/apply this check
+        assert(
+          node_member->symbol_ref != 0
+        );
+        */
+
+        result += MEMBER_result;
+
+        break;
+      }
+
+      case NodeType::GET_SUBSCRIPT: {
+        NodeGetSubscript* node_subscript = node_cast<NodeGetSubscript*>(node_ptr);
+
+        std::string indent_string = repeat_string(" ", indent_count);
+
+        std::string SUBSCRIPT_result = "GetSubscript(";
+
+        SUBSCRIPT_result += "\n" + indent_string;
+        SUBSCRIPT_result += "obj_or_expr=";
+        SUBSCRIPT_result += _node_to_string(node_subscript->obj_or_expr.get(), indent_count + indent_level);
+
+        SUBSCRIPT_result += ", \n" + indent_string;
+        SUBSCRIPT_result += "subscript_expr=";
+        SUBSCRIPT_result += _node_to_string(node_subscript->subscript_expr.get(), indent_count + indent_level);
+
+        // Closing backwards indent_count - indent_level
+        SUBSCRIPT_result += "\n" + repeat_string(" ", indent_count - indent_level);
+        SUBSCRIPT_result += ")";
+
+        /*
+        // NOTE: node_member->member_identifier is NodeId already. Meaning we already perform/apply this check
+        assert(
+          node_member->symbol_ref != 0
+        );
+        */
+
+        result += SUBSCRIPT_result;
+
+        break;
+      }
+
+      case NodeType::STORE_SUBSCRIPT: {
+        NodeStoreSubscript* node_store_member = node_cast<NodeStoreSubscript*>(node_ptr);
+
+        std::string indent_string = repeat_string(" ", indent_count);
+
+        std::string MEMBER_result = "StoreSubscript(";
+
+        MEMBER_result += "\n" + indent_string;
+        MEMBER_result += "obj_or_expr=";
+        MEMBER_result += _node_to_string(node_store_member->obj_or_expr.get(), indent_count + indent_level);
+
+        MEMBER_result += ", \n" + indent_string;
+        MEMBER_result += "subscript_expr=";
+        MEMBER_result += _node_to_string(node_store_member->subscript_expr.get(), indent_count + indent_level);
 
         MEMBER_result += ", \n" + indent_string;
         MEMBER_result += "expr_to_store=";
@@ -2187,7 +2277,7 @@ namespace AstParser {
           NodeThrow* raw_node_throw = node_cast<NodeThrow*>(node_throw.get());
 
 
-          SmartASTNode expr = parse_expression();
+          SmartASTNode expr = expression();
 
           raw_node_throw->set_expression(std::move(expr));
 
@@ -2279,7 +2369,7 @@ namespace AstParser {
           if (open_cond.get_type() == TokenType::SYM_OPEN_P)
           {
             lexer.eat_peekable(open_cond);
-            SmartASTNode expression_node = parse_expression(); // FIXME: Just NodeId
+            SmartASTNode expression_node = expression(); // FIXME: Just NodeId
 
             if(expression_node.get()->node_type != NodeType::CONST_ID) {
               error_queue.push_back(SyntaxError("Expected an identifier to a catch parameter"));
@@ -2561,7 +2651,7 @@ namespace AstParser {
           if (open_cond.get_type() == TokenType::SYM_OPEN_P)
           {
             lexer.eat_peekable(open_cond);
-            SmartASTNode expression_node = parse_expression();
+            SmartASTNode expression_node = expression();
 
             Lexer::Peekable close_cond = lexer.peek_token(TokenGroup::SYMBOL);
 
@@ -2726,7 +2816,7 @@ namespace AstParser {
 
         }
         else {
-          SmartASTNode expression_node = parse_expression();
+          SmartASTNode expression_node = expression();
           raw_block_node->push_back(std::move(expression_node));
 
           // START: END OF LINE REQUIREMENT
@@ -2798,7 +2888,7 @@ namespace AstParser {
       if (open_cond.get_type() == TokenType::SYM_OPEN_P)
       {
         lexer.eat_peekable(open_cond);
-        SmartASTNode expression_node = parse_expression();
+        SmartASTNode expression_node = expression();
 
         Lexer::Peekable close_cond = lexer.peek_token(TokenGroup::SYMBOL);
 
@@ -2922,7 +3012,7 @@ namespace AstParser {
                           member_id="Id(value=b)
                         )
                         INTO
-                        "a.b = 1" -> StoreMemberSubscript(
+                        "a.b = 1" -> StoreMember(
                           obj_or_expr=Id(value="a"), 
                           subscript_member_id=Id(value="b"), 
                           expr_to_store=Num(value="1")
@@ -2945,6 +3035,23 @@ namespace AstParser {
 
               raw_left_store_subscript->obj_or_expr = std::move(get_member_node->obj_or_expr);
               raw_left_store_subscript->subscript_member_id = std::move(get_member_node->member_identifier);
+              raw_left_store_subscript->expr_to_store = std::move(right);
+
+              left = std::move(left_store_subscript);
+            }
+
+            else if(left_node->node_type == NodeType::GET_SUBSCRIPT) {
+              NodeGetSubscript* get_member_node = node_cast<NodeGetSubscript*>(left_node);
+
+              SmartASTNode right = assignment_expression();
+
+              SmartASTNode left_store_subscript = make_node<NodeStoreSubscript>(op_token.token);
+
+              // At this point, this node is not NodeAssignment anymore. It becomes NodeStoreSubscript
+              NodeStoreSubscript* raw_left_store_subscript = node_cast<NodeStoreSubscript*>(left_store_subscript.get());
+
+              raw_left_store_subscript->obj_or_expr = std::move(get_member_node->obj_or_expr);
+              raw_left_store_subscript->subscript_expr = std::move(get_member_node->subscript_expr);
               raw_left_store_subscript->expr_to_store = std::move(right);
 
               left = std::move(left_store_subscript);
@@ -3426,6 +3533,37 @@ namespace AstParser {
           }
           else {
             std::string err_message = "Error while parsing the member access at Expected The ID";
+
+            error_queue.push_back(
+              SyntaxError(std::move(err_message))
+            );
+          }
+
+        }
+        // Get (Binary) Subscript "[]"
+        else if(postfix_t == TokenType::SYM_OPEN_SQ_B) {
+          lexer.eat_peekable(postfix_sym);
+
+          SmartASTNode expr = expression();
+
+          // MUST BE TokenGroup::ANY DUE TO THE a.while EDGE CASE
+          Lexer::Peekable closed_square_bracket = lexer.peek_token(TokenGroup::SYMBOL);
+
+          if(closed_square_bracket.get_type() == TokenType::SYM_CLOSE_SQ_B) {
+            SmartASTNode node_subscript = make_node<NodeGetSubscript>(closed_square_bracket.token);
+            NodeGetSubscript* raw_node_subscript = node_cast<NodeGetSubscript*>(node_subscript.get());
+
+            raw_node_subscript->obj_or_expr = std::move(prim_exp);
+            raw_node_subscript->subscript_expr = std::move(expr);
+
+            prim_exp = std::move(node_subscript);
+
+            lexer.eat_peekable(closed_square_bracket);
+            continue;
+
+          }
+          else {
+            std::string err_message = "Error while parsing the subscript access at";
 
             error_queue.push_back(
               SyntaxError(std::move(err_message))

@@ -3555,7 +3555,7 @@ Block=[
       )",
       R"(
 Block=[
-  StoreMemberSubscript(
+  StoreMember(
     obj_or_expr=Id(value="a"), 
     subscript_member_id=Id(value="b"), 
     expr_to_store=Num(value="1")
@@ -3571,7 +3571,7 @@ Block=[
       )",
       R"(
 Block=[
-  StoreMemberSubscript(
+  StoreMember(
     obj_or_expr=Id(value="a"), 
     subscript_member_id=Id(value="b"), 
     expr_to_store=Num(value="1")
@@ -3588,7 +3588,7 @@ Block=[
       )",
       R"(
 Block=[
-  StoreMemberSubscript(
+  StoreMember(
     obj_or_expr=GetMember(
       obj_or_expr=Id(value="a"), 
       member_id=Id(value="b")
@@ -3606,7 +3606,7 @@ Block=[
       )",
       R"(
 Block=[
-  StoreMemberSubscript(
+  StoreMember(
     obj_or_expr=GetMember(
       obj_or_expr=Id(value="a"), 
       member_id=Id(value="b")
@@ -3625,7 +3625,7 @@ Block=[
       )",
       R"(
 Block=[
-  StoreMemberSubscript(
+  StoreMember(
     obj_or_expr=Add(
       left=Id(value="a"), 
       right=Id(value="b")
@@ -3644,13 +3644,13 @@ Block=[
       )",
       R"(
 Block=[
-  StoreMemberSubscript(
+  StoreMember(
     obj_or_expr=Add(
       left=Id(value="a"), 
       right=Id(value="b")
     ), 
     subscript_member_id=Id(value="b"), 
-    expr_to_store=StoreMemberSubscript(
+    expr_to_store=StoreMember(
       obj_or_expr=Id(value="c"), 
       subscript_member_id=Id(value="b"), 
       expr_to_store=Num(value="1")
@@ -4013,6 +4013,129 @@ Block=[
         assertm("Must Contain Errors", errors.size() != 0);
       }
     }
+
+  }
+
+  TEST_BLOCK("Postfix Expressions | Basic Tests | Get Subscript") {
+
+    BASIC_AST_TEST(
+      R"(
+        a[0]
+      )",
+      R"(
+Block=[
+  GetSubscript(
+    obj_or_expr=Id(value="a"), 
+    subscript_expr=Num(value="0")
+  )
+]
+      )"
+    );
+
+    BASIC_AST_TEST(
+      R"(
+        a[0][1]
+      )",
+      R"(
+Block=[
+  GetSubscript(
+    obj_or_expr=GetSubscript(
+      obj_or_expr=Id(value="a"), 
+      subscript_expr=Num(value="0")
+    ), 
+    subscript_expr=Num(value="1")
+  )
+]
+      )"
+    );
+
+    BASIC_AST_TEST(
+      R"(
+        a[0+3][1+43]
+      )",
+      R"(
+Block=[
+  GetSubscript(
+    obj_or_expr=GetSubscript(
+      obj_or_expr=Id(value="a"), 
+      subscript_expr=Add(
+        left=Num(value="0"), 
+        right=Num(value="3")
+      )
+    ), 
+    subscript_expr=Add(
+      left=Num(value="1"), 
+      right=Num(value="43")
+    )
+  )
+]
+      )"
+    );
+
+    // TODO: Failing Tests
+
+  }
+
+  TEST_BLOCK("Postfix Expressions | Basic Tests | Store Subscript") {
+
+    BASIC_AST_TEST(
+      R"(
+        a[0] = 1
+      )",
+      R"(
+Block=[
+  StoreSubscript(
+    obj_or_expr=Id(value="a"), 
+    subscript_expr=Num(value="0"), 
+    expr_to_store=Num(value="1")
+  )
+]
+      )"
+    );
+
+    BASIC_AST_TEST(
+      R"(
+        a[0][1] = 3
+      )",
+      R"(
+Block=[
+  StoreSubscript(
+    obj_or_expr=GetSubscript(
+      obj_or_expr=Id(value="a"), 
+      subscript_expr=Num(value="0")
+    ), 
+    subscript_expr=Num(value="1"), 
+    expr_to_store=Num(value="3")
+  )
+]
+      )"
+    );
+
+    BASIC_AST_TEST(
+      R"(
+        a[0+3][1+43] = 4
+      )",
+      R"(
+Block=[
+  StoreSubscript(
+    obj_or_expr=GetSubscript(
+      obj_or_expr=Id(value="a"), 
+      subscript_expr=Add(
+        left=Num(value="0"), 
+        right=Num(value="3")
+      )
+    ), 
+    subscript_expr=Add(
+      left=Num(value="1"), 
+      right=Num(value="43")
+    ), 
+    expr_to_store=Num(value="4")
+  )
+]
+      )"
+    );
+
+    // TODO: Failing Tests
 
   }
 
