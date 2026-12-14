@@ -167,6 +167,9 @@ bool compareValues(const Value& left, const Value& right) {
     assertm("Program VM Stack MUST be 1 - main_section",                      \
             virtual_machine.vm_stack.size() == 1);                            \
                                                                               \
+    assertm("Program Stack MUST be 1 - MAIN (TOP-LEVEL) Program",             \
+            virtual_machine.scope_stack.size() == 1);                         \
+                                                                              \
     assertm("Main Program Stack Machine Empty",                               \
             virtual_machine.vm_stack.back().stack_machine.size() == 0);       \
                                                                               \
@@ -272,6 +275,9 @@ bool compareValues(const Value& left, const Value& right) {
                                                                               \
     assertm("Program VM Stack MUST be 1 - main_section",                      \
             virtual_machine.vm_stack.size() == 1);                            \
+                                                                              \
+    assertm("Program Stack MUST be 1 - MAIN (TOP-LEVEL) Program",             \
+            virtual_machine.scope_stack.size() == 1);                         \
                                                                               \
     assertm("Main Program Stack Machine Empty",                               \
             virtual_machine.vm_stack.back().stack_machine.size() == 0);       \

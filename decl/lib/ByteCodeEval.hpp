@@ -985,7 +985,7 @@ namespace ByteCodeEval {
                 std::cout << (func_vm_frame.current_bytecode_pos-1)->to_string_readable() << std::endl;
                 // END: Stack Trace
 
-                // VM_Frame unwound
+                // Pop the function VM frame
                 vm_stack.pop_back();
 
                 number_of_scopes_to_clear++;
@@ -1013,7 +1013,7 @@ namespace ByteCodeEval {
                 std::cout << (main_vm_frame.current_bytecode_pos-1)->to_string_readable() << std::endl;
 
 
-                // Unwind the main VM Frame
+                // Pop the top-level (main) frame
                 vm_stack.pop_back();
 
                 is_thrown = true;
@@ -1056,6 +1056,7 @@ namespace ByteCodeEval {
                 assert_dbg(
                     catch_param_id->symbol_ref != 0
                 );
+
 
                 // Advance and consume the START_CATCH_BLOCK
                 // This is acceptable since if nothing is thrown, the TRY_NO_THROW_JUMP will never have the START_CATCH_BLOCK INSTRUCTION EXECUTE.

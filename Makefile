@@ -60,5 +60,5 @@ check_leak:
 	valgrind --leak-check=full --show-leak-kinds=all --track-origins=yes --verbose ./out.out
 
 
-_main:
-	g++ main.cpp -o out.out -I ~/Project -I./ -Wunreachable-code -Wold-style-cast -Wall -Wextra --std=c++11 -O0 && ./out.out
+_decl:
+	g++ decl.cpp -o decl.out -I ~/Project -I./ -Wunreachable-code -Wold-style-cast -Wall -Wextra --std=c++11 -O3 && ./decl.out program.dcl

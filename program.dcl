@@ -1,0 +1,36 @@
+decl c = 1
+
+
+sys.stdout(array(c))
+
+
+decl arr = array()
+
+
+decl i = 0
+
+
+while(i < 10) {
+
+	arr.push(i)
+	i = i + 1
+}
+
+
+sys.stdout(arr, array(array(1), array(2), 4))
+
+
+try {
+	c = func_a(1, 3) && 4
+	sys.stdout(11111, c)
+} catch(e) {
+	sys.stdout(666, e)
+}
+
+func func_a(a, b) {
+	decl i = 3
+	while(i < 10) {
+		throw i
+	}
+}
+
