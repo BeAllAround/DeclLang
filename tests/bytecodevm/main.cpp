@@ -58,6 +58,13 @@ bool compareValues(const Value& left, const Value& right) {
       return left.get_boolean()._bool == right.get_boolean()._bool;
     }
 
+    if(left.type == ValueType::String) {
+        ObjString* str_a =  obj_cast<ObjString*>(left.obj.get_ptr());
+        ObjString* str_b =  obj_cast<ObjString*>(right.obj.get_ptr());
+
+        return str_a->str._str == str_b->str._str;
+    }
+
     if(left.type == ValueType::Namespace) {
         ObjNamespace* namespace_a =  obj_cast<ObjNamespace*>(left.obj.get_ptr());
         ObjNamespace* namespace_b =  obj_cast<ObjNamespace*>(right.obj.get_ptr());
@@ -309,6 +316,8 @@ bool compareValues(const Value& left, const Value& right) {
 
 #define make_arr context->makeArray
 #define num makeNumber
+
+#define make_str(str) context->makeString(String(str))
 
 int main() {
 
@@ -952,6 +961,23 @@ TEST_DECL_PROGRAM_AND_COMPARE(R"(
 
 // ---------- break in outer vs inner ----------
 
+// This is an edge case since the break MUST ensure to clean up the IF Block so that it can linearly proceed with END_WHILE_BLOCK
+// See the "case InstructionOpCode::END_WHILE_BLOCK: {" statement block for more details
+TEST_DECL_PROGRAM_AND_COMPARE(R"(
+  decl a = 0;
+  decl b = 0;
+
+  while (a < 10) {
+    a = a + 1;
+    if(a == 1) {
+      break
+    }
+  }
+
+  a
+)", makeNumber(1), compareValues);
+
+
 TEST_DECL_PROGRAM_AND_COMPARE(R"(
   decl a = 0;
   decl b = 0;
@@ -1480,6 +1506,25 @@ TEST_BLOCK("Member/Attribute Access — Nested & Edge Cases") {
     }
 TEST_BLOCK("Exceptions | Nested & Edge Cases") {
 
+  // Rethrows
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl a = 0
+    decl b = 0
+
+    try {
+      try {
+        throw 11
+        a = 10
+      } catch(e) {
+        throw e
+      }
+    } catch(e) {
+      b = e
+    }
+
+    array(a, b)
+  )", make_arr({num(0), num(11)}), compareValues);
+
   // Nested try: inner catch handles it, outer is not entered
   TEST_DECL_PROGRAM_AND_COMPARE(R"(
     decl a = 0
@@ -1862,6 +1907,102 @@ TEST_BLOCK("Exceptions | Nested & Edge Cases") {
     array(x, y, z, thrown)
   )", make_arr({num(2), num(2), num(6), num(99)}), compareValues);
 }
+
+  TEST_BLOCK("Built-in Function that throws | OK") {
+
+    TEST_DECL_PROGRAM_AND_COMPARE_THROW(R"(
+      
+      function_that_throws(1, 2);
+
+    )", make_str("This function cannot accept more than 1 argument."), compareValues);
+
+    // Zero arguments -> returns 0
+    TEST_DECL_PROGRAM_AND_COMPARE(R"(
+      function_that_throws()
+    )", makeNumber(0), compareValues);
+
+    // One argument -> returns 0
+    TEST_DECL_PROGRAM_AND_COMPARE(R"(
+      function_that_throws(42)
+    )", makeNumber(0), compareValues);
+
+    // Catching too-many-args case
+    TEST_DECL_PROGRAM_AND_COMPARE(R"(
+      decl msg = 0
+      try {
+        function_that_throws(1, 2, 3)
+      } catch(e) {
+        msg = e
+      }
+      msg
+    )", make_str("This function cannot accept more than 1 argument."), compareValues);
+
+    // Throw from inside a user function, caught by caller
+    TEST_DECL_PROGRAM_AND_COMPARE(R"(
+      func wrapper(a, b) {
+        return function_that_throws(a, b)
+      }
+
+      decl result = 0
+      try {
+        result = wrapper(10, 20)
+      } catch(e) {
+        result = e
+      }
+      result
+    )", make_str("This function cannot accept more than 1 argument."), compareValues);
+
+    // Inside a loop - first bad call throws and exits
+    TEST_DECL_PROGRAM_AND_COMPARE(R"(
+      decl i = 0
+      decl caught = 0
+
+      try {
+        while (i < 5) {
+          i = i + 1
+          if (i == 3) {
+            function_that_throws(i, i)
+          }
+        }
+      } catch(e) {
+        caught = e
+      }
+
+      array(i, caught)
+    )", make_arr({num(3), make_str("This function cannot accept more than 1 argument.")}), compareValues);
+
+    // Nested try: inner catch rethrows, outer catches the string
+    TEST_DECL_PROGRAM_AND_COMPARE(R"(
+      decl final = 0
+
+      try {
+        try {
+          function_that_throws(1, 2)
+        } catch(e) {
+          throw e
+        }
+      } catch(e) {
+        final = e
+      }
+
+      final
+    )", make_str("This function cannot accept more than 1 argument."), compareValues);
+
+    // Multiple calls - good call returns 0, bad call is caught
+    TEST_DECL_PROGRAM_AND_COMPARE(R"(
+      decl a = function_that_throws(1)
+      decl b = 0
+
+      try {
+        function_that_throws(1, 2)
+      } catch(e) {
+        b = e
+      }
+
+      array(a, b)
+    )", make_arr({num(0), make_str("This function cannot accept more than 1 argument.")}), compareValues);
+
+  }
 
     return 0;
 }

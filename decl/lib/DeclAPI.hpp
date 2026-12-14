@@ -1505,6 +1505,16 @@ make: *** [Makefile:22: run_api_tests] Error 1
             return arr;
         }
 
+
+        Value function_that_throws(ObjFunction* _this, func_args args) {
+
+            if(args.size() > 1) {
+                throw RuntimeException("This function cannot accept more than 1 argument.");
+            }
+
+            return makeNumber(0);
+        }
+
     }
 
     namespace MemberFunctionPointers {
@@ -1613,6 +1623,11 @@ make: *** [Makefile:22: run_api_tests] Error 1
         );
 
         builtins.add_func(
+            "function_that_throws",
+            context->makeSharedFunction(NamespaceFunctions::function_that_throws)
+        );
+
+        builtins.add_func(
             "array",
             context->makeSharedFunction(NamespaceFunctions::create_array)
         );
@@ -1661,6 +1676,14 @@ make: *** [Makefile:22: run_api_tests] Error 1
         builtins.add_sym(
             context->insert_if_not_and_get_symbol_offset("sys"),
             sys
+        );
+
+        
+        builtins.add_sym(
+            context->insert_if_not_and_get_symbol_offset("function_that_throws"),
+            obj_cast<ObjFunction*>(
+                builtins.get_func("function_that_throws").get_ptr()
+            )
         );
 
         builtins.add_sym(
