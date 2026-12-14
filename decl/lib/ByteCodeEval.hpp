@@ -418,6 +418,10 @@ namespace ByteCodeEval {
         case ValueType::Boolean: {
             return value;
         }
+        case ValueType::Array: {
+            // TODO: arr.size() != 0
+            return makeBoolean(true);
+        }
         default: {
             break;
         }
@@ -1725,7 +1729,7 @@ namespace ByteCodeEval {
             scope_stack.pop_back();
         }
 
-        // Finally, push the catch block given the fact is is caught
+        // Finally, push the catch block given the fact it is caught by the try block
         if(try_caught) {
             scope_stack.push_back(
                 std::move(runtime_scope_frame_catch)

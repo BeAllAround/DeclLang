@@ -34,3 +34,6 @@ func func_a(a, b) {
 	}
 }
 
+sys.stdout(
+	sys.argv || 30
+)

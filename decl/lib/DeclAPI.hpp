@@ -1706,6 +1706,39 @@ make: *** [Makefile:22: run_api_tests] Error 1
         context->built_ins_set = true;
     }
 
+    // MUST BE SET UP AFTER setUpBuilts due to the sys namespace having to be defined
+    void setUpSysArguments(Context* context, int argc, char** argv) {
+        Context::BuiltIns& builtins = context->builtins; // alias
+
+        Value sys = builtins.get_sym(
+            context->insert_if_not_and_get_symbol_offset("sys")
+        );
+
+        Value sys_args = context->makeArray();
+
+        ObjArray* arr = obj_cast<ObjArray*>(sys_args.obj.get_ptr());
+
+        for(int i = 1; i < argc; i++) {
+
+            arr->push(
+                context->makeString(
+                    String(
+                        argv[i]
+                    )
+                )
+            );
+
+        }
+
+        storeMember(
+            "LINE 1735",
+            sys,
+            context->insert_if_not_and_get_symbol_offset("argv"),
+            sys_args
+        );
+
+
+    }
 
 
 

@@ -101,17 +101,18 @@ bool compareValues(const Value& left, const Value& right) {
 
 void runProgram(const std::string& source_code, int argc, char **argv) {
     /* SETTING UP CONTEXT */                                                  
-    UniquePtr<Context> shrd_context = makeUniqueContext();                    
-    Context* context = obj_cast<Context*>(shrd_context.get());               
-    setUpContext(context);                                                    
-    setUpBuilts(context);                                                     
+    UniquePtr<Context> shrd_context = makeUniqueContext();
+    Context* context = obj_cast<Context*>(shrd_context.get());
+    setUpContext(context);
+    setUpBuilts(context);
+    setUpSysArguments(context, argc, argv);
                                                                               
     /* SETTING UP AST PARSER AND ERROR HANDLING */                            
     AstGenerator ast_generator;                                               
     NodeParser node_parser;                                                   
                                                                               
-    ast_generator.set_source(source_code.c_str());                            
-    ast_generator.attach_context(context);                                    
+    ast_generator.set_source(source_code.c_str());
+    ast_generator.attach_context(context);
                                                                               
     assertm("Block Stack Empty", ast_generator.block_stack.size() == 0);      
     SmartASTNode ast_root = ast_generator.parse();                            
@@ -223,7 +224,7 @@ std::string read_file(const std::string& path) {
 int main(int argc, char **argv) {
 
   if(argc < 2) {
-    std::cout << "Program File Location required" << std::endl;
+    std::cout << "Program File Location required." << std::endl;
     return 1;
   }
 
