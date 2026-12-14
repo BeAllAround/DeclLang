@@ -587,17 +587,19 @@ namespace ByteCodeEval {
 
     Context* context {nullptr};
 
-    // ByteCodeVM() = default;
+    ByteCodeVM() = default;
 
     // TODO: Enable for optimization and head start of the program
     // What's the best predefined capacity in this case
     // Should be Solid Optimization for deep recursions, etc.
     // TODO: Benchmark this
+    /*
     ByteCodeVM() {
         #define CALL_STACK_DEPTH 100000
         vm_stack.reserve(CALL_STACK_DEPTH);
         scope_stack.reserve(1000);
     }
+    */
 
     void attach_context(Context* context) {
         this->context = context;
@@ -950,6 +952,7 @@ namespace ByteCodeEval {
                    // "Simulating" throw with the stack unwinding of VM Frames and Scopes
                    case InstructionOpCode::THROW: {
 
+                    // NOTE: NEVER USE current_vmframe since we are consistently mutating vm_stack with "vm_stack.pop_back()" so MAKE SURE TO USE (vm_stack.size() != 0 && vm_stack.back())
                     Value value_thr = stack_machine->pop_and_ret();
 
         size_t number_of_scopes_to_clear = 0;

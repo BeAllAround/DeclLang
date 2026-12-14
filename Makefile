@@ -58,3 +58,7 @@ depth_run_bytecode_vm_tests:
 
 check_leak:
 	valgrind --leak-check=full --show-leak-kinds=all --track-origins=yes --verbose ./out.out
+
+
+_main:
+	g++ main.cpp -o out.out -I ~/Project -I./ -Wunreachable-code -Wold-style-cast -Wall -Wextra --std=c++11 -O0 && ./out.out
