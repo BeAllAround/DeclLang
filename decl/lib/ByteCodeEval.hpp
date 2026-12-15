@@ -552,6 +552,18 @@ namespace ByteCodeEval {
         this->instruction = instruction;
       }
 
+      ~RuntimeScopeFrame() {
+        /*
+        for(auto start = scope.begin(); start != scope.end(); start++) {
+            start->second.~Value();
+
+            start->second.~Value();
+            start->second.~Value();
+            start->second.~Value();
+        }
+        */
+      }
+
   };
 
   // TODO: Look for something faster than std::vector for a stack - maybe std::stack?

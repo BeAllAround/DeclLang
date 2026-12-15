@@ -135,24 +135,6 @@ namespace DeclAPI
     using namespace AstParser;
 
 
-    // Empty Class Design by default and by design. However, adding members,etc is OK but that increases the sizeof Context, of course.
-    struct CustomMemoryManagement {
-
-        // CustomMemoryManagement() = default;
-
-        template<class T, class... Args>
-        inline T* custom_new(Args&&... args) {
-            return new T(std::forward<Args>(args)...);
-        }
-
-
-        template<class T>
-        inline void custom_delete(T* rawMemory) {
-            delete rawMemory;
-        }
-
-    };
-
     using namespace DeclExceptions;
 
     using std::string;
@@ -178,9 +160,10 @@ namespace DeclAPI
     // #define obj_cast dynamic_cast
 
 
+    class CustomMemoryManagement;
+
     template<class T>
     class _Context;
-
 
     using Context = _Context<CustomMemoryManagement>;
 
@@ -338,6 +321,81 @@ namespace DeclAPI
         ptr = nullptr;
 
     }
+
+
+    struct MemoryBlock {
+        ObjBase* obj;
+
+        bool marked { true }; // if true, it is garbage. If false, it is collected and released.
+    };
+
+
+    // Empty Class Design by default and by design. However, adding members,etc is OK but that increases the sizeof Context, of course.
+    struct CustomMemoryManagement {
+
+        std::vector<MemoryBlock*> objects_collected;
+
+        CustomMemoryManagement() {
+            // objects_collected.reserve(10000);
+        }
+
+        template<class T, class... Args>
+        inline T* custom_new(Args&&... args) {
+            {
+                ObjBase *obj = reinterpret_cast<ObjBase*>(
+                new(::operator new(sizeof(T))) T(std::forward<Args>(args)...));
+
+                return reinterpret_cast<T*>(
+                    obj
+                );
+            }
+
+            // return new T(std::forward<Args>(args)...); // Default: Initial One
+
+
+            /*
+            MemoryBlock* mem_block = new MemoryBlock();
+            ObjBase* obj = new T(std::forward<Args>(args)...);
+
+            mem_block->obj = obj;
+
+            std::cout << "custom_new: " << mem_block->obj << std::endl;
+
+            return reinterpret_cast<T*> (
+                mem_block->obj
+            );
+            */
+        }
+
+
+        // This delete is only called when the ref_count reaches zero anyway so we should be fine.
+        template<class T>
+        inline void custom_delete(T* rawMemory) {
+            {
+                rawMemory->~T();
+
+                ::operator delete(rawMemory);
+            }
+
+            // delete rawMemory; // Default: Initial One
+
+        /*
+            MemoryBlock* mem_block = reinterpret_cast<MemoryBlock*> (rawMemory);
+            mem_block->marked = true;
+
+            std::cout << "custom_delete: " << mem_block->obj << std::endl;
+            delete mem_block->obj;
+            */
+        }
+
+
+        // There is no (periodic or of the like) cycle collector in Decl for the time being
+        // the self-reference (circular) objects are just gonna keep hanging until the program exists and clears them all up by calling this function.
+        void cycle_collect() {
+
+        }
+
+    };
 
 
     class FunctionBind;
@@ -800,17 +858,23 @@ namespace DeclAPI
 
                         obj.release_ref_and_nullify();
 
+                        /*
                         #ifdef VALUE_SAFETY_CHECK
                         assert(obj.get_ptr() == nullptr);
                         #endif
+                        */
+
+                        // type = ValueType::Null; // Mark the cleanup value as Null?
 
                         return;
                     }
                     case ValueType::FunctionBind: {
                         function_bind.~FunctionBind();
+                        // type = ValueType::Null; // Mark the cleanup value as Null?
                         return;
                     }
                     default: {
+                        // type = ValueType::Null; // Mark the cleanup value as Null?
                         // _BRANCH_UNREACHABLE();
                         // break;
                         return;
@@ -882,11 +946,64 @@ namespace DeclAPI
 
         ~ObjArray() {
 
+            /*
+            for(auto start = arr.begin(); start != arr.end(); start++) {
+                start->~Value();
+            }
+            */
+
         }
 
 
     };
 
+    template<class K, class V>
+    // No skarupke MAY BE UNINITIALIZED (sherwood_v3_entry)->value
+    // using hash_map = std::unordered_map<K, V>;
+    using hash_map = ska::flat_hash_map<K, V>;
+
+    using namespace_look_up_table = hash_map<size_t, Value>;
+
+    class ObjNamespace : public ObjBase {
+        public:
+        namespace_look_up_table namespace_table;
+        // Context* context { nullptr };
+
+        // TODO: Add the namespace Metadata such as "struct Metadata { const char* name {nullptr}; };"
+
+        ObjNamespace() : ObjBase() {
+            namespace_table = namespace_look_up_table();
+        }
+
+
+        ~ObjNamespace() {
+            /*
+            for(auto start = namespace_table.begin(); start != namespace_table.end(); start++) {
+                start->second.~Value();
+            }
+            */
+        }
+
+
+    };
+
+    using hash_table_container = hash_map<std::string, Value>;
+
+    class ObjHashTable : public ObjBase {
+        public:
+
+            hash_table_container hash_table;
+            /* NOTE: In the beginning, there was an idea to use global Context* in order to avoid Context* member alignment of each instance. However, this does become difficult to maintain and error and bug-prone. */
+            // Context* context {nullptr};
+
+            ObjHashTable() : ObjBase() {}
+
+
+            ~ObjHashTable() {
+
+            }
+
+    };
 
     class ObjString : public ObjBase {
         public:
@@ -907,30 +1024,6 @@ namespace DeclAPI
     };
 
 
-
-    template<class K, class V>
-    // No skarupke MAY BE UNINITIALIZED (sherwood_v3_entry)->value
-    // using hash_map = std::unordered_map<K, V>;
-    using hash_map = ska::flat_hash_map<K, V>;
-
-
-    using hash_table_container = hash_map<std::string, Value>;
-
-    class ObjHashTable : public ObjBase {
-        public:
-
-            hash_table_container hash_table;
-            /* NOTE: In the beginning, there was an idea to use global Context* in order to avoid Context* member alignment of each instance. However, this does become difficult to maintain and error and bug-prone. */
-            // Context* context {nullptr};
-
-            ObjHashTable() : ObjBase() {}
-
-
-            ~ObjHashTable() {
-
-            }
-
-    };
 
     // START: ObjAstRuntimeFuncDef
     class ObjAstRuntimeFuncDef : public ObjBase {
@@ -1190,24 +1283,7 @@ namespace DeclAPI
 
 
     // START: NAMESPACE DEF
-    using namespace_look_up_table = hash_map<size_t, Value>;
 
-    class ObjNamespace : public ObjBase {
-        public:
-        namespace_look_up_table namespace_table;
-        // Context* context { nullptr };
-
-        // TODO: Add the namespace Metadata such as "struct Metadata { const char* name {nullptr}; };"
-
-        ObjNamespace() : ObjBase() {
-            namespace_table = namespace_look_up_table();
-        }
-
-
-        ~ObjNamespace() {
-        }
-
-    };
 
     template<>
     ObjNamespace* Context::makeObjNamespace() {
@@ -1756,6 +1832,14 @@ namespace DeclAPI {
         if(ptr == nullptr) {
             return;
         }
+
+        /*
+        // Failed Attempt to solve the (circular) self referencing "Cycle Collector"
+        if (ptr->ref_count() == 0)
+        {
+            return;
+        }
+        */
 
         ptr->dec_ref();
 
@@ -2352,6 +2436,38 @@ namespace DeclAPI {
     }
 
 
+
+    inline Value storeSubscript(const char*, const Value& value, const Value& index, const Value& to_store) {
+        ValueType t = value.type;
+
+        switch(t) {
+            case ValueType::Array: {
+                ObjArray* obj_arr = obj_cast<ObjArray*>(value.obj.get_ptr());
+
+                if(index.type != ValueType::Number) {
+                    throw RuntimeException("Index not a Number");
+                }
+
+                // TODO: CAST TO SIZE_T ?
+                num_type index_num = index.num.n;
+
+                if(index_num >= obj_arr->size()) {
+                    throw RuntimeException("Index RuntimeError: Array not large enough");
+                }
+
+                obj_arr->arr[index_num] = to_store;
+
+                return to_store;
+            }
+            default: {
+                // TODO: throw exception or assert?
+                break;
+            }
+        }
+
+        return Null();
+    }
+
     inline Value storeMember(const char*, const Value& value, size_t member_offset, const Value& to_store) {
         ValueType t = value.type;
 
@@ -2377,6 +2493,35 @@ namespace DeclAPI {
 
     }
 
+
+    /*
+    inline Value storeMember(const char*, const Value& value, size_t member_offset, Value&& to_store) {
+        ValueType t = value.type;
+
+        switch(t) {
+            case ValueType::Namespace: {
+                ObjNamespace* _namespace = value._cast_namespace_ptr();
+                // obj_cast<ObjNamespace*>(value.obj.get_ptr());
+                namespace_look_up_table& namespace_table = _namespace->namespace_table;
+
+                // namespace_table.insert({member_offset, to_store});
+                return namespace_table[member_offset] = std::move(to_store);
+
+                // return Null();
+
+            }
+            default: {
+                // TODO: throw exception or assert?
+                break;
+            }
+        }
+
+        return Null();
+
+    }
+    */
+
+    
     inline Value getMember(const char* message, const Value& value, size_t member_offset) {
 
         ValueType t = value.type;

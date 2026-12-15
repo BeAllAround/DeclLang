@@ -1905,6 +1905,7 @@ make: *** [Makefile:11: run_api_tests] Error 1
             // vv[0] = v;
             */
 
+            // The self-referencing (or cyclic reference) problem happens when an object holds a strong reference to itself—directly or indirectly through a chain of objects—so its reference count never drops to zero and it leaks memory.
             /*
             storeMember(
                 "LINE 1558",
@@ -1916,6 +1917,8 @@ make: *** [Makefile:11: run_api_tests] Error 1
             // NOTE: THIS IS A WORK-AROUND FOR THE NAMESPACE_TABLE REFERENCING ITSELF SO ONCE WE REACH the obj.release_and_nullify() of the makeNameSpace(), THE REF DOES NOT REACH ZERO SO THE FunctionBind(namespace1.obj) is foverer HANGING!
             // TODO: REFACTOR THIS IN THE CASE FUNCTIND BINDING WITH ONLY OBJBASE POINTER REFERENCE
             // NOTE: FOR THIS REASON, WE ARE USING makeSharedFunction, WHICH IS DEF OKAY SINCE THIS IS INTEDED FOR GLOBAL NAMESPACES ONLY AND IS NOT POSSIBLE TO SPECIFY THROUGH THE DECL ITSELF SO THERE DOESN'T HAVE TO BE ANY OWNSHIP AND DEF WON'T RESULT IN UB
+            // However, this is still a huge (general) problem of the reference counting implementation that is the self-referencing (or cyclic reference) problem.
+
             */
 
             storeMember(
@@ -2522,7 +2525,98 @@ make: *** [Makefile:11: run_api_tests] Error 1
         );
 
     }
+     
 
+    /*
+    // The self-referencing (or cyclic reference) problem happens when an object holds a strong reference to itself—directly or indirectly through a chain of objects—so its reference count never drops to zero and it leaks memory.
+    TEST_BLOCK("Bug | the (circular) self referencing: Cycle Collector") {
+        {
+
+        ObjArray* _arr_ptr;
+
+        {
+            Value arr = main_context->makeArray();
+
+
+            assert(
+                arr.type == ValueType::Array
+            );
+
+            ObjArray* arr_ptr = arr._cast_array_ptr();
+
+            _arr_ptr = arr_ptr;
+
+
+            // Self Reference
+            arr_ptr->push(
+                arr
+            );
+
+            std::cout << "_arr_ptr->ref_count #1: " << _arr_ptr->ref_count() << std::endl;
+
+            std::cout << "---------------------------------" << std::endl;
+
+        } // End of Scope Lifetime
+
+        std::cout << "_arr_ptr->ref_count #2: " << _arr_ptr->ref_count() << std::endl;
+
+        }
+
+
+        { // More Complex Example with function binding
+
+        ObjArray* _arr_ptr;
+        ObjNamespace* _n_ptr;
+
+        {
+            Value arr = main_context->makeArray();
+
+
+            Value namespace1 = main_context->makeNamespace();
+
+            assert(
+                arr.type == ValueType::Array &&
+                namespace1.type == ValueType::Namespace
+            );
+
+            ObjArray* arr_ptr = arr._cast_array_ptr();
+
+            _arr_ptr = arr_ptr;
+
+            _n_ptr = namespace1._cast_namespace_ptr();
+
+            arr_ptr->push(
+                namespace1
+            );
+
+            size_t push_sym_offset = main_context->insert_if_not_and_get_symbol_offset("push"); 
+            Value v_function_binding = getMember("LINE 429", arr, cacl_member_offset(push_sym_offset));
+
+            storeMember(
+                "",
+                arr_ptr->at(0),
+                main_context->insert_if_not_and_get_symbol_offset("fn"),
+                v_function_binding
+               // std::move(v_function_binding)
+            );
+
+            std::cout << "_arr_ptr->ref_count #1: " << _arr_ptr->ref_count() << std::endl;
+            std::cout << "_n_ptr->ref_count #1: " << _n_ptr->ref_count() << std::endl;
+
+            std::cout << "---------------------------------" << std::endl;
+
+        } // End of Scope Lifetime
+
+        std::cout << "_arr_ptr->ref_count #2: " << _arr_ptr->ref_count() << std::endl;
+        std::cout << "_n_ptr->ref_count #2: " << _n_ptr->ref_count() << std::endl;
+
+        }
+
+
+
+    }
+
+    */
 
     return 0;
 }

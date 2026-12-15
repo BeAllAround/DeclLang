@@ -2034,6 +2034,16 @@ TEST_BLOCK("Exceptions | Nested & Edge Cases") {
         c
       )", makeNumber(111), compareValues);
 
+      // Store Subscript evaluates to the value stored/assigned
+      TEST_DECL_PROGRAM_AND_COMPARE(R"(
+        decl arr = array()
+
+        arr.push(111)
+
+
+        arr[0] = 12
+      )", makeNumber(12), compareValues);
+
       TEST_DECL_PROGRAM_AND_COMPARE(R"(
         decl arr = array()
 
@@ -2061,13 +2071,24 @@ TEST_BLOCK("Subscript Access/Store — Complex & Edge Cases") {
     array(arr[0], arr[1], arr[2], b)
   )", make_arr({num(0), num(3), num(0), num(1)}), compareValues);
 
-  // Side-effecting index + chained assignment
+  // Side-effecting index + chained assignment #1
   TEST_DECL_PROGRAM_AND_COMPARE(R"(
     decl arr = array(0, 0, 0)
     decl b = 0
     decl c = 0
 
     arr[b = 1] = c = 3
+
+    array(arr[0], arr[1], arr[2], b, c)
+  )", make_arr({num(0), num(3), num(0), num(1), num(3)}), compareValues);
+
+  // Side-effecting index + chained assignment #2
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl arr = array(0, 0, 0)
+    decl b = 0
+    decl c = 0
+
+    c = arr[b = 1] = 3
 
     array(arr[0], arr[1], arr[2], b, c)
   )", make_arr({num(0), num(3), num(0), num(1), num(3)}), compareValues);
@@ -2118,7 +2139,23 @@ TEST_BLOCK("Subscript Access/Store — Complex & Edge Cases") {
     arr[0].d
   )", make_arr({num(1), num(2)}), compareValues);
 
-  // Deeper chain: subscript → member → subscript
+  // Reference Counting | intermediate Objects preserved
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    func mutate_member(obj, v) {
+      obj.arr.push(v)
+      return 0
+    }
+
+    decl obj = namespace()
+
+    obj.arr = array()
+
+    mutate_member(obj, 3)
+
+    obj.arr
+  )", make_arr({ num(3) }), compareValues);
+
+  // Deeper chain: subscript -> member -> subscript
   TEST_DECL_PROGRAM_AND_COMPARE(R"(
     decl outer = array()
     outer.push(namespace())
@@ -2174,6 +2211,74 @@ TEST_BLOCK("Subscript Access/Store — Complex & Edge Cases") {
 
     array(a[0], b[1])
   )", make_arr({num(5), num(5)}), compareValues);
+
+
+
+}
+
+
+TEST_BLOCK("Reference Counting OK") {
+
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl arr = array()
+
+    decl i = 0
+
+    while(i < 3) {
+      decl arr1 = arr
+
+      arr1.push(i)
+
+      i = i + 1
+    }
+
+    arr
+  )", make_arr({num(0), num(1), num(2)}), compareValues);
+}
+
+
+  {
+
+  // However, generally speaking, self referencing objects is considered a bad (programming) practice.
+  // But is is a good practice at the same time for various use cases.
+  // However, there are tradeoffs in Decl: for example, because there is no (periodic or of the like) cycle collector in Decl for the time being, the self-reference (circular) objects are just gonna keep hanging until the program exists and clears them all up.
+
+  // Self-Referencing | Cycle Collector?
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl arr = array()
+
+    arr.push(arr)
+
+  )", makeNumber(10), [](const Value&, const Value&) { return true; });
+
+
+  return 0;
+
+  // Self-Referencing | Cycle Collector?
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl n = namespace()
+
+    n.nn = n
+
+  )", makeNumber(10), [](const Value&, const Value&) { return true; });
+
+  // Function Bind stored in nested structure and called
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl arr = array()
+    arr.push(namespace())
+    arr[0].fn = arr.push
+
+
+  )", makeNumber(10), [](const Value&, const Value&) { return true; });
+  // decl _bind = arr.push
+  // n.fn = arr.push
+
+  /*
+    decl arr = array()
+    arr.push(namespace())
+    arr[0].fn = arr.push
+  */
+
 }
 
 
