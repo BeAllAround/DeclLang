@@ -383,6 +383,38 @@ namespace ByteCodeEval {
 
     }
 
+    inline Value getSubscript(const LexAnalysis::Token& token, const Value& value, const Value& index) {
+
+        ValueType t = value.type;
+
+        switch(t) {
+            case ValueType::Array: {
+                ObjArray* obj_arr = obj_cast<ObjArray*>(value.obj.get_ptr());
+
+                if(index.type != ValueType::Number) {
+                    throw RuntimeException("Index not a Number");
+                }
+
+                // TODO: CAST TO SIZE_T ?
+                num_type index_num = index.num.n;
+
+
+                return obj_arr->at(index_num);
+
+            }
+            case ValueType::HashTable: {
+                break;
+            }
+            default: {
+                // TODO: THROW message
+                break;
+            }
+        }
+
+        return Null();
+
+    }
+
     inline Value storeMember(const LexAnalysis::Token& token, const Value& value, size_t member_offset, const Value& to_store) {
         ValueType t = value.type;
 
@@ -396,6 +428,38 @@ namespace ByteCodeEval {
                 namespace_table[member_offset] = to_store;
 
                 // return Null();
+                return to_store;
+            }
+            default: {
+                // TODO: throw exception or assert?
+                break;
+            }
+        }
+
+        return Null();
+
+    }
+
+    inline Value storeSubscript(const LexAnalysis::Token& token, const Value& value, const Value& index, const Value& to_store) {
+        ValueType t = value.type;
+
+        switch(t) {
+            case ValueType::Array: {
+                ObjArray* obj_arr = obj_cast<ObjArray*>(value.obj.get_ptr());
+
+                if(index.type != ValueType::Number) {
+                    throw RuntimeException("Index not a Number");
+                }
+
+                // TODO: CAST TO SIZE_T ?
+                num_type index_num = index.num.n;
+
+                if(index_num >= obj_arr->size()) {
+                    throw RuntimeException("Index RuntimeError: Array not large enough");
+                }
+
+                obj_arr->arr[index_num] = to_store;
+
                 return to_store;
             }
             default: {
@@ -696,7 +760,14 @@ namespace ByteCodeEval {
     }
 
     void clear_current_func_section() {
-        // Primarily used when clearning up the function section
+
+        // Might not be needed since the Return is NOT POSSIBLE outside of a function at compile at. Just always better to have more asserts
+        assert_dbg(
+            vm_stack.size() != 0 &&
+            vm_stack.back().byte_code_section->type == ByteCodeSectionType::FUNC
+        );
+
+        // Clean up the VMFrame of the function section
         vm_stack.pop_back();
 
         size_t number_of_scopes_to_clear = 0;
@@ -905,6 +976,7 @@ namespace ByteCodeEval {
 
                    }
 
+                   // START: Get/Store Member/Attribute
                    case InstructionOpCode::GET_MEMBER: {
                     Value v_member_offset = stack_machine->pop_and_ret();
 
@@ -971,6 +1043,77 @@ namespace ByteCodeEval {
                     break;
 
                    }
+                   // END: Get/Store Member/Attribute
+
+                   // START: Get/Store Subscript (Expression)
+                   case InstructionOpCode::GET_SUBSCRIPT: {
+                    assert_dbg(
+                        bytecode_instruction->ast_node != nullptr
+                    );
+                    /*
+                        LoadVar             arr
+                        LoadNumConst        1
+                        GET_SUBSCRIPT
+                    */
+                    // Subscript Expression Evaluated
+                    Value subscript_value = stack_machine->pop_and_ret();
+
+                    Value container = stack_machine->pop_and_ret();
+
+                    /*
+                    std::cout << "____START\n";
+                    printValueLn(std::cout, subscript_value);
+                    printValueLn(std::cout, container);
+                    */
+
+                    Value output = getSubscript(
+                        bytecode_instruction->ast_node->token,
+                        container,
+                        subscript_value
+                    );
+
+
+                    // Result evaluates and returns the value accessed via subscript
+                    stack_machine->push(
+                        std::move(output)
+                    );
+
+                    break;
+
+                   }
+
+                   case InstructionOpCode::STORE_SUBSCRIPT: {
+
+                    assert_dbg(
+                        bytecode_instruction->ast_node != nullptr
+                    );
+
+                    Value subscript_expr = stack_machine->pop_and_ret();
+
+                    Value expr_obj = stack_machine->pop_and_ret();
+
+                    Value result_to_store = stack_machine->pop_and_ret();
+
+
+
+                    // Result evaluates and returns the value stored/assigned via subscript
+                    stack_machine->push(
+                        storeSubscript(
+                            bytecode_instruction->ast_node->token,
+                            expr_obj,
+                            subscript_expr,
+                            result_to_store
+                        )
+                    );
+
+
+                    break;
+
+                   }
+
+                   // END: Get/Store Subscript (Expression)
+
+
 
                    // START: TRY/CATCH SCOPE
 
@@ -1012,7 +1155,7 @@ namespace ByteCodeEval {
                         scope_stack.back().scope_whence == RuntimeScopeWhence::TRY
                     );
 
-                    // Clean up and garbage-collect scope of the While statement
+                    // Clean up and garbage-collect scope of the Try statement
                     scope_stack.pop_back();
                     break;
                    }
@@ -1040,7 +1183,7 @@ namespace ByteCodeEval {
                         scope_stack.back().scope_whence == RuntimeScopeWhence::CATCH
                     );
 
-                    // Clean up and garbage-collect scope of the While statement
+                    // Clean up and garbage-collect scope of the Catch statement
                     scope_stack.pop_back();
                     break;
                    }
@@ -1551,7 +1694,7 @@ namespace ByteCodeEval {
                         );
 
                         // Pop off and destroy the Callee VMFrame and all of the precending scopes
-                        // This is OK since the Return is NOT POSSIBLE outside of a function
+                        // This is OK since the Return is NOT POSSIBLE outside of a function at compile time
                         clear_current_func_section();
 
                         assert_dbg(

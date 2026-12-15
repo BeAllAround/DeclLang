@@ -79,6 +79,11 @@ namespace ByteCodeGenerator {
 
     LOAD_MEMBER_ID,
 
+    // Subscript Access and Store
+    GET_SUBSCRIPT,
+    STORE_SUBSCRIPT,
+
+
     // START: Try/Catch Block
 
     START_TRY_BLOCK,
@@ -226,6 +231,13 @@ namespace ByteCodeGenerator {
       }
       case InstructionOpCode::LOAD_MEMBER_ID: {
         return "LOAD_MEMBER_ID";
+      }
+
+      case InstructionOpCode::GET_SUBSCRIPT: {
+        return "GET_SUBSCRIPT";
+      }
+      case InstructionOpCode::STORE_SUBSCRIPT: {
+        return "STORE_SUBSCRIPT";
       }
 
       default: {
@@ -1211,6 +1223,91 @@ namespace ByteCodeGenerator {
 
           // END: Member/Attribute Access and Store
 
+          // START: Subscript Access and Store
+          case NodeType::GET_SUBSCRIPT: {
+           NodeGetSubscript* node_get_subscript = node_cast<NodeGetSubscript*>(node);
+
+            generateByteCode(
+              node_get_subscript->obj_or_expr.get(),
+              false
+            );
+
+
+            ASTNode* subscript_expr = node_get_subscript->subscript_expr.get();
+
+            generateByteCode(
+              subscript_expr,
+              false
+            );
+
+
+            Instruction subscript_expr_instr = Instruction(
+              InstructionOpCode::GET_SUBSCRIPT,
+              bytecode.size()
+            );
+
+
+            subscript_expr_instr.set_ast_node(
+              node_get_subscript
+            );
+
+
+            bytecode.push_back(
+              std::move(subscript_expr_instr)
+            );
+
+
+            IF_DISCARD_EXPR;
+
+            return ByteCodeEntry();
+          }
+
+          // Right to Left
+          case NodeType::STORE_SUBSCRIPT: {
+           NodeStoreSubscript* node_store_subscript = node_cast<NodeStoreSubscript*>(node);
+
+            // Expression First - Just like the Assignment Expression (Right to Left)
+            generateByteCode(
+              node_store_subscript->expr_to_store.get(),
+              false
+            );
+
+            generateByteCode(
+              node_store_subscript->obj_or_expr.get(),
+              false
+            );
+
+
+            ASTNode* subscript_expr = node_store_subscript->subscript_expr.get();
+
+            generateByteCode(
+              subscript_expr,
+              false
+            );
+
+
+            Instruction subscript_expr_instr = Instruction(
+              InstructionOpCode::STORE_SUBSCRIPT,
+              bytecode.size()
+            );
+
+
+            subscript_expr_instr.set_ast_node(
+              node_store_subscript
+            );
+
+
+            bytecode.push_back(
+              std::move(subscript_expr_instr)
+            );
+
+
+            IF_DISCARD_EXPR;
+
+            return ByteCodeEntry();
+          }
+
+          // END: Subscript Access and Store
 
           case NodeType::CONST_NUM: {
             NodeNum* node_num = node_cast<NodeNum*>(node);

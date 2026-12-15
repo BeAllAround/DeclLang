@@ -880,6 +880,14 @@ TEST_DECL_PROGRAM_AND_COMPARE(R"(
           i
         )", makeNumber(11), compareValues);
 
+        // While Loop Falls through
+        TEST_DECL_PROGRAM_AND_COMPARE(R"(
+
+          while (0) {
+          }
+
+        )", makeNull(), compareValues);
+
         TEST_DECL_PROGRAM_AND_COMPARE(R"(
           decl i = 0;
 
@@ -2003,6 +2011,172 @@ TEST_BLOCK("Exceptions | Nested & Edge Cases") {
     )", make_arr({num(0), make_str("This function cannot accept more than 1 argument.")}), compareValues);
 
   }
+
+
+    TEST_BLOCK("Subscript Access/Store") {
+
+      TEST_DECL_PROGRAM_AND_COMPARE(R"(
+        decl arr = array()
+
+        arr.push(1)
+        arr.push(10)
+
+        array(arr[0], arr[1])
+      )", make_arr({num(1), num(10)}), compareValues);
+
+      TEST_DECL_PROGRAM_AND_COMPARE(R"(
+        decl arr = array()
+
+        arr.push(111)
+
+        decl c = arr[0]
+
+        c
+      )", makeNumber(111), compareValues);
+
+      TEST_DECL_PROGRAM_AND_COMPARE(R"(
+        decl arr = array()
+
+        arr.push(1)
+        arr.push(10)
+
+        arr[0] = 11
+        arr[1] = 12
+
+        array(arr[0], arr[1])
+      )", make_arr({num(11), num(12)}), compareValues);
+
+    }
+
+
+TEST_BLOCK("Subscript Access/Store — Complex & Edge Cases") {
+
+  // Side-effecting index expression on the left
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl arr = array(0, 0, 0)
+    decl b = 0
+
+    arr[b = 1] = 3
+
+    array(arr[0], arr[1], arr[2], b)
+  )", make_arr({num(0), num(3), num(0), num(1)}), compareValues);
+
+  // Side-effecting index + chained assignment
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl arr = array(0, 0, 0)
+    decl b = 0
+    decl c = 0
+
+    arr[b = 1] = c = 3
+
+    array(arr[0], arr[1], arr[2], b, c)
+  )", make_arr({num(0), num(3), num(0), num(1), num(3)}), compareValues);
+
+  // Nested side effects in index
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl arr = array(10, 20, 30, 40)
+    decl i = 0
+    decl j = 0
+
+    arr[i = j = 2] = 99
+
+    array(arr[2], i, j)
+  )", make_arr({num(99), num(2), num(2)}), compareValues);
+
+  // Store a function in an array and call it via subscript
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    func double(n) { return n * 2 }
+
+    decl arr = array()
+    arr.push(double)
+
+    arr[0](21)
+  )", makeNumber(42), compareValues);
+
+  // Array of namespaces — subscript then member
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl arr = array()
+    arr.push(namespace())
+    arr.push(namespace())
+
+    arr[0].x = 5
+    arr[1].x = 7
+    arr[0].x = arr[0].x + 1
+
+    array(arr[0].x, arr[1].x)
+  )", make_arr({num(6), num(7)}), compareValues);
+
+  // a[0].d.push(1) style — intermediate values preserved
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl arr = array()
+    arr.push(namespace())
+    arr[0].d = array()
+
+    arr[0].d.push(1)
+    arr[0].d.push(2)
+
+    arr[0].d
+  )", make_arr({num(1), num(2)}), compareValues);
+
+  // Deeper chain: subscript → member → subscript
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl outer = array()
+    outer.push(namespace())
+    outer[0].inner = array(0, 0)
+
+    outer[0].inner[1] = 42
+
+    outer[0].inner[1]
+  )", makeNumber(42), compareValues);
+
+  // Subscript used as both index source and target in a loop
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl arr = array(1, 2, 3, 4)
+    decl i = 0
+
+    while (i < 3) {
+      arr[i] = arr[i + 1]
+      i = i + 1
+    }
+
+    array(arr[0], arr[1], arr[2], arr[3])
+  )", make_arr({num(2), num(3), num(4), num(4)}), compareValues);
+
+  // Multiple subscript stores with the same side-effecting index expression
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl arr = array(0, 0, 0, 0)
+    decl k = 0
+
+    arr[k = 1] = 10
+    arr[k = 1] = 20
+    arr[k = 2] = 30
+
+    array(arr[1], arr[2], k)
+  )", make_arr({num(20), num(30), num(2)}), compareValues);
+
+  // Function stored in nested structure and called
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    func add(a, b) { return a + b }
+
+    decl arr = array()
+    arr.push(namespace())
+    arr[0].fn = add
+
+    arr[0].fn(10, 32)
+  )", makeNumber(42), compareValues);
+
+  // Chained subscript assignment
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl a = array(0, 0)
+    decl b = array(0, 0)
+
+    a[0] = b[1] = 5
+
+    array(a[0], b[1])
+  )", make_arr({num(5), num(5)}), compareValues);
+}
+
+
 
     return 0;
 }
