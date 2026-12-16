@@ -8,18 +8,23 @@ function array(...args) {
 */
 
 let source = `
-    decl log = array()
-    decl a = array(0)
-    decl b = array(0)
+  func boom() { throw 1 }
+  func add(a, b) { return a + b }
 
-    func pick(arr, tag) {
-      log.push(tag)
-      return arr
+  decl alive = 0
+  decl i = 0
+  decl sum = 0
+
+  while (i < 100) {
+    i = i + 1
+    alive = 10
+    try {
+      array(1, 2, add(3, 4 + boom()))
+    } catch(e) {
+      sum = sum + e
     }
-
-    pick(a, 1)[0] = pick(b, 2)[0] = 5
-
-    array(log[0], log[1], a[0], b[0])
+  }
+  array(alive, sum)
 `;
 
 

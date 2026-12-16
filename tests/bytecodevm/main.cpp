@@ -182,14 +182,15 @@ bool compareValues(const Value& left, const Value& right) {
                                                                               \
     virtual_machine.execute();                                                \
                                                                               \
+    assertm("Ensure that it is NOT throw", !virtual_machine.is_thrown);       \
     assertm("Following execution, program VM Stack MUST be 1",                \
             virtual_machine.vm_stack.size() == 1);                            \
-    VMFrame& current_vmframe = virtual_machine.vm_stack.back();                              \
+    VMFrame& current_vmframe = virtual_machine.vm_stack.back();               \
                                                                               \
     assertm("Following execution, MAIN Program Stack Machine MUST be empty and current bytecode position must match the end of the bytecode section",  \
-            current_vmframe.stack_machine.size() == 0 && \
-            current_vmframe.current_bytecode_pos == current_vmframe.get_end_of_bytecode()              \
-          );                                                                  \
+            current_vmframe.stack_machine.size() == 0);                       \
+    assertm("Following execution, MAIN Program Stack Machine MUST be empty and current bytecode position must match the end of the bytecode section",  \
+            current_vmframe.current_bytecode_pos == current_vmframe.get_end_of_bytecode());              \
                                                                               \
     assertm("Following execution, MAIN Program Scope MUST be 1",              \
             virtual_machine.scope_stack.size() == 1 &&                        \
@@ -511,6 +512,47 @@ int main() {
           func1();
         )", makeNumber(11), compareValues);
 
+        // Function with no arguments returns
+        TEST_DECL_PROGRAM_AND_COMPARE(R"(
+          func func1() {
+            return 11;
+          }
+
+          func1();
+        )", makeNumber(11), compareValues);
+        
+        // Function with no return OK and returns Null
+        TEST_DECL_PROGRAM_AND_COMPARE(R"(
+          func func1() {
+          }
+
+          func1();
+        )", makeNull(), compareValues);
+
+        // TRY_NO_THROW_JUMP EDGE CASE
+        TEST_DECL_PROGRAM_AND_COMPARE(R"(
+          func func1() {
+            try {
+            } catch(e) {
+            }
+          }
+
+          func1();
+        )", makeNull(), compareValues);
+
+        TEST_DECL_PROGRAM_AND_COMPARE(R"(
+          decl a = 0
+
+          func func1(b) {
+            a = b
+          }
+
+          array(func1(3), a)
+        )", make_arr({makeNull(), num(3)}), compareValues);
+
+
+        // return 0;
+
 
       }
 
@@ -531,6 +573,172 @@ int main() {
         )", context->makeArray({makeNumber(1)}), compareValues);
 
       }
+
+TEST_BLOCK("Nested Calls") {
+
+  // the basic shape: each argument lands in the right slot
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    func func1(a, b) { return a * 100 + b }
+    func func2(a, b) { return a * 10 + b }
+    func func3() { return 3 }
+    func func4() { return 4 }
+
+    func1(func2(2, func3()), func4())
+  )", makeNumber(2304), compareValues);
+
+  // evaluation order: innermost first, arguments left to right
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl log = array()
+
+    func func1(a, b) {
+      log.push(1)
+      return a + b
+    }
+    func func2(a, b) {
+      log.push(2)
+      return a + b
+    }
+    func func3() {
+      log.push(3)
+      return 3
+    }
+    func func4() {
+      log.push(4)
+      return 4
+    }
+
+    func1(func2(2, func3()), func4())
+
+    log
+  )", make_arr({num(3), num(2), num(4), num(1)}), compareValues);
+
+  // same function at several depths: parameters must not overwrite each other
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    func sub(a, b) { return a - b }
+
+    sub(sub(100, sub(30, 5)), sub(sub(20, 4), 6))
+  )", makeNumber(65), compareValues);
+
+  // a call result used as the function being called
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    func add(a, b) { return a + b }
+    func get_add() { return add }
+    func two() { return 2 }
+
+    get_add()(two(), get_add()(3, two()))
+  )", makeNumber(7), compareValues);
+
+  // temporaries to the left of a nested call must survive it
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    func id(x) { return x }
+    func add(a, b) { return a + b }
+
+    array(1, id(2), add(id(3), id(4)), 5)
+  )", make_arr({num(1), num(2), num(7), num(5)}), compareValues);
+
+  // Stack cleared #112 issue:)
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl log = array()
+
+    func func3() {
+      throw 33
+    }
+
+    try {
+      1 + func3()
+    } catch(e) {
+      log.push(e)
+    }
+
+    log
+  )", make_arr({num(33)}), compareValues);
+
+
+  // Throw in an inner argument: later arguments and outer calls never run
+  // Stack cleared #112 issue:)
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl log = array()
+
+    func func1(a, b) {
+      log.push(1)
+      return 0
+    }
+    func func2(a, b) {
+      log.push(2)
+      return 0
+    }
+    func func3() {
+      log.push(3)
+      throw 33
+    }
+    func func4() {
+      log.push(4)
+      return 0
+    }
+
+    try {
+      func1(func2(2, func3()), func4())
+    } catch(e) {
+      log.push(e)
+    }
+
+    log
+  )", make_arr({num(3), num(33)}), compareValues);
+
+
+  // catch inside an argument: the outer call continues normally
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    func boom() { throw 5 }
+    func safe() {
+      try {
+        boom()
+      } catch(e) {
+        return e
+      }
+    }
+    func add(a, b) { return a + b }
+
+    add(add(1, safe()), safe())
+  )", makeNumber(11), compareValues);
+
+
+// several pending temporaries, repeated so leftovers pile up
+// The alive variable is there to verify that the #112 issue is fully resolved.
+TEST_DECL_PROGRAM_AND_COMPARE(R"(
+  func boom() { throw 1 }
+  func add(a, b) { return a + b }
+
+  decl alive = 0
+  decl i = 0
+  decl sum = 0
+
+  while (i < 100) {
+    i = i + 1
+    alive = 10
+    try {
+      array(1, 2, add(3, 4 + boom()))
+    } catch(e) {
+      sum = sum + e
+    }
+  }
+  array(alive, sum)
+)", make_arr({num(10), num(100)}), compareValues);
+
+// values pushed BEFORE an inner try must survive its unwind
+TEST_DECL_PROGRAM_AND_COMPARE(R"(
+  func boom() { throw 5 }
+  func safe() {
+    try {
+      2 + boom()
+    } catch(e) {
+      return e
+    }
+  }
+
+  array(10, 20 + safe())
+)", make_arr({num(10), num(25)}), compareValues);
+
+}
 
 
 

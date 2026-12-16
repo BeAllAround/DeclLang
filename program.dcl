@@ -37,3 +37,14 @@ func func_a(a, b) {
 sys.stdout(
 	sys.argv || 30
 )
+
+
+
+decl n = namespace()
+
+
+n.b = namespace()
+
+n.b.n = n
+
+

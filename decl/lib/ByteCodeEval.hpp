@@ -613,6 +613,10 @@ namespace ByteCodeEval {
         return stack.size();
     }
 
+    void clear() {
+        stack.clear();
+    }
+
   };
 
   // C++ (Implicit Move Generation) - supported since C++11: Check the assembly for it.
@@ -1388,9 +1392,8 @@ namespace ByteCodeEval {
                     // See: https://en.cppreference.com/cpp/container/vector/rbegin
                     for(size_t i = scope_stack.size(); i > 0; i--) {
                         RuntimeScopeFrame& runtime_scope = scope_stack[i - 1];
-                        // FIXME: Find out how to resolve the following double lookup problem (find + insert)
-                        scope_table::iterator def_entry = runtime_scope.find(node_id->symbol_ref);
 
+                        scope_table::iterator def_entry = runtime_scope.find(node_id->symbol_ref);
                         // The first variable found wins.
                         if(def_entry != runtime_scope.out_of_reach()) {
 
@@ -1398,10 +1401,9 @@ namespace ByteCodeEval {
 
                             Value val = stack_machine->pop_and_ret();
 
-                            runtime_scope.insert_def_entry(
-                                node_id->symbol_ref,
-                                val
-                            );
+                            // OK Since it returns the EntryPointer pair :)
+                            def_entry->second = val;
+
 
                             // Assignment is an expression and needs to be pushed onto the top
                             stack_machine->push(
@@ -1741,10 +1743,35 @@ namespace ByteCodeEval {
                 current_vmframe->current_bytecode_pos++;
 
 
+            } // while(current_bytecode_pos != end())
+
+            // Function with no return
+            if(current_vmframe->byte_code_section->type == ByteCodeSectionType::FUNC) {
+                    Value val = makeNull(); // No return function returns null
+
+                    // It is critical that the stack_machine of the current section must be empty after the final RET pops
+                    assert_dbg(
+                        stack_machine->size() == 0
+                    );
+
+                    // Pop off and destroy the Callee VMFrame and all of the precending scopes
+                    // This is OK since the Return is NOT POSSIBLE outside of a function at compile time
+                    clear_current_func_section();
+
+                    assert_dbg(
+                        vm_stack.size() != 0
+                    );
+
+                    // Push the value to the caller stack machine
+                    vm_stack.back().stack_machine.push(
+                        std::move(val)
+                    );
+
+                    goto RESUME;
             }
 
 
-            break;
+            break; // while(true)
         }
 
     }
@@ -1839,6 +1866,12 @@ namespace ByteCodeEval {
                 );
 
                 try_origin_vm_frame.current_bytecode_pos = try_origin_vm_frame.get_start_of_bytecode() + jump_to_the_catch_block;
+
+                // #112 issue
+                // Description: Stack Machine does not equal to 0 after an exception is caught in the middle of an expression. All the values, in that stack_machine of where try block is, are still hanging
+                // Stack machine must pop off all the items under the throw (extreme) circumstances
+                // This issue was identified by the "Throw in an inner argument: later arguments and outer calls never run" unit test
+                try_origin_vm_frame.stack_machine.clear();
 
                 ByteCodePtr catch_instr = try_origin_vm_frame.current_bytecode_pos;
 

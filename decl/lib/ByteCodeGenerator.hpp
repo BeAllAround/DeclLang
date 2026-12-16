@@ -297,6 +297,15 @@ namespace ByteCodeGenerator {
         return "(caught at " + std::to_string(jump_to) + ")";
       }
 
+      if(code == InstructionOpCode::START_CATCH_BLOCK && node != nullptr) {
+        NodeCatchBlock* catch_node = node_cast<NodeCatchBlock*> (node);
+
+        NodeId* node_id = node_cast<NodeId*> (catch_node->catch_param_id.get());
+
+        return "(" + node_id->token.get_val() + ")";
+
+      }
+
       if(ast_node == nullptr) {
         return "";
       }
