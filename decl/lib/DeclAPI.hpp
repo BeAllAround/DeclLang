@@ -23,6 +23,8 @@
 #include <skarupke/flat_hash_map/flat_hash_map.hpp>
 #include <unordered_map>
 
+#include <stack>
+
 // #include <decl/lib/AstParserNamespace.hpp>
 
 // USED STRICTLY WHEN NOT IN THE TESTS/API/MAIN.CPP AS THE COMPILER DOES NOT KNOW HOW TO USE THE UNION CLASS AND WILL GENERATE WARNINGS FOR POTENTIAL UNINTIALIZED VALUES/MEMBERS
@@ -207,10 +209,17 @@ namespace DeclAPI
 
         Context* context {nullptr};
 
+        // size_t obj_size {0};
+
+
         ObjBase() = default;
 
         void attach_context(Context* context) {
             this->context = context;
+        }
+
+        ObjBase* get_obj_address() {
+            return this;
         }
 
         virtual ~ObjBase() {
@@ -323,24 +332,26 @@ namespace DeclAPI
     }
 
 
-    struct MemoryBlock {
-        ObjBase* obj;
+    /*
+struct MemoryBlock {
+    ObjBase* obj { nullptr };
+    bool marked { false };
+};
 
-        bool marked { true }; // if true, it is garbage. If false, it is collected and released.
-    };
-
+    static ska::flat_hash_map<std::uintptr_t, MemoryBlock> blocks;
+    */
 
     // Empty Class Design by default and by design. However, adding members,etc is OK but that increases the sizeof Context, of course.
     struct CustomMemoryManagement {
 
-        std::vector<MemoryBlock*> objects_collected;
+        CustomMemoryManagement() = default;
 
-        CustomMemoryManagement() {
-            // objects_collected.reserve(10000);
-        }
 
         template<class T, class... Args>
         inline T* custom_new(Args&&... args) {
+            return new T(std::forward<Args>(args)...); // Default
+
+            /*
             {
                 ObjBase *obj = reinterpret_cast<ObjBase*>(
                 new(::operator new(sizeof(T))) T(std::forward<Args>(args)...));
@@ -349,8 +360,7 @@ namespace DeclAPI
                     obj
                 );
             }
-
-            // return new T(std::forward<Args>(args)...); // Default: Initial One
+            */
 
 
             /*
@@ -371,27 +381,117 @@ namespace DeclAPI
         // This delete is only called when the ref_count reaches zero anyway so we should be fine.
         template<class T>
         inline void custom_delete(T* rawMemory) {
+
+            delete rawMemory; // Default
+
+            /*
             {
                 rawMemory->~T();
 
                 ::operator delete(rawMemory);
             }
-
-            // delete rawMemory; // Default: Initial One
-
-        /*
-            MemoryBlock* mem_block = reinterpret_cast<MemoryBlock*> (rawMemory);
-            mem_block->marked = true;
-
-            std::cout << "custom_delete: " << mem_block->obj << std::endl;
-            delete mem_block->obj;
             */
         }
 
+        /*
+    template<class T, class... Args>
+    inline T* custom_new(Args&&... args) {
+        T* obj = new T(std::forward<Args>(args)...);
+        // std::cout << "custom_new: " << obj << std::endl;
+
+        MemoryBlock& block = blocks[reinterpret_cast<std::uintptr_t>(obj)];
+        block.obj = obj;
+        block.marked = false;
+
+        return obj;
+    }
+
+    template<class T>
+    inline void custom_delete(T* obj) {
+        auto it = blocks.find(reinterpret_cast<std::uintptr_t>(obj));
+        assert(it != blocks.end());
+        assert(!it->second.marked);
+
+        MemoryBlock& block = blocks[reinterpret_cast<std::uintptr_t>(obj)];
+
+        block.obj = nullptr;
+        block.marked = true;
+
+        // blocks.erase(reinterpret_cast<std::uintptr_t>(obj));
+
+        // std::cout << "custom_delete: " << obj << std::endl;
+
+        delete obj;
+        // void* raw = dynamic_cast<void*>(obj);
+        // obj->~T();
+        // ::operator delete(raw);
+    }
+        */
+
 
         // There is no (periodic or of the like) cycle collector in Decl for the time being
-        // the self-reference (circular) objects are just gonna keep hanging until the program exists and clears them all up by calling this function.
+        // The self-reference (circular) objects are just gonna keep hanging until the program exists and clears them all up by calling this function.
         void cycle_collect() {
+
+            /*
+            for(auto start = blocks.begin(); start != blocks.end(); start++) {
+                if(!start->second.marked) {
+                    ObjBase* obj = start->second.obj;
+                    assert(obj != nullptr);
+                    std::cout << "cycle collect obj: " << obj << std::endl;
+                    std::cout << "not marked ref count: " << obj->ref_count() << std::endl;
+                    if(obj->ref_count() != 0) {
+
+                        while(obj->ref_count() != 0) {
+                            obj->dec_ref();
+                        }
+
+                        std::cout << "after obj->dec_ref(): " << obj->ref_count() << std::endl;
+
+                        delete obj;
+
+                        // custom_delete<ObjBase>(obj);
+
+                        // obj->~ObjBase();
+
+                        // ::operator delete(obj);
+
+                    }
+                    // delete start->second.obj;
+                }
+            }
+            */
+           /*
+           // Clean up from behind to prevent the "heap-use-after-free in DeclAPI::RefCount::ref_count()" bug
+           std::vector<std::uintptr_t> reversed;
+           // std::stack<ObjBase*> reversed;
+
+           // reversed.reserve(blocks.size());
+
+            for(auto start = blocks.begin(); start != blocks.end(); start++) {
+                if(!start->second.marked) {
+                    reversed.push_back(start->first);
+                }
+            }
+
+            for (auto it = reversed.rbegin(); it != reversed.rend(); ++it) {
+                ObjBase* obj = reinterpret_cast<ObjBase*>(*it);
+
+                std::cout << "DeclAPI.hpp cleanup obj: " << obj << " ref_count: " << obj->ref_count() << std::endl;
+
+                while(obj->ref_count() != 0) {
+                    obj->dec_ref();
+                }
+                if(obj->ref_count() == 0) {
+                    // delete obj;
+                    ::operator delete (obj);
+                    // custom_delete<ObjBase>(obj);
+
+                }
+                // return;
+            }
+           */
+
 
         }
 
@@ -1833,15 +1933,16 @@ namespace DeclAPI {
             return;
         }
 
-        /*
-        // Failed Attempt to solve the (circular) self referencing "Cycle Collector"
+        std::cout << "ptr->ref_count(): " << ptr->ref_count() << std::endl;
+
+        // Failed Attempt to solve the (circular) self referencing "Cycle Collector" lol
         if (ptr->ref_count() == 0)
         {
             return;
         }
-        */
 
         ptr->dec_ref();
+
 
         if (ptr->ref_count() == 0)
         {
