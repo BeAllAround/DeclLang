@@ -1869,7 +1869,7 @@ namespace ByteCodeEval {
 
                 // #112 issue
                 // Description: Stack Machine does not equal to 0 after an exception is caught in the middle of an expression. All the values, in that stack_machine of where try block is, are still hanging
-                // Stack machine must pop off all the items under the throw (extreme) circumstances
+                // Stack machine must pop off all the items under the throw (extreme) circumstances where all of the frames and scopes are terminated and garbage-collected.
                 // This issue was identified by the "Throw in an inner argument: later arguments and outer calls never run" unit test
                 try_origin_vm_frame.stack_machine.clear();
 
