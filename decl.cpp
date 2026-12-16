@@ -182,9 +182,12 @@ void runProgram(const std::string& source_code, int argc, char **argv) {
       VMFrame& current_vmframe = virtual_machine.vm_stack.back();
 
       assertm("Following execution, MAIN Program Stack Machine MUST be empty and current bytecode position must match the end of the bytecode section",
-            current_vmframe.stack_machine.size() == 0 && 
+            current_vmframe.stack_machine.size() == 0
+      );
+
+      assertm("Following execution, MAIN Program Stack Machine MUST be empty and current bytecode position must match the end of the bytecode section",
             current_vmframe.current_bytecode_pos == current_vmframe.get_end_of_bytecode()
-          );
+      );
 
       assertm("Following execution, MAIN Program Scope MUST be 1",
             virtual_machine.scope_stack.size() == 1 &&
