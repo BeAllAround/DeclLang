@@ -1914,6 +1914,92 @@ TEST_BLOCK("Exceptions | Nested & Edge Cases") {
 
     array(x, y, z, thrown)
   )", make_arr({num(2), num(2), num(6), num(99)}), compareValues);
+
+TEST_BLOCK("Jumps out of try / loops") {
+
+  // Break inside try must remove that try's handler
+  TEST_DECL_PROGRAM_AND_COMPARE_THROW(R"(
+    while (1) {
+      try {
+        break
+      } catch(e) {
+      }
+    }
+    throw 5
+  )", makeNumber(5), compareValues);
+
+  // Return inside try must remove that try's handler
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    func f() {
+      try {
+        return 1
+      } catch(e) {
+        return 2
+      }
+    }
+
+    decl r = 0
+    try {
+      f()
+      throw 9
+    } catch(e) {
+      r = e
+    }
+    r
+  )", makeNumber(9), compareValues);
+
+  // Return from nested loops, called repeatedly inside an expression
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    func f(x) {
+      while (1) {
+        while (1) {
+          if (1) {
+            return x
+          }
+        }
+      }
+    }
+
+    array(f(1) + f(2), f(3))
+  )", make_arr({num(3), num(3)}), compareValues);
+}
+
+TEST_BLOCK("Frames and operators") {
+
+  // Parameters survive two recursive calls
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    func fib(n) {
+      if (n < 2) {
+        return n
+      }
+      return fib(n - 1) + fib(n - 2)
+    }
+
+    fib(10)
+  )", makeNumber(55), compareValues);
+
+  // Subtraction is left associative
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    10 - 4 - 3
+  )", makeNumber(3), compareValues);
+
+  // Chained store: targets are evaluated left to right
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl log = array()
+    decl a = array(0)
+    decl b = array(0)
+
+    func pick(arr, tag) {
+      log.push(tag)
+      return arr
+    }
+
+    pick(a, 1)[0] = pick(b, 2)[0] = 5
+
+    array(log[0], log[1], a[0], b[0])
+  )", make_arr({num(1), num(2), num(5), num(5)}), compareValues);
+}
+
 }
 
   TEST_BLOCK("Built-in Function that throws | OK") {

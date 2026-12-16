@@ -791,7 +791,7 @@ namespace ByteCodeEval {
 
             // First function scope found wins!
             if(runtime_scope.scope_whence == RuntimeScopeWhence::FUNCTION) {
-                number_of_scopes_to_clear++; // Including the function scope
+                number_of_scopes_to_clear++; // Including the function scope itself
                 break;
             } else {
                 number_of_scopes_to_clear++; // Clean up other scopes
