@@ -2483,8 +2483,8 @@ make: *** [Makefile:11: run_api_tests] Error 1
             std::cout << ss.str() << std::endl;
 
             assertm(
-                "Prints ObjFunction",
-                ss.str().find("ObjFunction at") != std::string::npos
+                "Prints ObjFunction | Built-In Function",
+                ss.str().find("built-in function at") != std::string::npos
             );
         }
 

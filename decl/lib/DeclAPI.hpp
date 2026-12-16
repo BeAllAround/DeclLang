@@ -1691,6 +1691,28 @@ make: *** [Makefile:22: run_api_tests] Error 1
             return makeNumber(0);
         }
 
+        Value get_clock(ObjFunction* _this, func_args args) {
+            if(args.size() != 0) {
+                // TODO: Throw?
+            }
+            return makeNumber(
+                clock()
+            );
+        }
+
+        Value to_str(ObjFunction* _this, func_args args) {
+            if(args.size() != 1) {
+                throw RuntimeException("to_str only takes one argument");
+            }
+            const Value& value = DECL_ARGS_GET(args, 0);
+
+            if(value.type == ValueType::Number) {
+                return _this->context->makeString(String(std::to_string(value.num.n)));
+            }
+
+            return _this->context->makeString(String());
+        }
+
     }
 
     namespace MemberFunctionPointers {
@@ -1794,8 +1816,18 @@ make: *** [Makefile:22: run_api_tests] Error 1
         );
 
         builtins.add_func(
+            "get_clock",
+            context->makeSharedFunction(NamespaceFunctions::get_clock)
+        );
+
+        builtins.add_func(
             "namespace",
             context->makeSharedFunction(NamespaceFunctions::create_namespace)
+        );
+
+        builtins.add_func(
+            "to_str",
+            context->makeSharedFunction(NamespaceFunctions::to_str)
         );
 
         builtins.add_func(
@@ -1844,6 +1876,17 @@ make: *** [Makefile:22: run_api_tests] Error 1
             )
         );
 
+
+        // sys.get_clock = () => {}
+        storeMember(
+            "LINE 1864",
+            sys,
+            context->insert_if_not_and_get_symbol_offset("get_clock"),
+            obj_cast<ObjFunction*>(
+                builtins.get_func("get_clock").get_ptr()
+            )
+        );
+
         // END: Sys namespace
 
 
@@ -1873,6 +1916,13 @@ make: *** [Makefile:22: run_api_tests] Error 1
             context->insert_if_not_and_get_symbol_offset("array"),
             obj_cast<ObjFunction*>(
                 builtins.get_func("array").get_ptr()
+            )
+        );
+
+        builtins.add_sym(
+            context->insert_if_not_and_get_symbol_offset("to_str"),
+            obj_cast<ObjFunction*>(
+                builtins.get_func("to_str").get_ptr()
             )
         );
 
@@ -2731,23 +2781,38 @@ namespace DeclAPI {
             }
             case ValueType::Namespace: {
                 ObjNamespace* obj_namespace = obj_cast<ObjNamespace*>(value.obj.get_ptr());
-                O << '[';
+                O << '<';
 
                 O << "namespace at ";
 
                 O << obj_namespace;
 
-                O << ']';
+                O << '>';
 
                 break;
             }
             case ValueType::Function: {
                 ObjFunction* func = value.func;
 
-                O << '[';
-                O << "ObjFunction at ";
+                O << '<';
+                O << "built-in function at ";
                 O << func;
-                O << ']';
+                O << '>';
+
+                break;
+            }
+            case ValueType::ByteCodeSectionFunc: {
+                ByteCodeGenerator::ByteCodeSection* func_section = value.func_section;
+
+                O << '<';
+
+                O << "function at ";
+
+                // O << func_section->section_name;
+
+                O << func_section;
+
+                O << '>';
 
                 break;
             }

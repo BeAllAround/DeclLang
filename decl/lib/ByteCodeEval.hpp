@@ -2001,6 +2001,14 @@ namespace ByteCodeEval {
                 // Used for stack trace
                 std::cout << (main_vm_frame.current_bytecode_pos-1)->to_string_readable() << std::endl;
 
+                ASTNode* ast_node = (main_vm_frame.current_bytecode_pos-1)->ast_node;
+                
+                assert_dbg(
+                    ast_node != nullptr
+                );
+
+                std::cout << "Uncaught exception at: " << ast_node->token.get_loc() << std::endl;
+
 
                 // Pop the top-level (main) frame
                 vm_stack.pop_back();

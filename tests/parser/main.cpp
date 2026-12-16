@@ -4139,6 +4139,39 @@ Block=[
 
   }
 
+
+
+  TEST_BLOCK("Comments Ignored") {
+
+    BASIC_AST_TEST(
+      R"(
+        /* My Comment */
+        a[0+3][1+43] = 4 
+      )",
+      R"(
+Block=[
+  StoreSubscript(
+    obj_or_expr=GetSubscript(
+      obj_or_expr=Id(value="a"), 
+      subscript_expr=Add(
+        left=Num(value="0"), 
+        right=Num(value="3")
+      )
+    ), 
+    subscript_expr=Add(
+      left=Num(value="1"), 
+      right=Num(value="43")
+    ), 
+    expr_to_store=Num(value="4")
+  )
+]
+      )"
+    );
+
+
+
+  }
+
   return 0;
 
 }
