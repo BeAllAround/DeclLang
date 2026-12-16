@@ -762,6 +762,7 @@ namespace ByteCodeEval {
         // Main section of the program is always present at vm_stack.at(0)
         assert_dbg(
             vm_stack.size() == 1 &&
+            vm_stack.back().byte_code_section->type == ByteCodeSectionType::MAIN &&
             scope_stack.size() == 1 &&
             scope_stack.back().scope_whence == RuntimeScopeWhence::TOP_LEVEL
         );
