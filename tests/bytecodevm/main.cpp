@@ -101,6 +101,8 @@ bool compareValues(const Value& left, const Value& right) {
     return left.type == right.type;
 }
 
+static int tests_passed = 0;
+
 
 #define TEST_DECL_PROGRAM_AND_COMPARE(SOURCE_CODE, VALUE, COMPARE_EXPR) ({ \
 ([]() {  \
@@ -208,6 +210,7 @@ bool compareValues(const Value& left, const Value& right) {
         "Ouput Matches",                                                      \
         (COMPARE_EXPR)(virtual_machine.last_main_value, value_to_cmp)         \
     );                                                                        \
+    tests_passed++;                                                           \
 }()); \
 })
 
@@ -312,6 +315,7 @@ bool compareValues(const Value& left, const Value& right) {
         "Ouput Matches the value thrown",                                     \
         (COMPARE_EXPR)(virtual_machine.thrown_value, value_to_cmp)         \
     );                                                                        \
+    tests_passed++;                                                           \
 }()); \
 })
 
@@ -540,6 +544,7 @@ int main() {
           func1();
         )", makeNull(), compareValues);
 
+        // Left-to-Right Evalution of Function Arguments
         TEST_DECL_PROGRAM_AND_COMPARE(R"(
           decl a = 0
 
@@ -549,9 +554,6 @@ int main() {
 
           array(func1(3), a)
         )", make_arr({makeNull(), num(3)}), compareValues);
-
-
-        // return 0;
 
 
       }
@@ -2698,6 +2700,7 @@ TEST_BLOCK("Reference Counting OK") {
 */
 
 
+    std::cout << std::to_string(tests_passed) + " Tests Passed." << std::endl;
 
     return 0;
 }
