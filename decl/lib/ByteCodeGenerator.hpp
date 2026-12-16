@@ -56,6 +56,8 @@ namespace ByteCodeGenerator {
 
     LessThanEqualTo,
 
+    GreaterThan,
+    GreaterThanEqualTo,
 
     JUMP_IF_FALSE,
 
@@ -149,6 +151,13 @@ namespace ByteCodeGenerator {
       }
       case InstructionOpCode::LessThanEqualTo: {
         return "LessThanEqualTo";
+      }
+
+      case InstructionOpCode::GreaterThan: {
+        return "GreaterThan";
+      }
+      case InstructionOpCode::GreaterThanEqualTo: {
+        return "GreaterThanEqualTo";
       }
 
       case InstructionOpCode::Subtract: {
@@ -1137,6 +1146,55 @@ namespace ByteCodeGenerator {
 
             return ByteCodeEntry();
           }
+
+          case NodeType::OP_GREATER_THAN: {
+            NodeGreaterThan* node_greater_than = node_cast<NodeGreaterThan*>(node);
+
+            ByteCodeEntry left = generateByteCode(node_greater_than->left.get(), false);
+            ByteCodeEntry right = generateByteCode(node_greater_than->right.get(), false);
+
+            offset_type offset = bytecode.size();
+
+            Instruction instr = Instruction(
+              InstructionOpCode::GreaterThan,
+              offset
+            );
+
+            instr.set_ast_node(node_greater_than);
+
+            bytecode.push_back(
+              std::move(instr)
+            );
+
+            IF_DISCARD_EXPR;
+
+            return ByteCodeEntry();
+          }
+
+          case NodeType::OP_GREATER_THAN_EQUAL_TO: {
+            NodeGreaterThanEqualTo* node_greater_than_eq_to = node_cast<NodeGreaterThanEqualTo*>(node);
+
+            ByteCodeEntry left = generateByteCode(node_greater_than_eq_to->left.get(), false);
+            ByteCodeEntry right = generateByteCode(node_greater_than_eq_to->right.get(), false);
+
+            offset_type offset = bytecode.size();
+
+            Instruction instr = Instruction(
+              InstructionOpCode::GreaterThanEqualTo,
+              offset
+            );
+
+            instr.set_ast_node(node_greater_than_eq_to);
+
+            bytecode.push_back(
+              std::move(instr)
+            );
+
+            IF_DISCARD_EXPR;
+
+            return ByteCodeEntry();
+          }
+
 
           // END: OPERATORS
 

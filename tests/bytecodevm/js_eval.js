@@ -8,23 +8,10 @@ function array(...args) {
 */
 
 let source = `
-  func boom() { throw 1 }
-  func add(a, b) { return a + b }
+    func f(a, b, c) { return array(a, b, c) }
+    decl arr = array(10, 20, 30)
 
-  decl alive = 0
-  decl i = 0
-  decl sum = 0
-
-  while (i < 100) {
-    i = i + 1
-    alive = 10
-    try {
-      array(1, 2, add(3, 4 + boom()))
-    } catch(e) {
-      sum = sum + e
-    }
-  }
-  array(alive, sum)
+    f(1, 0 || arr[1 && 2], 3 && 4)
 `;
 
 

@@ -253,6 +253,45 @@ namespace ByteCodeEval {
       return makeBoolean(false);
   }
 
+  inline Value greaterThan(const LexAnalysis::Token& token, const Value& left, const Value& right) {
+      ValueType t = left.type;
+
+      switch(t) {
+          case ValueType::Boolean: {
+              break;
+          }
+          case ValueType::Null: {
+              break;
+          }
+          case ValueType::Number: {
+              if(right.type != ValueType::Number) {
+                  throw RuntimeException(
+                    "Right operand not a number at " + std::to_string(token.get_line()) // TODO: PUT TOGETHER A BETTER ERROR MESSAGE
+                  );
+              }
+
+              return makeBoolean(left.num.n > right.num.n);
+          }
+          case ValueType::String: {
+              break;
+          }
+          case ValueType::Array: {
+              break;
+          }
+          case ValueType::HashTable: {
+              break;
+          }
+          default: {
+              break;
+              // _BRANCH_UNREACHABLE();
+          }
+
+      }
+
+      return makeBoolean(false);
+  }
+
+
   inline Value lessThanequalTo(const LexAnalysis::Token& token, const Value& left, const Value& right) {
       ValueType t = left.type;
 
@@ -290,6 +329,45 @@ namespace ByteCodeEval {
 
       return makeBoolean(false);
   }
+
+  inline Value greaterThanequalTo(const LexAnalysis::Token& token, const Value& left, const Value& right) {
+      ValueType t = left.type;
+
+      switch(t) {
+          case ValueType::Boolean: {
+              break;
+          }
+          case ValueType::Null: {
+              break;
+          }
+          case ValueType::Number: {
+              if(right.type != ValueType::Number) {
+                  throw RuntimeException(
+                    "Right operand not a number at " + std::to_string(token.get_line()) // TODO: PUT TOGETHER A BETTER ERROR MESSAGE
+                  );
+              }
+
+              return makeBoolean(left.num.n >= right.num.n);
+          }
+          case ValueType::String: {
+              break;
+          }
+          case ValueType::Array: {
+              break;
+          }
+          case ValueType::HashTable: {
+              break;
+          }
+          default: {
+              break;
+              // _BRANCH_UNREACHABLE();
+          }
+
+      }
+
+      return makeBoolean(false);
+  }
+
     inline Value callFunc(const LexAnalysis::Token& token, const Value& value, func_args args) {
         ValueType t = value.type;
 
@@ -1316,6 +1394,47 @@ namespace ByteCodeEval {
                     goto RESUME;
 
                    }
+
+                   // No additional checks needed since we already check if continue is within the while block at compile time
+                   case InstructionOpCode::CONTINUE: {
+
+                    size_t number_of_scopes_to_clear = 0;
+
+                    for(size_t i = scope_stack.size(); i > 0; i--) {
+                        RuntimeScopeFrame& runtime_scope = scope_stack[i - 1];
+
+                        if(runtime_scope.scope_whence == RuntimeScopeWhence::WHILE) {
+
+                            assert_dbg(
+                                runtime_scope.instruction != nullptr
+                            );
+
+                            ByteCodePtr start_while_block_bytecode_instr = runtime_scope.instruction;
+
+                            // Set the current bytecode position to START_WHILE_BLOCK Instruction
+                            current_vmframe->current_bytecode_pos = start_while_block_bytecode_instr; 
+
+                            // Clean up the while scope itself since END_WHILE_BLOCK is never reached otherwise.
+                            number_of_scopes_to_clear++;
+
+                            break;
+                        }
+                        else {
+                            number_of_scopes_to_clear++;
+                        }
+                    }
+
+                    // Clean up and garbabe-collect all of the nested scopes in reverse
+                    // The Rest of the scopes must be cleaned up due to the END_WHILE_BLOCK BEING THE LINEAR RULE: LIFO (last in, first out)
+                    // On top of that, these MUST BE garbage-collected since they are inner (nested) scopes with the "continue" keyword "terminating" all of them.
+                    for(size_t i = 0; i < number_of_scopes_to_clear; i++) {
+                        scope_stack.pop_back();
+                    }
+
+                    goto RESUME;
+
+                   }
+
                    // END: WHILE SCOPE
 
                    // START: IF SCOPE
@@ -1619,6 +1738,42 @@ namespace ByteCodeEval {
 
                         stack_machine->push(
                             lessThan(
+                                ast_node->token,
+                                left,
+                                right
+                            )
+                        );
+
+                        break;
+                    }
+
+                    case InstructionOpCode::GreaterThanEqualTo: {
+                        Value right = stack_machine->pop_and_ret();
+                        Value left = stack_machine->pop_and_ret();
+
+                        ASTNode* ast_node = bytecode_instruction->ast_node;
+
+
+                        stack_machine->push(
+                            greaterThanequalTo(
+                                ast_node->token,
+                                left,
+                                right
+                            )
+                        );
+
+                        break;
+                    }
+
+                    case InstructionOpCode::GreaterThan: {
+                        Value right = stack_machine->pop_and_ret();
+                        Value left = stack_machine->pop_and_ret();
+
+                        ASTNode* ast_node = bytecode_instruction->ast_node;
+
+
+                        stack_machine->push(
+                            greaterThan(
                                 ast_node->token,
                                 left,
                                 right

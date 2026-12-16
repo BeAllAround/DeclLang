@@ -352,6 +352,31 @@ int main() {
 
     TEST_BLOCK("ByteCodeEval | VMEval OK")
     {
+      // Less than
+      TEST_DECL_PROGRAM_AND_COMPARE(R"(
+        1 < 2
+      )", makeBoolean(true), compareValues);
+
+      // LessthanEqualTo
+      TEST_DECL_PROGRAM_AND_COMPARE(R"(
+        2 <= 2
+      )", makeBoolean(true), compareValues);
+
+      // EqualTo
+      TEST_DECL_PROGRAM_AND_COMPARE(R"(
+        2 == 2
+      )", makeBoolean(true), compareValues);
+
+      // Greaterthan
+      TEST_DECL_PROGRAM_AND_COMPARE(R"(
+        3 > 2
+      )", makeBoolean(true), compareValues);
+
+      // GreaterthanEqualTo
+      TEST_DECL_PROGRAM_AND_COMPARE(R"(
+        3 >= 2
+      )", makeBoolean(true), compareValues);
+
 
       TEST_DECL_PROGRAM_AND_COMPARE(R"(
         func func1(a, b) {
@@ -638,7 +663,7 @@ TEST_BLOCK("Nested Calls") {
     array(1, id(2), add(id(3), id(4)), 5)
   )", make_arr({num(1), num(2), num(7), num(5)}), compareValues);
 
-  // Stack cleared #112 issue:)
+  // START: Stack cleared #112 issue:)
   TEST_DECL_PROGRAM_AND_COMPARE(R"(
     decl log = array()
 
@@ -655,6 +680,38 @@ TEST_BLOCK("Nested Calls") {
     log
   )", make_arr({num(33)}), compareValues);
 
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl log = array()
+
+    func func3() {
+      throw 33
+    }
+
+    try {
+      (1 || 2) + func3()
+    } catch(e) {
+      log.push(e)
+    }
+
+    log
+  )", make_arr({num(33)}), compareValues);
+
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl log = array()
+
+    func func3() {
+      throw 33
+    }
+
+    11 || 3 && 5 && 34
+    try {
+      1 + func3()
+    } catch(e) {
+      log.push(e)
+    }
+
+    log
+  )", make_arr({num(33)}), compareValues);
 
   // Throw in an inner argument: later arguments and outer calls never run
   // Stack cleared #112 issue:)
@@ -686,6 +743,8 @@ TEST_BLOCK("Nested Calls") {
 
     log
   )", make_arr({num(3), num(33)}), compareValues);
+
+  // END: Stack cleared #112 issue:)
 
 
   // catch inside an argument: the outer call continues normally
@@ -1142,6 +1201,7 @@ TEST_DECL_PROGRAM_AND_COMPARE(R"(
           i
         )", makeNumber(1), compareValues);
 
+
 // ---------- Basic nested while + break ----------
 
 TEST_DECL_PROGRAM_AND_COMPARE(R"(
@@ -1353,6 +1413,189 @@ TEST_DECL_PROGRAM_AND_COMPARE(R"(
 
   array(x, y)
 )", make_arr({num(3), num(3)}), compareValues);   // y incremented once per outer iteration
+
+      }
+
+
+      TEST_BLOCK("While Loop Continue") {
+
+        // Basic Continue OK
+        TEST_DECL_PROGRAM_AND_COMPARE(R"(
+
+          decl ii = 0
+          decl i = 0;
+
+          while(i < 10) {
+            i = i + 1
+
+            if(1) {
+              continue
+            }
+
+            ii = 1
+          }
+
+          ii
+        )", makeNumber(0), compareValues);
+
+  // only the statements after continue are skipped, and only when it runs
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl i = 0
+    decl sum = 0
+
+    while (i < 10) {
+      i = i + 1
+      if (i == 3 || i == 7) {
+        continue
+      }
+      sum = sum + i
+    }
+
+    array(i, sum)
+  )", make_arr({num(10), num(45)}), compareValues);
+
+  // continue on the last iteration still re-checks the condition and exits
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl i = 0
+    decl checks = 0
+
+    while ((checks = checks + 1) && i < 3) {
+      i = i + 1
+      continue
+    }
+
+    array(i, checks)
+  )", make_arr({num(3), num(4)}), compareValues);
+
+  // inner continue only affects the inner loop
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl i = 0
+    decl inner = 0
+    decl outer = 0
+
+    while (i < 3) {
+      i = i + 1
+      decl j = 0
+      while (j < 4) {
+        j = j + 1
+        if (j == 2) {
+          continue
+        }
+        inner = inner + 1
+      }
+      outer = outer + 1
+    }
+
+    array(inner, outer)
+  )", make_arr({num(9), num(3)}), compareValues);
+
+  // outer continue after an inner loop has used break
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl i = 0
+    decl hits = 0
+
+    while (i < 5) {
+      i = i + 1
+      while (1) {
+        break
+      }
+      if (i < 4) {
+        continue
+      }
+      hits = hits + 1
+    }
+
+    array(i, hits)
+  )", make_arr({num(5), num(2)}), compareValues);
+
+  // continue out of nested ifs, with a decl in each scope
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl i = 0
+    decl total = 0
+
+    while (i < 100) {
+      i = i + 1
+      decl a = i
+      if (1) {
+        decl b = a
+        if (1) {
+          total = total + b
+          continue
+        }
+      }
+      total = 0
+    }
+
+    total
+  )", makeNumber(5050), compareValues);
+
+  // continue inside try must remove that try's handler
+  TEST_DECL_PROGRAM_AND_COMPARE_THROW(R"(
+    decl i = 0
+
+    while (i < 3) {
+      i = i + 1
+      try {
+        continue
+      } catch(e) {
+      }
+    }
+
+    throw 5
+  )", makeNumber(5), compareValues);
+
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl i = 0
+
+    while (i < 3) {
+      i = i + 1
+      try {
+        continue
+        i = 10
+      } catch(e) {
+      }
+    }
+
+    i
+  )", makeNumber(3), compareValues);
+
+  // continue inside catch
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl i = 0
+    decl caught = 0
+    decl normal = 0
+
+    while (i < 6) {
+      i = i + 1
+      try {
+        if (i == 2 || i == 5) {
+          throw i
+        }
+      } catch(e) {
+        caught = caught + e
+        continue
+      }
+      normal = normal + 1
+    }
+
+    array(caught, normal)
+  )", make_arr({num(7), num(4)}), compareValues);
+
+  // continue inside a function, then return from the same loop
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    func first_above(limit) {
+      decl i = 0
+      while (1) {
+        i = i + 1
+        if (i <= limit) {
+          continue
+        }
+        return i
+      }
+    }
+
+    array(first_above(3), 100 + first_above(5))
+  )", make_arr({num(4), num(106)}), compareValues);
 
       }
 
@@ -2699,6 +2942,270 @@ TEST_BLOCK("Reference Counting OK") {
 }
 */
 
+TEST_BLOCK("Short-circuit | All Truth Combinations") {
+
+  // a && b && c
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl out = array()
+
+    func t(id, v) {
+      out.push(id)
+      return v
+    }
+
+    out.push(t(1, 0) && t(2, 0) && t(3, 0))
+    out.push(t(1, 11) && t(2, 0) && t(3, 0))
+    out.push(t(1, 0) && t(2, 12) && t(3, 0))
+    out.push(t(1, 11) && t(2, 12) && t(3, 0))
+    out.push(t(1, 0) && t(2, 0) && t(3, 13))
+    out.push(t(1, 11) && t(2, 0) && t(3, 13))
+    out.push(t(1, 0) && t(2, 12) && t(3, 13))
+    out.push(t(1, 11) && t(2, 12) && t(3, 13))
+
+    out
+  )", make_arr({num(1), num(0), num(1), num(2), num(0), num(1), num(0), num(1), num(2), num(3), num(0), num(1), num(0), num(1), num(2), num(0), num(1), num(0), num(1), num(2), num(3), num(13)}), compareValues);
+
+  // a || b || c
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl out = array()
+
+    func t(id, v) {
+      out.push(id)
+      return v
+    }
+
+    out.push(t(1, 0) || t(2, 0) || t(3, 0))
+    out.push(t(1, 11) || t(2, 0) || t(3, 0))
+    out.push(t(1, 0) || t(2, 12) || t(3, 0))
+    out.push(t(1, 11) || t(2, 12) || t(3, 0))
+    out.push(t(1, 0) || t(2, 0) || t(3, 13))
+    out.push(t(1, 11) || t(2, 0) || t(3, 13))
+    out.push(t(1, 0) || t(2, 12) || t(3, 13))
+    out.push(t(1, 11) || t(2, 12) || t(3, 13))
+
+    out
+  )", make_arr({num(1), num(2), num(3), num(0), num(1), num(11), num(1), num(2), num(12), num(1), num(11), num(1), num(2), num(3), num(13), num(1), num(11), num(1), num(2), num(12), num(1), num(11)}), compareValues);
+
+  // a && b || c
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl out = array()
+
+    func t(id, v) {
+      out.push(id)
+      return v
+    }
+
+    out.push(t(1, 0) && t(2, 0) || t(3, 0))
+    out.push(t(1, 11) && t(2, 0) || t(3, 0))
+    out.push(t(1, 0) && t(2, 12) || t(3, 0))
+    out.push(t(1, 11) && t(2, 12) || t(3, 0))
+    out.push(t(1, 0) && t(2, 0) || t(3, 13))
+    out.push(t(1, 11) && t(2, 0) || t(3, 13))
+    out.push(t(1, 0) && t(2, 12) || t(3, 13))
+    out.push(t(1, 11) && t(2, 12) || t(3, 13))
+
+    out
+  )", make_arr({num(1), num(3), num(0), num(1), num(2), num(3), num(0), num(1), num(3), num(0), num(1), num(2), num(12), num(1), num(3), num(13), num(1), num(2), num(3), num(13), num(1), num(3), num(13), num(1), num(2), num(12)}), compareValues);
+
+  // a || b && c
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl out = array()
+
+    func t(id, v) {
+      out.push(id)
+      return v
+    }
+
+    out.push(t(1, 0) || t(2, 0) && t(3, 0))
+    out.push(t(1, 11) || t(2, 0) && t(3, 0))
+    out.push(t(1, 0) || t(2, 12) && t(3, 0))
+    out.push(t(1, 11) || t(2, 12) && t(3, 0))
+    out.push(t(1, 0) || t(2, 0) && t(3, 13))
+    out.push(t(1, 11) || t(2, 0) && t(3, 13))
+    out.push(t(1, 0) || t(2, 12) && t(3, 13))
+    out.push(t(1, 11) || t(2, 12) && t(3, 13))
+
+    out
+  )", make_arr({num(1), num(2), num(0), num(1), num(11), num(1), num(2), num(3), num(0), num(1), num(11), num(1), num(2), num(0), num(1), num(11), num(1), num(2), num(3), num(13), num(1), num(11)}), compareValues);
+
+  // (a || b) && c
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl out = array()
+
+    func t(id, v) {
+      out.push(id)
+      return v
+    }
+
+    out.push((t(1, 0) || t(2, 0)) && t(3, 0))
+    out.push((t(1, 11) || t(2, 0)) && t(3, 0))
+    out.push((t(1, 0) || t(2, 12)) && t(3, 0))
+    out.push((t(1, 11) || t(2, 12)) && t(3, 0))
+    out.push((t(1, 0) || t(2, 0)) && t(3, 13))
+    out.push((t(1, 11) || t(2, 0)) && t(3, 13))
+    out.push((t(1, 0) || t(2, 12)) && t(3, 13))
+    out.push((t(1, 11) || t(2, 12)) && t(3, 13))
+
+    out
+  )", make_arr({num(1), num(2), num(0), num(1), num(3), num(0), num(1), num(2), num(3), num(0), num(1), num(3), num(0), num(1), num(2), num(0), num(1), num(3), num(13), num(1), num(2), num(3), num(13), num(1), num(3), num(13)}), compareValues);
+
+  // a && (b || c)
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl out = array()
+
+    func t(id, v) {
+      out.push(id)
+      return v
+    }
+
+    out.push(t(1, 0) && (t(2, 0) || t(3, 0)))
+    out.push(t(1, 11) && (t(2, 0) || t(3, 0)))
+    out.push(t(1, 0) && (t(2, 12) || t(3, 0)))
+    out.push(t(1, 11) && (t(2, 12) || t(3, 0)))
+    out.push(t(1, 0) && (t(2, 0) || t(3, 13)))
+    out.push(t(1, 11) && (t(2, 0) || t(3, 13)))
+    out.push(t(1, 0) && (t(2, 12) || t(3, 13)))
+    out.push(t(1, 11) && (t(2, 12) || t(3, 13)))
+
+    out
+  )", make_arr({num(1), num(0), num(1), num(2), num(3), num(0), num(1), num(0), num(1), num(2), num(12), num(1), num(0), num(1), num(2), num(3), num(13), num(1), num(0), num(1), num(2), num(12)}), compareValues);
+
+
+  // (a || b) && (c || d)
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl out = array()
+
+    func t(id, v) {
+      out.push(id)
+      return v
+    }
+
+    out.push((t(1, 0) || t(2, 0)) && (t(3, 0) || t(4, 0)))
+    out.push((t(1, 11) || t(2, 0)) && (t(3, 0) || t(4, 0)))
+    out.push((t(1, 0) || t(2, 12)) && (t(3, 0) || t(4, 0)))
+    out.push((t(1, 11) || t(2, 12)) && (t(3, 0) || t(4, 0)))
+    out.push((t(1, 0) || t(2, 0)) && (t(3, 13) || t(4, 0)))
+    out.push((t(1, 11) || t(2, 0)) && (t(3, 13) || t(4, 0)))
+    out.push((t(1, 0) || t(2, 12)) && (t(3, 13) || t(4, 0)))
+    out.push((t(1, 11) || t(2, 12)) && (t(3, 13) || t(4, 0)))
+    out.push((t(1, 0) || t(2, 0)) && (t(3, 0) || t(4, 14)))
+    out.push((t(1, 11) || t(2, 0)) && (t(3, 0) || t(4, 14)))
+    out.push((t(1, 0) || t(2, 12)) && (t(3, 0) || t(4, 14)))
+    out.push((t(1, 11) || t(2, 12)) && (t(3, 0) || t(4, 14)))
+    out.push((t(1, 0) || t(2, 0)) && (t(3, 13) || t(4, 14)))
+    out.push((t(1, 11) || t(2, 0)) && (t(3, 13) || t(4, 14)))
+    out.push((t(1, 0) || t(2, 12)) && (t(3, 13) || t(4, 14)))
+    out.push((t(1, 11) || t(2, 12)) && (t(3, 13) || t(4, 14)))
+
+    out
+  )", make_arr({num(1), num(2), num(0), num(1), num(3), num(4), num(0), num(1), num(2), num(3), num(4), num(0), num(1), num(3), num(4), num(0), num(1), num(2), num(0), num(1), num(3), num(13), num(1), num(2), num(3), num(13), num(1), num(3), num(13), num(1), num(2), num(0), num(1), num(3), num(4), num(14), num(1), num(2), num(3), num(4), num(14), num(1), num(3), num(4), num(14), num(1), num(2), num(0), num(1), num(3), num(13), num(1), num(2), num(3), num(13), num(1), num(3), num(13)}), compareValues);
+
+
+  // a && b || c && d
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl out = array()
+
+    func t(id, v) {
+      out.push(id)
+      return v
+    }
+
+    out.push(t(1, 0) && t(2, 0) || t(3, 0) && t(4, 0))
+    out.push(t(1, 11) && t(2, 0) || t(3, 0) && t(4, 0))
+    out.push(t(1, 0) && t(2, 12) || t(3, 0) && t(4, 0))
+    out.push(t(1, 11) && t(2, 12) || t(3, 0) && t(4, 0))
+    out.push(t(1, 0) && t(2, 0) || t(3, 13) && t(4, 0))
+    out.push(t(1, 11) && t(2, 0) || t(3, 13) && t(4, 0))
+    out.push(t(1, 0) && t(2, 12) || t(3, 13) && t(4, 0))
+    out.push(t(1, 11) && t(2, 12) || t(3, 13) && t(4, 0))
+    out.push(t(1, 0) && t(2, 0) || t(3, 0) && t(4, 14))
+    out.push(t(1, 11) && t(2, 0) || t(3, 0) && t(4, 14))
+    out.push(t(1, 0) && t(2, 12) || t(3, 0) && t(4, 14))
+    out.push(t(1, 11) && t(2, 12) || t(3, 0) && t(4, 14))
+    out.push(t(1, 0) && t(2, 0) || t(3, 13) && t(4, 14))
+    out.push(t(1, 11) && t(2, 0) || t(3, 13) && t(4, 14))
+    out.push(t(1, 0) && t(2, 12) || t(3, 13) && t(4, 14))
+    out.push(t(1, 11) && t(2, 12) || t(3, 13) && t(4, 14))
+
+    out
+  )", make_arr({num(1), num(3), num(0), num(1), num(2), num(3), num(0), num(1), num(3), num(0), num(1), num(2), num(12), num(1), num(3), num(4), num(0), num(1), num(2), num(3), num(4), num(0), num(1), num(3), num(4), num(0), num(1), num(2), num(12), num(1), num(3), num(0), num(1), num(2), num(3), num(0), num(1), num(3), num(0), num(1), num(2), num(12), num(1), num(3), num(4), num(14), num(1), num(2), num(3), num(4), num(14), num(1), num(3), num(4), num(14), num(1), num(2), num(12)}), compareValues);
+
+
+  // (a || b) && c || d
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl out = array()
+
+    func t(id, v) {
+      out.push(id)
+      return v
+    }
+
+    out.push((t(1, 0) || t(2, 0)) && t(3, 0) || t(4, 0))
+    out.push((t(1, 11) || t(2, 0)) && t(3, 0) || t(4, 0))
+    out.push((t(1, 0) || t(2, 12)) && t(3, 0) || t(4, 0))
+    out.push((t(1, 11) || t(2, 12)) && t(3, 0) || t(4, 0))
+    out.push((t(1, 0) || t(2, 0)) && t(3, 13) || t(4, 0))
+    out.push((t(1, 11) || t(2, 0)) && t(3, 13) || t(4, 0))
+    out.push((t(1, 0) || t(2, 12)) && t(3, 13) || t(4, 0))
+    out.push((t(1, 11) || t(2, 12)) && t(3, 13) || t(4, 0))
+    out.push((t(1, 0) || t(2, 0)) && t(3, 0) || t(4, 14))
+    out.push((t(1, 11) || t(2, 0)) && t(3, 0) || t(4, 14))
+    out.push((t(1, 0) || t(2, 12)) && t(3, 0) || t(4, 14))
+    out.push((t(1, 11) || t(2, 12)) && t(3, 0) || t(4, 14))
+    out.push((t(1, 0) || t(2, 0)) && t(3, 13) || t(4, 14))
+    out.push((t(1, 11) || t(2, 0)) && t(3, 13) || t(4, 14))
+    out.push((t(1, 0) || t(2, 12)) && t(3, 13) || t(4, 14))
+    out.push((t(1, 11) || t(2, 12)) && t(3, 13) || t(4, 14))
+
+    out
+  )", make_arr({num(1), num(2), num(4), num(0), num(1), num(3), num(4), num(0), num(1), num(2), num(3), num(4), num(0), num(1), num(3), num(4), num(0), num(1), num(2), num(4), num(0), num(1), num(3), num(13), num(1), num(2), num(3), num(13), num(1), num(3), num(13), num(1), num(2), num(4), num(14), num(1), num(3), num(4), num(14), num(1), num(2), num(3), num(4), num(14), num(1), num(3), num(4), num(14), num(1), num(2), num(4), num(14), num(1), num(3), num(13), num(1), num(2), num(3), num(13), num(1), num(3), num(13)}), compareValues);
+
+
+  // a && (b || c && d)
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl out = array()
+
+    func t(id, v) {
+      out.push(id)
+      return v
+    }
+
+    out.push(t(1, 0) && (t(2, 0) || t(3, 0) && t(4, 0)))
+    out.push(t(1, 11) && (t(2, 0) || t(3, 0) && t(4, 0)))
+    out.push(t(1, 0) && (t(2, 12) || t(3, 0) && t(4, 0)))
+    out.push(t(1, 11) && (t(2, 12) || t(3, 0) && t(4, 0)))
+    out.push(t(1, 0) && (t(2, 0) || t(3, 13) && t(4, 0)))
+    out.push(t(1, 11) && (t(2, 0) || t(3, 13) && t(4, 0)))
+    out.push(t(1, 0) && (t(2, 12) || t(3, 13) && t(4, 0)))
+    out.push(t(1, 11) && (t(2, 12) || t(3, 13) && t(4, 0)))
+    out.push(t(1, 0) && (t(2, 0) || t(3, 0) && t(4, 14)))
+    out.push(t(1, 11) && (t(2, 0) || t(3, 0) && t(4, 14)))
+    out.push(t(1, 0) && (t(2, 12) || t(3, 0) && t(4, 14)))
+    out.push(t(1, 11) && (t(2, 12) || t(3, 0) && t(4, 14)))
+    out.push(t(1, 0) && (t(2, 0) || t(3, 13) && t(4, 14)))
+    out.push(t(1, 11) && (t(2, 0) || t(3, 13) && t(4, 14)))
+    out.push(t(1, 0) && (t(2, 12) || t(3, 13) && t(4, 14)))
+    out.push(t(1, 11) && (t(2, 12) || t(3, 13) && t(4, 14)))
+
+    out
+  )", make_arr({num(1), num(0), num(1), num(2), num(3), num(0), num(1), num(0), num(1), num(2), num(12), num(1), num(0), num(1), num(2), num(3), num(4), num(0), num(1), num(0), num(1), num(2), num(12), num(1), num(0), num(1), num(2), num(3), num(0), num(1), num(0), num(1), num(2), num(12), num(1), num(0), num(1), num(2), num(3), num(4), num(14), num(1), num(0), num(1), num(2), num(12)}), compareValues);
+
+
+  // a skipped operand must not be evaluated, even if it would throw
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    func boom() { throw 1 }
+
+    array(0 && boom(), 7 || boom(), (0 || 8) || boom())
+  )", make_arr({num(0), num(7), num(8)}), compareValues);
+
+  // short-circuit in the middle of an argument list and a subscript
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    func f(a, b, c) { return array(a, b, c) }
+    decl arr = array(10, 20, 30)
+
+    f(1, 0 || arr[1 && 2], 3 && 4)
+  )", make_arr({num(1), num(30), num(4)}), compareValues);
+}
 
     std::cout << std::to_string(tests_passed) + " Tests Passed." << std::endl;
 

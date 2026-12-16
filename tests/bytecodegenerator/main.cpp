@@ -60,10 +60,7 @@ int main() {
       const std::string &source_code = R"(
 
 
-        b[0] = 1
-
-
-        b[0]
+        a >= 1
 
       )";
 
