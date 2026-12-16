@@ -567,6 +567,9 @@ namespace ByteCodeEval {
         case ValueType::Namespace: {
             return makeBoolean(true);
         }
+        case ValueType::ByteCodeSectionFunc: {
+            return makeBoolean(true);
+        }
         default: {
             break;
         }

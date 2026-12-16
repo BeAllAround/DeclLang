@@ -8,15 +8,12 @@ function array(...args) {
 */
 
 let source = `
-    decl first = namespace()
-    decl second = namespace()
-    first.x = 0
-    second.x = 0
+    func add(a, b) { return a + b }
+    func mul(a, b) { return a * b }
 
-    decl obj = first
-    obj.x = (obj = second) && 5
+    decl f = add
 
-    array(first.x, second.x)
+    array(f(3, (f = mul) && 4), f(3, 4))
 `;
 
 

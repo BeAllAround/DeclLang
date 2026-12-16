@@ -3285,6 +3285,65 @@ TEST_BLOCK("Store Order | Member vs Subscript") {
   )", make_arr({num(5), num(0)}), compareValues);
 }
 
+TEST_BLOCK("Function Arguments | Left To Right") {
+
+  // each argument sees the side effects of the ones before it
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl x = 0
+    func pack(a, b, c) { return array(a, b, c) }
+
+    pack(x = x + 1, x = x * 10, x = x + 5)
+  )", make_arr({num(1), num(10), num(15)}), compareValues);
+
+  // a value already loaded is not changed by a later argument
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl x = 1
+    func pack(a, b, c) { return array(a, b, c) }
+
+    pack(x, x = 2, x)
+  )", make_arr({num(1), num(2), num(2)}), compareValues);
+
+  // built-ins follow the same order
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl x = 0
+
+    array(x = x + 1, x = x + 1, x = x + 1)
+  )", make_arr({num(1), num(2), num(3)}), compareValues);
+
+  // the callee is evaluated before any argument
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl log = array()
+
+    func add(a, b) { return a + b }
+    func callee() {
+      log.push(1)
+      return add
+    }
+    func first() {
+      log.push(2)
+      return 20
+    }
+    func second() {
+      log.push(3)
+      return 30
+    }
+
+    decl result = callee()(first(), second())
+
+    array(log[0], log[1], log[2], result)
+  )", make_arr({num(1), num(2), num(3), num(50)}), compareValues);
+
+  // reassigning the function inside an argument does not change this call
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    func add(a, b) { return a + b }
+    func mul(a, b) { return a * b }
+
+    decl f = add
+
+    array(f(3, (f = mul) && 4), f(3, 4))
+  )", make_arr({num(7), num(12)}), compareValues);
+}
+
     std::cout << std::to_string(tests_passed) + " Tests Passed." << std::endl;
 
     return 0;
