@@ -906,7 +906,7 @@ namespace ByteCodeGenerator {
 
             // The reason why we cannot grab the instr pointer is due to the bytecode buffer reallocation and resulting in UB.
             // MUST USE the size_t instruction index
-            size_t pop_jump_if_false_instr_index = bytecode.size() - 1; // Just pushed back
+            size_t pop_jump_if_true_instr_index = bytecode.size() - 1; // Just pushed back
 
 
             // Pop off the (hanging) top value used for logical operation
@@ -926,7 +926,7 @@ namespace ByteCodeGenerator {
             // std::cout << "pop_jump_if_false_instr_index: " << pop_jump_if_false_instr_index << std::endl;
 
 
-            bytecode.at(pop_jump_if_false_instr_index).jump_to = bytecode.size();
+            bytecode.at(pop_jump_if_true_instr_index).jump_to = bytecode.size();
 
 
 
@@ -1229,6 +1229,10 @@ namespace ByteCodeGenerator {
               member_id_node
             );
 
+            bytecode.push_back(
+              std::move(member_id_instr)
+            );
+
             Instruction get_member_instr = Instruction(
               InstructionOpCode::GET_MEMBER,
               bytecode.size()
@@ -1236,9 +1240,6 @@ namespace ByteCodeGenerator {
 
             get_member_instr.set_ast_node(node_get_member);
 
-            bytecode.push_back(
-              std::move(member_id_instr)
-            );
 
             bytecode.push_back(
               std::move(get_member_instr)
@@ -1255,16 +1256,17 @@ namespace ByteCodeGenerator {
 
             NodeStoreMember* node_get_member = node_cast<NodeStoreMember*>(node);
 
-            // Right to Left
+            // Member store: object first, then right-hand side
+            generateByteCode(
+              node_get_member->obj_or_expr.get(),
+              false
+            );
+
             generateByteCode(
               node_get_member->expr_to_store.get(),
               false
             );
 
-            generateByteCode(
-              node_get_member->obj_or_expr.get(),
-              false
-            );
 
 
             assert(
@@ -1513,7 +1515,9 @@ namespace ByteCodeGenerator {
             return ByteCodeEntry();
           }
           default: {
-            break;
+            assert(
+              "Invalid Instruction" && 0
+            );
           }
         }
 

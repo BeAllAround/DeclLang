@@ -564,6 +564,9 @@ namespace ByteCodeEval {
             // TODO: arr.size() != 0
             return makeBoolean(true);
         }
+        case ValueType::Namespace: {
+            return makeBoolean(true);
+        }
         default: {
             break;
         }
@@ -1120,9 +1123,11 @@ namespace ByteCodeEval {
                         member_offset != 0
                     );
 
-                    Value expr_obj = stack_machine->pop_and_ret();
 
+                    // Member store: object first, then right-hand side
                     Value result_to_store = stack_machine->pop_and_ret();
+
+                    Value expr_obj = stack_machine->pop_and_ret();
 
 
                     stack_machine->push(

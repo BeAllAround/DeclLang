@@ -60,7 +60,8 @@ int main() {
       const std::string &source_code = R"(
 
 
-        a >= 1
+        a.b
+
 
       )";
 

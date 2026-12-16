@@ -8,10 +8,15 @@ function array(...args) {
 */
 
 let source = `
-    func f(a, b, c) { return array(a, b, c) }
-    decl arr = array(10, 20, 30)
+    decl first = namespace()
+    decl second = namespace()
+    first.x = 0
+    second.x = 0
 
-    f(1, 0 || arr[1 && 2], 3 && 4)
+    decl obj = first
+    obj.x = (obj = second) && 5
+
+    array(first.x, second.x)
 `;
 
 
@@ -20,6 +25,8 @@ source = source.replace(/\bdecl\b/gi, "let");
 source = source.replace(/\bfunc\b/gi, "function");
 
 const array = (...items) => items;
+
+const namespace = () => ({})
 
 console.log(source);
 console.log(eval(source));

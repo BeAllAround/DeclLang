@@ -3207,6 +3207,84 @@ TEST_BLOCK("Short-circuit | All Truth Combinations") {
   )", make_arr({num(1), num(30), num(4)}), compareValues);
 }
 
+TEST_BLOCK("Store Order | Member vs Subscript") {
+
+  // member store: object first, then right-hand side
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl log = array()
+    decl obj = namespace()
+
+    func target() {
+      log.push(1)
+      return obj
+    }
+    func rhs() {
+      log.push(2)
+      return 7
+    }
+
+    target().x = rhs()
+
+    array(log[0], log[1], obj.x)
+  )", make_arr({num(1), num(2), num(7)}), compareValues);
+
+  // subscript store: the same program shape must give the same order
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl log = array()
+    decl arr = array(0)
+
+    func target() {
+      log.push(1)
+      return arr
+    }
+    func rhs() {
+      log.push(2)
+      return 7
+    }
+
+    target()[0] = rhs()
+
+    array(log[0], log[1], arr[0])
+  )", make_arr({num(1), num(2), num(7)}), compareValues);
+
+  // mixed chain: both targets left to right, then the value
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl log = array()
+    decl obj = namespace()
+    decl arr = array(0)
+
+    func get_obj() {
+      log.push(1)
+      return obj
+    }
+    func get_arr() {
+      log.push(2)
+      return arr
+    }
+    func rhs() {
+      log.push(3)
+      return 9
+    }
+
+    get_obj().x = get_arr()[0] = rhs()
+
+    array(log[0], log[1], log[2], obj.x, arr[0])
+  )", make_arr({num(1), num(2), num(3), num(9), num(9)}), compareValues);
+
+  // rebinding the variable on the right must not redirect the store
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl first = namespace()
+    decl second = namespace()
+    first.x = 0
+    second.x = 0
+
+    decl obj = first
+    obj.x = (obj = second) && 5
+
+    array(first.x, second.x)
+  )", make_arr({num(5), num(0)}), compareValues);
+}
+
     std::cout << std::to_string(tests_passed) + " Tests Passed." << std::endl;
 
     return 0;
