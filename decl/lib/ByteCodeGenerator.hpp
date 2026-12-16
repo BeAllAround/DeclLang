@@ -1290,7 +1290,7 @@ namespace ByteCodeGenerator {
               false
             );
 
-            // RHS is evaluated after the index
+            // RHS (Right-Hand Side) is evaluated after the index
             generateByteCode(
               node_store_subscript->expr_to_store.get(),
               false
