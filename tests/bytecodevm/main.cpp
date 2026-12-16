@@ -2313,9 +2313,6 @@ TEST_BLOCK("Subscript Evaluation Order / Precedence") {
   )", make_arr({num(9), num(9)}), compareValues);
 }
 
-  return 0;
-
-
 }
 
 
@@ -2336,6 +2333,30 @@ TEST_BLOCK("Reference Counting OK") {
 
     arr
   )", make_arr({num(0), num(1), num(2)}), compareValues);
+
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl arr = array()
+
+    decl i = 0
+
+    while(i < 3) {
+      decl arr1 = arr
+
+      arr1.push(i)
+
+      if(i == 2) {
+        decl arr2 = arr1
+        arr2.push(22)
+      }
+
+      i = i + 1
+    }
+
+    arr.push(33)
+
+    arr
+  )", make_arr({num(0), num(1), num(2), num(22), num(33)}), compareValues);
+
 }
 
 
