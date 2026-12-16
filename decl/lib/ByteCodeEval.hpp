@@ -1663,6 +1663,10 @@ namespace ByteCodeEval {
 
                         ASTNode* ast_node = bytecode_instruction->ast_node;
 
+                        assert_dbg(
+                            ast_node != nullptr
+                        );
+
                         stack_machine->push(
                             multiply(
                                 ast_node->token,

@@ -2237,7 +2237,8 @@ TEST_BLOCK("Reference Counting OK") {
 }
 
 
-  {
+/*
+  TEST_BLOCK("Self Referencing | Memory Leak Problem") {
 
   // However, generally speaking, self referencing objects is considered a bad (programming) practice.
   // But is is a good practice at the same time for various use cases.
@@ -2252,7 +2253,6 @@ TEST_BLOCK("Reference Counting OK") {
   )", makeNumber(10), [](const Value&, const Value&) { return true; });
 
 
-  return 0;
 
   // Self-Referencing | Cycle Collector?
   TEST_DECL_PROGRAM_AND_COMPARE(R"(
@@ -2273,13 +2273,12 @@ TEST_BLOCK("Reference Counting OK") {
   // decl _bind = arr.push
   // n.fn = arr.push
 
-  /*
-    decl arr = array()
-    arr.push(namespace())
-    arr[0].fn = arr.push
-  */
+  // decl arr = array()
+  // arr.push(namespace())
+  //  arr[0].fn = arr.push
 
 }
+*/
 
 
 

@@ -984,12 +984,16 @@ namespace ByteCodeGenerator {
 
             size_t offset = bytecode.size();
 
-            // TODO: emplace_back?
-            bytecode.push_back(
-              Instruction(
+            Instruction add_instr = Instruction(
                 InstructionOpCode::Add,
                 offset
-              )
+            );
+
+            add_instr.set_ast_node(node_additive);
+
+            // TODO: emplace_back?
+            bytecode.push_back(
+              std::move(add_instr)
             );
 
             IF_DISCARD_EXPR;
@@ -1008,11 +1012,15 @@ namespace ByteCodeGenerator {
 
             offset_type offset = bytecode.size();
 
-            bytecode.push_back(
-              Instruction(
+            Instruction multiply_instr = Instruction(
                 InstructionOpCode::Multiply,
                 offset
-              )
+            );
+
+            multiply_instr.set_ast_node(node_multiply);
+
+            bytecode.push_back(
+              std::move(multiply_instr)
             );
 
             IF_DISCARD_EXPR;
@@ -1032,12 +1040,16 @@ namespace ByteCodeGenerator {
 
             size_t offset = bytecode.size();
 
-            // TODO: emplace_back?
-            bytecode.push_back(
-              Instruction(
+            Instruction subtract_instr = Instruction(
                 InstructionOpCode::Subtract,
                 offset
-              )
+            );
+
+            subtract_instr.set_ast_node(node_subtract);
+
+            // TODO: emplace_back?
+            bytecode.push_back(
+              std::move(subtract_instr)
             );
 
             IF_DISCARD_EXPR;
