@@ -1933,7 +1933,7 @@ namespace DeclAPI {
             return;
         }
 
-        std::cout << "ptr->ref_count(): " << ptr->ref_count() << std::endl;
+        // std::cout << "ptr->ref_count(): " << ptr->ref_count() << std::endl;
 
         // Failed Attempt to solve the (circular) self referencing "Cycle Collector" lol
         if (ptr->ref_count() == 0)
