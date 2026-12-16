@@ -1278,17 +1278,10 @@ namespace ByteCodeGenerator {
           case NodeType::STORE_SUBSCRIPT: {
            NodeStoreSubscript* node_store_subscript = node_cast<NodeStoreSubscript*>(node);
 
-            // Expression First - Just like the Assignment Expression (Right to Left)
-            generateByteCode(
-              node_store_subscript->expr_to_store.get(),
-              false
-            );
-
             generateByteCode(
               node_store_subscript->obj_or_expr.get(),
               false
             );
-
 
             ASTNode* subscript_expr = node_store_subscript->subscript_expr.get();
 
@@ -1297,6 +1290,11 @@ namespace ByteCodeGenerator {
               false
             );
 
+            // RHS is evaluated after the index
+            generateByteCode(
+              node_store_subscript->expr_to_store.get(),
+              false
+            );
 
             Instruction subscript_expr_instr = Instruction(
               InstructionOpCode::STORE_SUBSCRIPT,

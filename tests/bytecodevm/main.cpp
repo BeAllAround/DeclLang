@@ -2212,6 +2212,108 @@ TEST_BLOCK("Subscript Access/Store — Complex & Edge Cases") {
     array(a[0], b[1])
   )", make_arr({num(5), num(5)}), compareValues);
 
+  // Evaluation Order OK
+TEST_BLOCK("Subscript Evaluation Order / Precedence") {
+
+  // Multiple side effects in the index (left-to-right)
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl arr = array(0, 0, 0, 0)
+    decl a = 0
+    decl b = 0
+
+    arr[(a = 1) + (b = 2)] = 42
+
+    array(arr[3], a, b)
+  )", make_arr({num(42), num(1), num(2)}), compareValues);
+
+  // RHS is evaluated after the index
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl arr = array(10, 20)
+    decl i = 0
+
+    arr[i = 0] = arr[i = 1]
+
+    array(arr[0], arr[1], i)
+  )", make_arr({num(20), num(20), num(1)}), compareValues);
+
+  // Nested subscript on the RHS — full RHS finishes before the store
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl src = array(7, 8, 9)
+    decl dst = array(0, 0, 0)
+    decl i = 0
+
+    dst[i = 1] = src[i = 2]
+
+    array(dst[1], i)
+  )", make_arr({num(9), num(2)}), compareValues);
+
+  // Chained assignment: rightmost value is computed first, then stores happen left-to-right? 
+  // (or right-to-left — this test locks down whatever your language actually does)
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl a = array(0, 0)
+    decl b = array(0, 0)
+    decl c = 0
+
+    a[0] = b[1] = (c = 5)
+
+    array(a[0], b[1], c)
+  )", make_arr({num(5), num(5), num(5)}), compareValues);
+
+  // Side effects in both index and value of a chained store
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl arr = array(0, 0, 0)
+    decl x = 0
+    decl y = 0
+
+    arr[x = 1] = arr[y = 2] = 77
+
+    array(arr[1], arr[2], x, y)
+  )", make_arr({num(77), num(77), num(1), num(2)}), compareValues);
+
+  // Get inside index expression
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl arr = array(2, 0, 0)
+    decl i = 0
+
+    arr[arr[i = 0]] = 55
+
+    array(arr[2], i)
+  )", make_arr({num(55), num(0)}), compareValues);
+
+  // Function call in the index — call happens before the store
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl arr = array(0, 0, 0)
+    decl called = 0
+
+    func idx() {
+      called = 1
+      return 2
+    }
+
+    arr[idx()] = 123
+
+    array(arr[2], called)
+  )", make_arr({num(123), num(1)}), compareValues);
+
+  // Subscript get used as an index for another get
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl arr = array(1, 2, 3, 4)
+
+    arr[arr[1]]
+  )", makeNumber(3), compareValues);   // arr[2] → 3
+
+  // Store whose RHS itself does a store (order must be well-defined)
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl a = array(0, 0)
+    decl b = array(0, 0)
+
+    a[0] = (b[1] = 9)
+
+    array(a[0], b[1])
+  )", make_arr({num(9), num(9)}), compareValues);
+}
+
+  return 0;
 
 
 }

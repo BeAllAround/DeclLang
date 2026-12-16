@@ -1,11 +1,13 @@
 function array(...args) {
   console.log(args)
+
+  return [...args]
 } 
 
 
-    let a = [0, 0]
-    let b = [0, 0]
+    let arr = array(10, 20)
+    let i = 0
 
-    a[0] = b[1] = 5
+    arr[i = 0] = arr[i = 1]
 
-    array(a[0], b[1])
+    array(arr[0], arr[1], i)

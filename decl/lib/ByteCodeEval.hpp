@@ -1100,11 +1100,15 @@ namespace ByteCodeEval {
                         bytecode_instruction->ast_node != nullptr
                     );
 
+
+                    Value result_to_store = stack_machine->pop_and_ret();
+
                     Value subscript_expr = stack_machine->pop_and_ret();
+
 
                     Value expr_obj = stack_machine->pop_and_ret();
 
-                    Value result_to_store = stack_machine->pop_and_ret();
+
 
 
 
