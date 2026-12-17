@@ -60,7 +60,9 @@ int main() {
       const std::string &source_code = R"(
 
 
-        func1(aa && bb, c)
+        // d = aa && bb
+
+        // a.b
 
 
       )";

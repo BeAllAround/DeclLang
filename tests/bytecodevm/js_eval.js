@@ -8,12 +8,20 @@ function array(...args) {
 */
 
 let source = `
-    func add(a, b) { return a + b }
-    func mul(a, b) { return a * b }
+    decl arr = array(0)
 
-    decl f = add
+    decl arr1 = array(0)
 
-    array(f(3, (f = mul) && 4), f(3, 4))
+    arr[0] = arr1
+
+    decl b = 1
+    decl c = 1;
+
+    (b && c) && (((b = arr)[0])[0] = 33)
+
+
+
+    arr[0]
 `;
 
 
@@ -26,4 +34,5 @@ const array = (...items) => items;
 const namespace = () => ({})
 
 console.log(source);
+
 console.log(eval(source));

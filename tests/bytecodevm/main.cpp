@@ -2694,6 +2694,37 @@ TEST_BLOCK("Subscript Access/Store — Complex & Edge Cases") {
     obj.arr
   )", make_arr({ num(3) }), compareValues);
 
+  // Reference Counting | Objects preserved via Subscript
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl arr = array(0)
+
+    decl arr1 = array(0)
+
+    arr[0] = arr1
+
+    arr[0][0] = 40
+
+
+    arr[0]
+  )", make_arr({ num(40) }), compareValues);
+
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl arr = array(0)
+
+    decl arr1 = array(0)
+
+    arr[0] = arr1
+
+    decl b = 1
+    decl c = 1; // Semi-Colon needed here :)
+
+    (b && c) && (((b = arr)[0])[0] = 33)
+
+
+
+    arr[0]
+  )", make_arr({ num(33) }), compareValues);
+
   // Deeper chain: subscript -> member -> subscript
   TEST_DECL_PROGRAM_AND_COMPARE(R"(
     decl outer = array()
@@ -3343,6 +3374,29 @@ TEST_BLOCK("Function Arguments | Left To Right") {
     array(f(3, (f = mul) && 4), f(3, 4))
   )", make_arr({num(7), num(12)}), compareValues);
 }
+
+
+  TEST_BLOCK("Function call as an expression") {
+
+    TEST_DECL_PROGRAM_AND_COMPARE(R"(
+      func add(a, b) { return a + b }
+      func mul(a, b) { return a * b }
+
+
+
+      (add || mul)(2, 3)
+    )", makeNumber(5), compareValues);
+
+    TEST_DECL_PROGRAM_AND_COMPARE(R"(
+      func add(a, b) { return a + b }
+      func mul(a, b) { return a * b }
+
+
+
+      (add && mul)(2, 3)
+    )", makeNumber(6), compareValues);
+
+  }
 
     std::cout << std::to_string(tests_passed) + " Tests Passed." << std::endl;
 
