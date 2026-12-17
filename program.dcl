@@ -45,6 +45,7 @@ decl n = namespace()
 
 n.b = namespace()
 
+// Circular Reference | Reference Counting Problem
 // n.b.n = n
 
 
