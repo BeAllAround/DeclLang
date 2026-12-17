@@ -456,6 +456,38 @@ namespace LexAnalysis
             column = 1;
             break;
           }
+
+          // Skip Comment
+          case '/': {
+            source++;
+
+            if(*source == '/') {
+              source++;
+
+              while(*source != 0 && *source != '\n') {
+                source++;
+                column++;
+              }
+
+            } else {
+              source--; // Resolve the Division Operator Conflict
+              return;
+            }
+
+            break;
+          }
+          /*
+          case '#': {
+            source++;
+
+            while(*source != 0 && *source != '\n') {
+              source++;
+              column++;
+            }
+
+            break;
+          }
+          */
           default:
             return;
           }
@@ -475,6 +507,36 @@ namespace LexAnalysis
             column++; // COUNT COLUMN // TODO: Check if \t takes more column or NOT
             break;
           }
+          // Skip Comment
+          case '/': {
+            source++;
+
+            if(*source == '/') {
+              source++;
+
+              while(*source != 0 && *source != '\n') {
+                source++;
+                column++;
+              }
+
+            } else {
+              source--; // Resolve the Division Operator Conflict
+              return;
+            }
+
+            break;
+          }
+          /*
+          case '#': {
+            source++;
+
+            while(*source != 0 && *source != '\n') {
+              source++;
+              column++;
+            }
+            break;
+          }
+          */
           default:
             return;
           }

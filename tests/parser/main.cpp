@@ -4145,30 +4145,59 @@ Block=[
 
     BASIC_AST_TEST(
       R"(
-        /* My Comment */
-        a[0+3][1+43] = 4 
+
+      // dddd
+
+      1 // a
+      + 2
+
+
+      // aaaaaa
+
+      2 + 2
+
+      decl a = 1 // My Comment: End of Line Requirement OK
+
+      a / d // Division OK
+
+      
+      a / // Division Conflict OK
+      d 
+
       )",
       R"(
 Block=[
-  StoreSubscript(
-    obj_or_expr=GetSubscript(
-      obj_or_expr=Id(value="a"), 
-      subscript_expr=Add(
-        left=Num(value="0"), 
-        right=Num(value="3")
-      )
-    ), 
-    subscript_expr=Add(
-      left=Num(value="1"), 
-      right=Num(value="43")
-    ), 
-    expr_to_store=Num(value="4")
+  Add(
+    left=Num(value="1"), 
+    right=Num(value="2")
+  ),
+  Add(
+    left=Num(value="2"), 
+    right=Num(value="2")
+  ),
+  Decl(
+    Name="a",
+    Init=Num(value="1")
+  ),
+  Divide(
+    left=Id(value="a"), 
+    right=Id(value="d")
+  ),
+  Divide(
+    left=Id(value="a"), 
+    right=Id(value="d")
   )
 ]
       )"
     );
 
 
+    BASIC_AST_TEST(
+      R"(// Null Charater Comment)",
+      R"(
+        Block=[]
+      )"
+    );
 
   }
 
