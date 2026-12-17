@@ -1,1 +1,1 @@
-autocmd BufRead,BufNewFile *.decl setfiletype decl
+autocmd BufRead,BufNewFile *.decl set filetype=decl
