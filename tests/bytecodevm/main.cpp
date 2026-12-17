@@ -352,6 +352,23 @@ int main() {
 
     TEST_BLOCK("ByteCodeEval | VMEval OK")
     {
+
+      // Empty Program OK
+      TEST_DECL_PROGRAM_AND_COMPARE(R"(
+      
+      )", makeNull(), compareValues);
+
+      // Division OK #1
+      TEST_DECL_PROGRAM_AND_COMPARE(R"(
+        1 / 2
+      )", makeNumber(0.5), compareValues);
+
+      // Division OK #2
+      TEST_DECL_PROGRAM_AND_COMPARE(R"(
+        1 / 1000
+      )", makeNumber(0.001), compareValues);
+
+
       // Less than
       TEST_DECL_PROGRAM_AND_COMPARE(R"(
         1 < 2
@@ -3394,6 +3411,19 @@ TEST_BLOCK("Function Arguments | Left To Right") {
 
 
       (add && mul)(2, 3)
+    )", makeNumber(6), compareValues);
+
+  }
+
+  TEST_BLOCK("Function Re-Definition") {
+
+    TEST_DECL_PROGRAM_AND_COMPARE(R"(
+      func func1(a, b) { return a + b }
+      func func1(a, b) { return a * b }
+
+
+
+      func1(2, 3)
     )", makeNumber(6), compareValues);
 
   }

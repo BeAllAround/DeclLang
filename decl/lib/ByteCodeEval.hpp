@@ -176,6 +176,49 @@ namespace ByteCodeEval {
 
   }
 
+  inline Value divide(const LexAnalysis::Token& token, const Value& left, const Value& right) {
+
+      ValueType t = left.type;
+
+      switch(t) {
+          case ValueType::Boolean: {
+              break;
+          }
+          case ValueType::Null: {
+              break;
+          }
+          case ValueType::Number: {
+              if(right.type != ValueType::Number) {
+                  throw RuntimeException(
+                    "Right operand not a number at " + std::to_string(token.get_line()) // TODO: PUT TOGETHER A BETTER ERROR MESSAGE
+                  );
+              }
+
+              return makeNumber(
+                left.num.n / right.num.n
+              );
+          }
+          case ValueType::String: {
+              break;
+          }
+          case ValueType::Array: {
+              break;
+          }
+          case ValueType::HashTable: {
+              break;
+          }
+          default: {
+              break;
+              // _BRANCH_UNREACHABLE();
+          }
+
+      }
+
+      // TODO: throw mayble?
+      return Null();
+
+  }
+
 
   inline Value equalTo(const LexAnalysis::Token& token, const Value& left, const Value& right) {
       ValueType t = left.type;
@@ -1793,7 +1836,7 @@ namespace ByteCodeEval {
 
                     case InstructionOpCode::Add: {
                         // Since the stack machnine pushes and pop, we are rearranging the order of what is left and what is right in the bytecode execution.
-                        // This is necessary due to relational operators a < b
+                        // This is a HARD REQUIREMENT due to relational operators a < b and a / b
                         Value right = stack_machine->pop_and_ret();
                         Value left = stack_machine->pop_and_ret();
 
@@ -1811,7 +1854,7 @@ namespace ByteCodeEval {
                     }
                     case InstructionOpCode::Subtract: {
                         // Since the stack machnine pushes and pop, we are rearranging the order of what is left and what is right in the bytecode execution.
-                        // This is necessary due to relational operators a < b
+                        // This is a HARD REQUIREMENT due to relational operators a < b and a / b
                         Value right = stack_machine->pop_and_ret();
                         Value left = stack_machine->pop_and_ret();
 
@@ -1839,6 +1882,26 @@ namespace ByteCodeEval {
 
                         stack_machine->push(
                             multiply(
+                                ast_node->token,
+                                left,
+                                right
+                            )
+                        );
+
+                        break;
+                    }
+                    case InstructionOpCode::Divide: {
+                        Value right = stack_machine->pop_and_ret();
+                        Value left = stack_machine->pop_and_ret();
+
+                        ASTNode* ast_node = bytecode_instruction->ast_node;
+
+                        assert_dbg(
+                            ast_node != nullptr
+                        );
+
+                        stack_machine->push(
+                            divide(
                                 ast_node->token,
                                 left,
                                 right

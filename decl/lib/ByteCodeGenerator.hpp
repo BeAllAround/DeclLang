@@ -33,6 +33,7 @@ namespace ByteCodeGenerator {
     // Operants
     Add,
     Multiply,
+    Divide,
     Subtract,
 
 
@@ -127,6 +128,10 @@ namespace ByteCodeGenerator {
       case InstructionOpCode::Multiply: {
         return "Multiply";
       }
+      case InstructionOpCode::Divide: {
+        return "Divide";
+      }
+
       case InstructionOpCode::Return: {
         return "Return";
       }
@@ -1037,8 +1042,37 @@ namespace ByteCodeGenerator {
 
             multiply_instr.set_ast_node(node_multiply);
 
+            // The "Reverse Polish Notation" Approach (extended with jumps for control flow) for the purposes of the stack machine execution
             bytecode.push_back(
               std::move(multiply_instr)
+            );
+
+            IF_DISCARD_EXPR;
+
+            return ByteCodeEntry();
+          }
+
+          case NodeType::OP_DIVIDE: {
+
+            NodeDivide *node_divide = node_cast<NodeDivide *>(node);
+
+            // NOTE: MAKING SURE TO EVALUATE FROM LEFT TO RIGHT
+            ByteCodeEntry left = generateByteCode(node_divide->left.get(), false);
+            ByteCodeEntry right = generateByteCode(node_divide->right.get(), false);
+            // NOTE: In case of left or right error handling or simliar - having it as RuntimeEntry
+
+
+            offset_type offset = bytecode.size();
+
+            Instruction divide_instr = Instruction(
+                InstructionOpCode::Divide,
+                offset
+            );
+
+            divide_instr.set_ast_node(node_divide);
+
+            bytecode.push_back(
+              std::move(divide_instr)
             );
 
             IF_DISCARD_EXPR;

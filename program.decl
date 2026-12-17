@@ -62,9 +62,17 @@ n.b = namespace()
 
 decl i = 0
 
+decl start = sys.get_clock()
+
 while(i < 1000000) {
   i = i + 1
 }
+
+decl end = sys.get_clock()
+
+sys.stdout(11111111111, (end - start) / 1000000)
+
+
 
 
 // try {
