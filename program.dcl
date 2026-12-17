@@ -45,10 +45,10 @@ decl n = namespace()
 
 n.b = namespace()
 
-0 && (n.b.n = n)
+// n.b.n = n
 
 
-0 && sys.stdout(my_func)
+// sys.stdout(my_func)
 
 decl i = 0
 
@@ -57,16 +57,16 @@ while(i < 1000000) {
 }
 
 
-try {
-str_func(1)
-} catch(e) {
-}
+// try {
+// str_func(1)
+// } catch(e) {
+// }
 
 
 sys.stdout(to_str(i), to_str(sys.get_clock()))
 
 
-0 && sys.stdout(sys.stdout, sys.get_clock)
+// sys.stdout(sys.stdout, sys.get_clock)
 
 func str_func(a) {
 	return to_str()
