@@ -3647,6 +3647,77 @@ namespace AstParser {
         lexer.eat_peekable(p_token);
         return node_id;
       }
+
+      case TokenType::SYM_DQUOTE: {
+        lexer.eat_peekable(p_token); // Consume opening quote
+
+        Lexer::Stream& stream = lexer.get_stream();
+
+        std::string str_val;
+
+        char c = stream.read_char();
+
+        while(c != '"' && c != 0) {
+          if (c == '\\') {
+            stream.source++;
+            char next = stream.read_char();
+            if(next == 0) {
+              error_queue.push_back(
+                SyntaxError("Trailing backslash in string")
+              );
+              break; // Hard Stop: Null Char reached: Break out of the while loop
+            }
+            switch (next) {
+                case '\\': {
+                  str_val += '\\';
+                  break;
+                }
+                case '"': {
+                  str_val += '"';
+                  break;
+                } 
+                case '\'':{
+                  str_val += '\'';
+                  break;
+                }
+                case 'n': {
+                  str_val += '\n';
+                  break;
+                } 
+                case 't': {
+                  str_val += '\t';
+                  break;
+                }
+                default: {
+                  str_val += next;
+                  break;
+
+                }
+            }
+          } else {
+            str_val += c;
+          }
+
+          stream.source++;
+
+          c = stream.read_char();
+        }
+
+        if(c != '"') {
+          error_queue.push_back(
+            SyntaxError("Invalid String at ... Missing the closing quote")
+          );
+
+        } else {
+          stream.advance(1); // Consume closing quote
+        }
+
+        std::cout << "str_val: " << str_val << std::endl;
+
+        return make_node<ASTNode>(NodeType::INVALID, p_token.token);
+
+      }
+
       case TokenType::SYM_OPEN_P:
       {
         // eat '('

@@ -4248,6 +4248,26 @@ Block=[
 
   }
 
+
+  TEST_BLOCK("Double-quote Strings") {
+
+    BASIC_AST_TEST(
+      R"(
+
+      decl s = "aaa\\\""
+    )",
+      R"(
+Block=[
+  Add(
+    left=Num(value="1"), 
+    right=Num(value="1")
+  )
+]
+      )"
+    );
+
+  }
+
   return 0;
 
 }
