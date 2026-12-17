@@ -1,16 +1,18 @@
 decl c = 1
 
 
+
 sys.stdout(array(c))
 
 
-decl arr = array()
 
+decl arr = array()
 
 decl i = 0
 
 
 while(i < 10) {
+
 
 	arr.push(i)
 	i = i + 1
@@ -65,6 +67,8 @@ while(i < 1000000) {
 
 
 sys.stdout(to_str(i), to_str(sys.get_clock()))
+
+// sys.stdout(10 / 4);
 
 
 // sys.stdout(sys.stdout, sys.get_clock)
