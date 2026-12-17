@@ -13,11 +13,15 @@
 
 #define DECL_LOG_INFO
 
-// #define VALUE_SAFETY_CHECK
 
-#define _DECL_API_IGNORE_UNINIT
+#define DECL_BYTE_CODE_EVAL_DEBUGGING_ENABLED_
 
-#define _DECL_BYTE_CODE_EVAL_DEBUGGING_ENABLED
+// #define DECL_DEBUGGING_OVERRIDE
+
+
+// #define DECL_ENABLE_LARGE_STACKS
+
+// #define DECL_CALL_STACK_DEPTH 1000000
 
 #include <decl/lib/ByteCodeEval.hpp>
 
@@ -25,13 +29,16 @@
 using namespace ByteCodeEval;
 
 
+/*
+// NOTE: Moved into decl/lib/ByteCodeEval.hpp
 #define COMPILE_ERROR(msg) _Pragma(#msg)
 #define TRIGGER_ERROR() _Pragma("GCC error \"_DECL_BYTE_CODE_EVAL_DEBUGGING_ENABLED MUST BE DEFINED FOR DEVELOPMENT TESTING\"")
 
 
-#ifndef _DECL_BYTE_CODE_EVAL_DEBUGGING_ENABLED
+#ifndef DECL_BYTE_CODE_EVAL_DEBUGGING_ENABLED_
 TRIGGER_ERROR();
 #endif
+*/
 
 
 void displayByteCode(ProgramSegment& program_segment) {

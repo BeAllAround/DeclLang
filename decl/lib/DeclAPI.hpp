@@ -29,7 +29,7 @@
 
 // USED STRICTLY WHEN NOT IN THE TESTS/API/MAIN.CPP AS THE COMPILER DOES NOT KNOW HOW TO USE THE UNION CLASS AND WILL GENERATE WARNINGS FOR POTENTIAL UNINTIALIZED VALUES/MEMBERS
 // NOTE THAT THIS IS A SKARUPKE PROBLEM. See the "using hash_map = ..." below
-#ifdef _DECL_API_IGNORE_UNINIT
+#ifdef DECL_API_IGNORE_UNINIT
 #pragma GCC diagnostic ignored "-Wmaybe-uninitialized"
 #pragma GCC diagnostic ignored "-Wuninitialized"
 #endif
@@ -759,7 +759,7 @@ struct MemoryBlock {
             // assert(function_bind.function_bind_p != nullptr);
 
             /*
-            #ifdef _DECL_API_IGNORE_UNINIT
+            #ifdef DECL_API_IGNORE_UNINIT
             #pragma GCC diagnostic push
             #pragma GCC diagnostic ignored "-Wmaybe-uninitialized"
             // function_bind_p = nullptr;
@@ -959,7 +959,7 @@ struct MemoryBlock {
                         obj.release_ref_and_nullify();
 
                         /*
-                        #ifdef VALUE_SAFETY_CHECK
+                        #ifdef DECL_VALUE_SAFETY_CHECK
                         assert(obj.get_ptr() == nullptr);
                         #endif
                         */

@@ -8,9 +8,8 @@
 
 #define DECL_LOG_INFO
 
-// #define VALUE_SAFETY_CHECK
 
-#define _DECL_API_IGNORE_UNINIT
+#define DECL_API_IGNORE_UNINIT
 
 #include <decl/lib/AstVirtualMachine.hpp>
 

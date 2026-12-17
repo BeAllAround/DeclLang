@@ -9,8 +9,6 @@
 
 #define DECL_LOG_INFO
 
-#define VALUE_SAFETY_CHECK
-
 // #define TEST_SECTION_CPU_TIME_USED
 
 #include <decl/lib/Utility.hpp>

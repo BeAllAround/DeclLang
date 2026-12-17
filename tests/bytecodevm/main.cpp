@@ -8,25 +8,14 @@
 
 #define DECL_LOG_INFO
 
-// #define VALUE_SAFETY_CHECK
 
-#define _DECL_API_IGNORE_UNINIT
-
-#define _DECL_BYTE_CODE_EVAL_DEBUGGING_ENABLED
+#define DECL_BYTE_CODE_EVAL_DEBUGGING_ENABLED_
 
 #include <decl/lib/ByteCodeEval.hpp>
 
 
 using namespace ByteCodeEval;
 
-
-#define COMPILE_ERROR(msg) _Pragma(#msg)
-#define TRIGGER_ERROR() _Pragma("GCC error \"_DECL_BYTE_CODE_EVAL_DEBUGGING_ENABLED MUST BE DEFINED FOR UNIT TESTING\"")
-
-
-#ifndef _DECL_BYTE_CODE_EVAL_DEBUGGING_ENABLED
-TRIGGER_ERROR();
-#endif
 
 
 void displayByteCode(ProgramSegment& program_segment) {

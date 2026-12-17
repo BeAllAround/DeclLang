@@ -29,7 +29,19 @@ using namespace ByteCodeGenerator;
 using namespace DeclAPI;
 
 
-#ifdef _DECL_BYTE_CODE_EVAL_DEBUGGING_ENABLED
+// While Decl in active development, we need to make sure these are defined. Of course, we need to turn them off for benchmarking purposes.
+#define COMPILE_ERROR(msg) _Pragma(#msg)
+#define TRIGGER_ERROR() _Pragma("GCC error \"DECL_BYTE_CODE_EVAL_DEBUGGING_ENABLED_ MUST BE DEFINED FOR DEVELOPMENT TESTING\"")
+
+
+#ifndef DECL_DEBUGGING_OVERRIDE
+#ifndef DECL_BYTE_CODE_EVAL_DEBUGGING_ENABLED_
+TRIGGER_ERROR();
+#endif
+#endif
+
+
+#ifdef DECL_BYTE_CODE_EVAL_DEBUGGING_ENABLED_
 #define assert_dbg assert
 #else
 #define assert_dbg(x) (void)(x)
@@ -794,7 +806,7 @@ namespace ByteCodeEval {
     Value thrown_value {makeNull()};
     bool is_thrown {false};
 
-    #ifdef _DECL_BYTE_CODE_EVAL_DEBUGGING_ENABLED
+    #ifdef DECL_BYTE_CODE_EVAL_DEBUGGING_ENABLED_
     Value last_main_value {makeNull()}; // NOTE FOR UNIT TESTING PURPOSES
     #endif
 
@@ -804,19 +816,19 @@ namespace ByteCodeEval {
     VMFrame* current_vmframe {nullptr};
     StackMachine* stack_machine {nullptr};
 
+    #ifndef DECL_ENABLE_LARGE_STACKS
     ByteCodeVM() = default;
-
+    #else
     // TODO: Enable for optimization and head start of the program
     // What's the best predefined capacity in this case
     // Should be Solid Optimization for deep recursions, etc.
     // TODO: Benchmark this
-    /*
     ByteCodeVM() {
-        #define CALL_STACK_DEPTH 100000
-        vm_stack.reserve(CALL_STACK_DEPTH);
-        scope_stack.reserve(1000);
+        // #define DECL_CALL_STACK_DEPTH 100000
+        vm_stack.reserve(DECL_CALL_STACK_DEPTH);
+        scope_stack.reserve(DECL_CALL_STACK_DEPTH);
     }
-    */
+    #endif
 
     void attach_context(Context* context) {
         this->context = context;
@@ -1921,7 +1933,7 @@ namespace ByteCodeEval {
 
                         Value val = stack_machine->pop_and_ret();
 
-                        #ifdef _DECL_BYTE_CODE_EVAL_DEBUGGING_ENABLED
+                        #ifdef DECL_BYTE_CODE_EVAL_DEBUGGING_ENABLED_
                         // FOR UNIT TESTING PURPOSES
                         if(
                             current_vmframe->byte_code_section->type == ByteCodeSectionType::MAIN &&
