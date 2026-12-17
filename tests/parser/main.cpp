@@ -4199,6 +4199,53 @@ Block=[
       )"
     );
 
+    // Empty Comment
+    BASIC_AST_TEST(
+      R"(//)",
+      R"(
+        Block=[]
+      )"
+    );
+
+
+    BASIC_AST_TEST(
+      R"(1+1 // Comment)",
+      R"(
+Block=[
+  Add(
+    left=Num(value="1"), 
+    right=Num(value="1")
+  )
+]
+      )"
+    );
+
+    BASIC_AST_TEST(
+      R"(decl a = 0 //Comment)",
+      R"(
+Block=[
+  Decl(
+    Name="a",
+    Init=Num(value="0")
+  )
+]
+      )"
+    );
+
+
+    BASIC_AST_TEST(
+      R"(1+1//Comment)",
+      R"(
+Block=[
+  Add(
+    left=Num(value="1"), 
+    right=Num(value="1")
+  )
+]
+      )"
+    );
+
+
   }
 
   return 0;
