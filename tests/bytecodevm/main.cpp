@@ -3770,6 +3770,208 @@ TEST_DECL_PROGRAM_AND_COMPARE(R"(
 
 }
 
+TEST_BLOCK("Reference Counting | Edge Cases") {
+
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    func ref1(arr) {
+
+      return arr; // Reference counted Object Returns
+   }
+
+   decl arr1 = array(1, 2, 3)
+
+   // Reference Back to 1 after discarding it: Pop_Top
+   ref1(arr1)
+
+
+   arr1
+  )", make_arr({ num(1), num(2), num(3) }), compareValues);
+
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    func ref1(arr) {
+
+      // No return OK
+   }
+
+   decl arr1 = array(1, 2, 3)
+
+   ref1(arr1)
+
+
+   arr1
+  )", make_arr({ num(1), num(2), num(3) }), compareValues);
+
+TEST_BLOCK("Reference Counting | Move Hazards") {
+
+  // the same object passed twice: neither argument may be moved-from
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    func f(x, y) {
+      x.push(1)
+      return y
+    }
+
+    decl a = array(0)
+    decl r = f(a, a)
+
+    r.push(2)
+
+    a
+  )", make_arr({num(0), num(1), num(2)}), compareValues);
+
+  // chained assignment: every variable ends up on the same object
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl a = array(0)
+    decl b = array(0)
+    decl c = array(0)
+
+    a = b = c = array(1)
+
+    c.push(2)
+
+    a
+  )", make_arr({num(1), num(2)}), compareValues);
+
+  // && and || return an operand itself (COPY + jump), not a duplicate
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl a = array(1)
+    decl b = array(2)
+    decl c = 1 && b
+    decl d = 0 || a
+
+    c.push(9)
+    d.push(8)
+
+    array(a, b)
+  )", make_arr({make_arr({num(1), num(8)}), make_arr({num(2), num(9)})}), compareValues);
+
+  // throwing a variable throws the same object, and the variable stays valid
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl a = array(1)
+
+    try {
+      throw a
+    } catch(e) {
+      e.push(2)
+    }
+
+    a
+  )", make_arr({num(1), num(2)}), compareValues);
+
+  // a thrown local outlives the frame it was created in
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    func f() {
+      decl l = array(1)
+      throw l
+    }
+
+    decl r = array()
+
+    try {
+      f()
+    } catch(e) {
+      r = e
+    }
+
+    r
+  )", make_arr({num(1)}), compareValues);
+
+  // a returned local is moved out; discarding it twice must not double free
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    func make() {
+      decl l = array(1)
+      decl m = array(2)
+      return l
+    }
+
+    make()
+    make()
+
+    decl x = make()
+    x.push(5)
+
+    x
+  )", make_arr({num(1), num(5)}), compareValues);
+
+  // returning a global directly must not move it out of its variable
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl g = array(1)
+
+    func get() {
+      return g
+    }
+
+    get()
+    get()
+
+    decl x = get()
+    x.push(2)
+
+    g
+  )", make_arr({num(1), num(2)}), compareValues);
+
+  // overwriting a slot drops one reference, not the object others still hold
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl inner = array(1)
+    decl arr = array(inner, inner)
+
+    arr[0] = array(2)
+    arr[1].push(3)
+
+    array(inner, arr[0], arr[1])
+  )", make_arr({make_arr({num(1), num(3)}), make_arr({num(2)}), make_arr({num(1), num(3)})}), compareValues);
+
+  // a member call on a call result, through recursive frames
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    func pass(a, n) {
+      if (n == 0) {
+        return a
+      }
+      return pass(a, n - 1)
+    }
+
+    decl a = array()
+
+    pass(a, 50).push(1)
+
+    a
+  )", make_arr({num(1)}), compareValues);
+
+  // pending refcounted temporaries when a throw unwinds, repeated for leaks
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    func boom() { throw 1 }
+
+    decl i = 0
+
+    while (i < 100) {
+      i = i + 1
+      try {
+        array(array(1), array(2), boom())
+      } catch(e) {
+      }
+    }
+
+    i
+  )", makeNumber(100), compareValues);
+
+  // a bound method keeps its object alive after every variable is gone
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    // Note: This one fails in JavaScript due to the "o = 0"
+    decl o = namespace()
+    o.arr = array()
+
+    decl p = o.arr.push
+    o = 0
+
+    p(1)
+    p(2)
+
+    5
+  )", makeNumber(5), compareValues);
+}
+
+
+}
+
     std::cout << std::to_string(tests_passed) + " Tests Passed." << std::endl;
 
     return 0;
