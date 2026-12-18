@@ -70,7 +70,7 @@ while(i < 1000000) {
 
 decl end = sys.get_clock()
 
-sys.stdout(11111111111, (end - start) / 1000000)
+sys.stdout( array("END TIME: ", (end - start) / 1000000) )
 
 
 
