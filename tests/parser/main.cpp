@@ -4,6 +4,8 @@
 
 #include <cassert>
 
+#include <chrono>
+
 #define DECL_COMPILER_VERBOSE
 
 #define DECL_LOG_INFO
@@ -48,6 +50,39 @@ using namespace AstParser;
   std::string result = node_parser.node_to_string(ast_root);     \
   Logger::info(result);                                          \
   result = strip_white_space(result);                            \
+  assertm("Must NOT Contain Errors", errors.size() == 0);        \
+  /* END: SETTING UP AST PARSER AND ERROR HANDLING */            \
+  assertm("AST Structure MUST MATCH", result == ast_output);     \
+})
+
+// No strip white space here for the unit testing of parsing the strings
+#define BASIC_AST_TEST_STR(_source, _ast_output) ({                  \
+  /* START: SETTING UP CONTEXT */                                 \
+  UniquePtr<Context> shrd_context = makeUniqueContext();          \
+  Context* main_context = obj_cast<Context*>(shrd_context.get()); \
+  setUpContext(main_context);                                    \
+   /* END: SETTING UP CONTEXT */                                 \
+                                                                 \
+  /* START: SETTING UP AST PARSER AND ERROR HANDLING */          \
+  AstGenerator ast_generator;                                    \
+  NodeParser node_parser;                                        \
+  const std::string &source_code = (_source);                    \
+  const std::string ast_output = _ast_output; \
+  ast_generator.set_source(source_code.c_str());                 \
+  ast_generator.attach_context(main_context);                    \
+  assertm("Block Stack Empty", ast_generator.block_stack.size() == 0);               \
+  SmartASTNode ast_root = ast_generator.parse();                \
+  assertm("Block Stack Clearned", ast_generator.block_stack.size() == 0);               \
+  const auto &errors = ast_generator.get_syntax_errors();        \
+  if(errors.size() != 0) { Logger::info("----------START ERROR----------"); } \
+  for (size_t i = 0; i < errors.size(); i++)                     \
+  {                                                              \
+    const SyntaxError &syntax_error = errors[i];                 \
+    Logger::info(syntax_error.get_error());                      \
+  }                                                              \
+  if(errors.size() != 0) { Logger::info("----------END ERROR----------"); } \
+  std::string result = node_parser.node_to_string(ast_root);     \
+  Logger::info(result);                                          \
   assertm("Must NOT Contain Errors", errors.size() == 0);        \
   /* END: SETTING UP AST PARSER AND ERROR HANDLING */            \
   assertm("AST Structure MUST MATCH", result == ast_output);     \
@@ -4251,22 +4286,275 @@ Block=[
 
   TEST_BLOCK("Double-quote Strings") {
 
-    BASIC_AST_TEST(
-      R"(
+BASIC_AST_TEST_STR(
+    R"(
 
       decl s = "aaa\\\""
     )",
-      R"(
-Block=[
-  Add(
-    left=Num(value="1"), 
-    right=Num(value="1")
+R"(Block=[
+  Decl(
+    Name="s",
+    Init=String(value="aaa\\\"")
   )
-]
-      )"
+])"
     );
 
+    // Can contain a new line. It is allowed in Decl - for now
+    BASIC_AST_TEST_STR(
+      R"(
+
+      decl s = "aaa
+
+
+      "
+    )",
+R"(Block=[
+  Decl(
+    Name="s",
+    Init=String(value="aaa\n\n\n      ")
+  )
+])"
+    );
+
+// empty string
+BASIC_AST_TEST_STR(R"(
+  decl s = ""
+)",
+R"(Block=[
+  Decl(
+    Name="s",
+    Init=String(value="")
+  )
+])");
+
+// a backslash right before the closing quote must be an escaped backslash, not an escaped quote
+BASIC_AST_TEST_STR(R"(
+  decl s = "\\"
+)", R"(Block=[
+  Decl(
+    Name="s",
+    Init=String(value="\\")
+  )
+])");
+
+// escaped quote in the middle; the string continues after it
+BASIC_AST_TEST_STR(R"(
+  decl s = "a\"b"
+)", R"(Block=[
+  Decl(
+    Name="s",
+    Init=String(value="a\"b")
+  )
+])");
+
+// common escapes stay as written
+BASIC_AST_TEST_STR(R"(
+  decl s = "a\nb\t"
+)", R"(Block=[
+  Decl(
+    Name="s",
+    Init=String(value="a\nb\t")
+  )
+])");
+
+// "\\" is one backslash; printed back as "\\"
+BASIC_AST_TEST_STR(R"(
+  decl s = "\\"
+)", R"(Block=[
+  Decl(
+    Name="s",
+    Init=String(value="\\")
+  )
+])");
+
+// "a\"b" is a, quote, b; printed back as "a\"b"
+BASIC_AST_TEST_STR(R"(
+  decl s = "a\"b"
+)", R"(Block=[
+  Decl(
+    Name="s",
+    Init=String(value="a\"b")
+  )
+])");
+
+// Other Expressions OK after string parsing
+BASIC_AST_TEST_STR(R"(
+  "a\"b"
+
+  1 + 3
+
+)", R"(Block=[
+  String(value="a\"b"),
+  Add(
+    left=Num(value="1"), 
+    right=Num(value="3")
+  )
+])");
+
+BASIC_AST_TEST_STR(R"(
+  "'a' bbbb"
+
+)", R"(Block=[
+  String(value="'a' bbbb")
+])");
+
+// "a\nb\t" is a real newline and tab; the printer shows them as \n and \t
+BASIC_AST_TEST_STR(R"(
+  decl s = "a\nb\t"
+)", R"(Block=[
+  Decl(
+    Name="s",
+    Init=String(value="a\nb\t")
+  )
+])");
+
+// adjacent strings are two statements, not C-style concatenation
+BASIC_AST_TEST_STR(R"(
+  "a"
+  "b"
+)", R"(Block=[
+  String(value="a"),
+  String(value="b")
+])");
+
+// Comment inside of a string NOT a comment. It is part of the string
+BASIC_AST_TEST_STR(R"(
+  "a // MyString Comment"
+)", R"(Block=[
+  String(value="a // MyString Comment")
+])");
+
+// Subscript GET/access in a string OK
+BASIC_AST_TEST_STR(R"(
+  "abc"[0]
+)", R"(Block=[
+  GetSubscript(
+    obj_or_expr=String(value="abc"), 
+    subscript_expr=Num(value="0")
+  )
+])"
+);
+
+    TEST_BLOCK("Double quotes String Parsing | Failing Tests")
+    {
+      const std::string source_arr[][1] = {
+          // No Mathing quotes
+          {
+            R"(
+              "1111
+            )",
+          },
+
+          // Null character OK
+          {
+
+            R"(")",
+
+          },
+          // ends right after a backslash
+          { R"(decl s = "abc\)" },
+
+          // the escaped quote consumes the closing quote
+          { R"(decl s = "abc\")" },
+
+          // a valid string, then an unterminated one
+          { R"("ok" "bad)" },
+
+          // unterminated string followed by more code
+          { R"(
+              decl s = "oops
+              decl t = 1
+          )" },
+          // Every expression expected either a new line or a semi colon
+          { R"( "a" "b" )" },
+
+      };
+
+
+      // IT IS OK FOR CONTEXT TO BE REUSED IN THIS CASE
+      UniquePtr<Context> shrd_context = makeUniqueContext();
+      Context *main_context = obj_cast<Context *>(shrd_context.get());
+      setUpContext(main_context);
+
+      for (size_t i = 0; i < get_arr_size(source_arr); i++)
+      {
+        AstGenerator ast_generator;
+        NodeParser node_parser;
+
+        const std::string &source_code = source_arr[i][0];
+
+        ast_generator.attach_context(main_context);
+        ast_generator.set_source(source_code.c_str());
+
+        SmartASTNode ast_root = ast_generator.parse();
+
+        const auto &errors = ast_generator.get_syntax_errors();
+
+        for (size_t i = 0; i < errors.size(); i++)
+        {
+          const SyntaxError &syntax_error = errors[i];
+          Logger::info(syntax_error.get_error());
+        }
+
+        std::string result = node_parser.node_to_string(ast_root);
+
+        Logger::info(result);
+
+        assertm("Must Contain Errors", errors.size() != 0);
+      }
+    }
+
   }
+
+  /*
+TEST_BLOCK("Parser | Truncation") {
+
+  // any valid programs; bigger and more varied is better
+  const std::vector<std::string> programs = {
+    R"(
+      func f(a, b) {
+        return a + b
+      }
+      decl s = "aaa\\\"" 
+      decl arr = array(1, 2)
+      arr[0] = f(1, 2) && (s || 3)
+      while (arr[0] < 10) {
+        arr[0] = arr[0] + 1
+        if (arr[0] == 5) { continue }
+        try { throw "x" } catch(e) { break }
+      }
+    )",
+  };
+
+  UniquePtr<Context> shrd_context = makeUniqueContext();
+  Context *main_context = obj_cast<Context *>(shrd_context.get());
+  setUpContext(main_context);
+
+  for (const std::string& program : programs) {
+    for (size_t n = 0; n <= program.size(); n++) {
+      const std::string prefix = program.substr(0, n);
+
+      // std::cout << "prefix: " << prefix << std::endl;
+
+      auto start = std::chrono::steady_clock::now();
+
+      AstGenerator ast_generator;
+      NodeParser node_parser;
+      ast_generator.attach_context(main_context);
+      ast_generator.set_source(prefix.c_str());
+
+      SmartASTNode root = ast_generator.parse();
+      node_parser.node_to_string(root); // must not crash
+
+      auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::steady_clock::now() - start).count();
+
+      // slow means a loop or exponential backtracking, even if it finishes
+      assertm(("Prefix took too long: " + escaped(prefix)).c_str(), ms < 1000);
+    }
+  }
+}
+  */
 
   return 0;
 

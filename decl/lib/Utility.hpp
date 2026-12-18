@@ -106,6 +106,28 @@ std::string repeat_string(const std::string& str, size_t r) {
   return result;
 }
 
+std::string escaped(const std::string& s) {
+  std::string out = "\"";
+  for (unsigned char c : s) {
+    switch (c) {
+      case '\n': out += "\\n";  break;
+      case '\t': out += "\\t";  break;
+      case '\r': out += "\\r";  break;
+      case '"':  out += "\\\""; break;
+      case '\\': out += "\\\\"; break;
+      default:
+        if (c < 32 || c >= 127) {
+          char buf[5];
+          std::snprintf(buf, sizeof buf, "\\%03o", c); // octal, e.g. \001
+          out += buf;
+        } else {
+          out += static_cast<char>(c);
+        }
+    }
+  }
+  return out + "\"";
+}
+
 
 #endif
 

@@ -27,6 +27,8 @@ run_lexer_tests:
 
 run_parser_tests:
 	g++ tests/parser/main.cpp -o out.out -I ~/Project -I./ -Wunreachable-code -Wold-style-cast -Wall -Werror --std=c++11 -O0 && ./out.out
+debug_parser_tests:
+	g++ tests/parser/main.cpp -o out.out -I ~/Project -I./ -Wunreachable-code -Wold-style-cast -fsanitize=address,undefined -Wall -Werror --std=c++11 -O0 && ./out.out
 
 
 run_api_tests:

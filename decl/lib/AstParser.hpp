@@ -96,6 +96,7 @@ namespace AstParser {
 
     CONST_ID,
     CONST_NUM,
+    CONST_STRING,
 
     // Expressions
     OP_MULTIPLY,
@@ -242,6 +243,22 @@ namespace AstParser {
 
     void set_num(const num_type& num) {
       this->num_val = num;
+    }
+
+  };
+
+  class NodeString : public ASTNode
+  {
+
+  public:
+
+    std::string str_val; // TODO: class String?
+
+    NodeString(const Token& token) : ASTNode(NodeType::CONST_STRING, token) {}
+
+
+    void set_str(std::string&& str) {
+      str_val = std::move(str);
     }
 
   };
@@ -1363,6 +1380,23 @@ namespace AstParser {
         NUM_result += ")";
 
         result += NUM_result;
+
+        break;
+      }
+      case NodeType::CONST_STRING:
+      {
+        NodeString *node_str = node_cast<NodeString *>(node_ptr);
+
+        // NOTE: WE ARE NOT UNIT TESTING WHETHER THE NUM_VAL IS ASSIGNED LIKE WE DO FOR SYM_REF DUE TO SOME DOUBLE 1.0000 problems and such. We are better off just displaying the token-verified number as a tokenized string
+        // THIS UNIT TESTING TAKES PLACE IN ASTVIRTUALMACHINE
+        std::string STR_result = "String(";
+        STR_result += "value=";
+
+        // STR_result += '"' + node_str->str_val + '"';
+        STR_result += escaped(node_str->str_val);
+        STR_result += ")";
+
+        result += STR_result;
 
         break;
       }
@@ -3651,6 +3685,10 @@ namespace AstParser {
       case TokenType::SYM_DQUOTE: {
         lexer.eat_peekable(p_token); // Consume opening quote
 
+        SmartASTNode node_str = make_node<NodeString>(p_token.token);
+
+        NodeString* raw_node_str = node_cast<NodeString*>(node_str.get());
+
         Lexer::Stream& stream = lexer.get_stream();
 
         std::string str_val;
@@ -3658,16 +3696,19 @@ namespace AstParser {
         char c = stream.read_char();
 
         while(c != '"' && c != 0) {
+
           if (c == '\\') {
             stream.source++;
             char next = stream.read_char();
             if(next == 0) {
+              c = 0;
               error_queue.push_back(
                 SyntaxError("Trailing backslash in string")
               );
               break; // Hard Stop: Null Char reached: Break out of the while loop
             }
             switch (next) {
+              /*
                 case '\\': {
                   str_val += '\\';
                   break;
@@ -3680,6 +3721,7 @@ namespace AstParser {
                   str_val += '\'';
                   break;
                 }
+              */
                 case 'n': {
                   str_val += '\n';
                   break;
@@ -3712,9 +3754,11 @@ namespace AstParser {
           stream.advance(1); // Consume closing quote
         }
 
-        std::cout << "str_val: " << str_val << std::endl;
+        raw_node_str->set_str(std::move(str_val));
 
-        return make_node<ASTNode>(NodeType::INVALID, p_token.token);
+        // std::cout << "str_val: " << str_val << std::endl;
+
+        return node_str;
 
       }
 
