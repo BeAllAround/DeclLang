@@ -2430,8 +2430,14 @@ make: *** [Makefile:11: run_api_tests] Error 1
             Value nested_arr = main_context->makeArray();
             arr_ptr->arr.push_back(nested_arr);
 
+            // Escaped Strings
+
             arr_ptr->arr.push_back(
                 main_context->makeString(String("stringvalue"))
+            );
+
+            arr_ptr->arr.push_back(
+                main_context->makeString(String("stringvalue\n"))
             );
 
             arr_ptr->arr.push_back(
@@ -2446,7 +2452,7 @@ make: *** [Makefile:11: run_api_tests] Error 1
 
             assertm(
                 "Prints Nested Array",
-                ss.str() == R"([[0], [1], [2], [3], [4], [5], [6], [7], [8], [9], [], "stringvalue", false])"
+                ss.str() == R"([[0], [1], [2], [3], [4], [5], [6], [7], [8], [9], [], "stringvalue", "stringvalue\n", false])"
             );
 
 

@@ -85,7 +85,22 @@ namespace ByteCodeEval {
               return left.num.plus(right.num);
           }
           case ValueType::String: {
-              break;
+               if(right.type != ValueType::String) {
+                  throw RuntimeException(
+                    "Right operand not a number at " + std::to_string(token.get_line()) // TODO: PUT TOGETHER A BETTER ERROR MESSAGE
+                  );
+                }
+
+                ObjString* str_a =  obj_cast<ObjString*>(left.obj.get_ptr());
+                ObjString* str_b =  obj_cast<ObjString*>(right.obj.get_ptr());
+
+                Context* context = str_a->context;
+
+                return context->makeString(
+                    String(
+                        str_a->str.get_base_string() + str_b->str.get_base_string()
+                    )
+                );
           }
           case ValueType::Array: {
               break;
@@ -250,6 +265,57 @@ namespace ByteCodeEval {
               }
 
               return makeBoolean(left.num.n == right.num.n);
+          }
+          case ValueType::String: {
+               if(right.type != ValueType::String) {
+                  throw RuntimeException(
+                    "Right operand not a number at " + std::to_string(token.get_line()) // TODO: PUT TOGETHER A BETTER ERROR MESSAGE
+                  );
+                }
+
+                ObjString* str_a =  obj_cast<ObjString*>(left.obj.get_ptr());
+                ObjString* str_b =  obj_cast<ObjString*>(right.obj.get_ptr());
+
+                Context* context = str_a->context;
+
+                return makeBoolean(
+                    str_a->str.get_base_string() == str_b->str.get_base_string()
+                );
+          }
+          case ValueType::Array: {
+              break;
+          }
+          case ValueType::HashTable: {
+              break;
+          }
+          default: {
+              break;
+              // _BRANCH_UNREACHABLE();
+          }
+
+      }
+
+      return makeBoolean(false);
+  }
+
+  inline Value notEqualTo(const LexAnalysis::Token& token, const Value& left, const Value& right) {
+      ValueType t = left.type;
+
+      switch(t) {
+          case ValueType::Boolean: {
+              break;
+          }
+          case ValueType::Null: {
+              break;
+          }
+          case ValueType::Number: {
+              if(right.type != ValueType::Number) {
+                  throw RuntimeException(
+                    "Right operand not a number at " + std::to_string(token.get_line()) // TODO: PUT TOGETHER A BETTER ERROR MESSAGE
+                  );
+              }
+
+              return makeBoolean(left.num.n != right.num.n);
           }
           case ValueType::String: {
               break;
@@ -618,6 +684,11 @@ namespace ByteCodeEval {
         case ValueType::Array: {
             // TODO: arr.size() != 0
             return makeBoolean(true);
+        }
+        case ValueType::String: {
+            ObjString* str =  obj_cast<ObjString*>(value.obj.get_ptr());
+
+            return makeBoolean(str->str.get_base_string().size() != 0);
         }
         case ValueType::Namespace: {
             return makeBoolean(true);
@@ -1677,6 +1748,10 @@ namespace ByteCodeEval {
                    }
 
                    case InstructionOpCode::LoadNumConst: {
+                        assert_dbg(
+                            bytecode_instruction->ast_node != nullptr
+                        );
+
                         NodeNum* node_num = node_cast<NodeNum*>(
                             bytecode_instruction->ast_node
                         );
@@ -1691,6 +1766,28 @@ namespace ByteCodeEval {
 
                         break;
                     }
+
+                   case InstructionOpCode::LoadStrConst: {
+                        assert_dbg(
+                            bytecode_instruction->ast_node != nullptr
+                        );
+
+                        NodeString* node_str = node_cast<NodeString*>(
+                            bytecode_instruction->ast_node
+                        );
+
+
+                        Value value_str = context->makeString(String(
+                            node_str->str_val
+                        ));
+
+                        stack_machine->push(
+                            std::move(value_str)
+                        );
+
+                        break;
+                    }
+
 
                     case InstructionOpCode::LoadVar: {
                         NodeId* node_id = node_cast<NodeId *> (
@@ -1722,7 +1819,9 @@ namespace ByteCodeEval {
                                 var_found = true;
 
                                 stack_machine->push(
-                                    def_entry->second
+                                    // Preserve the object pointer/state by reference-counting it
+                                    // This is an optimization for Strings
+                                    copyAsReference(def_entry->second)
                                 );
                                 break;
                             }
@@ -1745,8 +1844,7 @@ namespace ByteCodeEval {
                     // START: OPERATIONS
 
                     case InstructionOpCode::EqualsTo: {
-                        // Since the stack machnine pushes and pop, we are rearranging the order of what is left and what is right in the bytecode execution.
-                        // This is necessary due to the relational operators a < b, etc.
+
                         Value right = stack_machine->pop_and_ret();
                         Value left = stack_machine->pop_and_ret();
 
@@ -1765,6 +1863,35 @@ namespace ByteCodeEval {
 
                         stack_machine->push(
                             equalTo(
+                                ast_node->token,
+                                left,
+                                right
+                            )
+                        );
+
+                        break;
+                    }
+
+                    case InstructionOpCode::NotEqualTo: {
+
+                        Value right = stack_machine->pop_and_ret();
+                        Value left = stack_machine->pop_and_ret();
+
+                        ASTNode* ast_node = bytecode_instruction->ast_node;
+
+                        /*
+                        printValueLn(
+                            std::cout,
+                            left
+                        );
+                        printValueLn(
+                            std::cout,
+                            right
+                        );
+                        */
+
+                        stack_machine->push(
+                            notEqualTo(
                                 ast_node->token,
                                 left,
                                 right

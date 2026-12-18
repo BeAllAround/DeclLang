@@ -606,7 +606,7 @@ struct MemoryBlock {
         String(std::string&& str) : _str{std::move(str)} {};
         String(const std::string& str) : _str{str} {};
 
-        const std::string& to_base_string() {
+        const std::string& get_base_string() {
             return _str;
         }
 
@@ -890,8 +890,6 @@ struct MemoryBlock {
 
 
 
-
-
             // START: DIRECT UNION GET AND CAST. This is represented by the underscore (_) in the function naming convention
             // THESE ARE USED IN COMBINATION OF A SWITCH CASE OR IF STATEMENT CHECK. THIS IS USED SO THAT WE DON'T DO DOUBLE CHECK (JNE OR JMP) IF NOT NECESSARY
             // NOTE: THIS IS UNSAFE AND WILL GENERATE A COMPILE-TIME ERROR IF NOT USED IN COMBINATION OF A SWITCH CASE OR IF STATEMENT CHECK. THIS IS USED SO THAT WE DON'T DO DOUBLE CHECK (JNE OR JMP) IF NOT NECESSARY
@@ -991,7 +989,7 @@ struct MemoryBlock {
 
     using OsStream = std::ostream;
 
-    Value printValue(OsStream&, const Value&, bool quotes = false);
+    Value printValue(OsStream&, const Value&, bool is_escaped = false);
     Value printValues(OsStream&, func_args);
 
     Value printValueLn(OsStream&, const Value&);
@@ -1723,7 +1721,7 @@ make: *** [Makefile:22: run_api_tests] Error 1
                 // TODO: THROW message
                 assert(args.size() == 1);
             }
-            Value item = DECL_ARGS_GET(args, 0);
+            const Value& item = DECL_ARGS_GET(args, 0);
 
             ObjArray* arr = obj_cast<ObjArray*>(obj_base);
 
@@ -1732,22 +1730,63 @@ make: *** [Makefile:22: run_api_tests] Error 1
 
         }
 
+        // DEPRICATED: Making strings OPERATIONS immutable for Decl Design Reasons
+        // NEVER USE THIS FUNCTION AND REMOVE IT FROM THE API TESTS
         Value string_append(const char* message, ObjBase* obj_base, func_args args) {
             if(args.size() != 1) {
                 // TODO: THROW message
                 assert(args.size() == 1);
             }
-            Value item = DECL_ARGS_GET(args, 0);
-
-            ObjString* str = obj_cast<ObjString*>(obj_base);
+            const Value& item = DECL_ARGS_GET(args, 0);
 
             assert(item.type == ValueType::String);
+
+            ObjString* str = obj_cast<ObjString*>(obj_base);
 
 
             str->str._str.append(item._cast_string_ptr()->str._str);
 
-            return Value(Null());
+            // std::cout << "string_append HIT: " << str->str.get_base_string() << std::endl;
 
+            return makeNull();
+
+        }
+
+        Value string_upper(const char* message, ObjBase* obj_base, func_args args) {
+            if(args.size() != 0) {
+                // TODO: THROW message
+                assert(1);
+            }
+
+            ObjString* str = obj_cast<ObjString*>(obj_base);
+
+
+            const std::string& _str = str->str._str;
+
+            std::string upper_str;
+
+            upper_str.reserve(_str.length());
+
+            for (char c : _str) {
+                upper_str += static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+            }
+
+            return str->context->makeString(String(
+                std::move(upper_str)
+            ));
+        }
+
+        Value string_length(const char* message, ObjBase* obj_base, func_args args) {
+            if(args.size() != 0) {
+                // TODO: THROW message
+                assert(1);
+            }
+
+            ObjString* str = obj_cast<ObjString*>(obj_base);
+
+            const std::string& _str = str->str._str;
+
+            return makeNumber(_str.length());
         }
     } // MemberFunctionPointers
 
@@ -1770,8 +1809,11 @@ make: *** [Makefile:22: run_api_tests] Error 1
 
 
         // ADDING THE BUILT-IN SYMBOLS. The hash_incremental just keeps incrementing for the new symbols at compile time.
-        size_t push_sym_offset = context->insert_if_not_and_get_symbol_offset("push"); // (context->offset_table["push"] = context->hash_incremental++);
-        size_t append_sym_offset = context->insert_if_not_and_get_symbol_offset("append"); // (context->offset_table["append"] = context->hash_incremental++);
+        size_t push_sym_offset = context->insert_if_not_and_get_symbol_offset("push"); 
+        size_t append_sym_offset = context->insert_if_not_and_get_symbol_offset("append");
+
+        size_t upper_sym_offset = context->insert_if_not_and_get_symbol_offset("upper"); 
+        size_t length_sym_offset = context->insert_if_not_and_get_symbol_offset("length");
 
 
         assertm(
@@ -1787,12 +1829,19 @@ make: *** [Makefile:22: run_api_tests] Error 1
         );
 
         ASSIGN_STRING_MEMBER(
-            // MemberSymbols::_append,
             append_sym_offset,
             MemberFunctionPointers::string_append
         );
 
+        ASSIGN_STRING_MEMBER(
+            upper_sym_offset,
+            MemberFunctionPointers::string_upper
+        );
 
+        ASSIGN_STRING_MEMBER(
+            length_sym_offset,
+            MemberFunctionPointers::string_length
+        );
 
         context->initialized = true;
 
@@ -2160,7 +2209,10 @@ namespace DeclAPI {
                 new(&num) Number(std::move(rvalue.num));
                 break;
             }
-            case ValueType::Array: case ValueType::HashTable: case ValueType::String: case ValueType::Namespace: {
+            case ValueType::Array:
+            case ValueType::HashTable:
+            case ValueType::String:
+            case ValueType::Namespace: {
                 new(&obj) SharedPtr(std::move(rvalue.obj));
                 break;
             }
@@ -2348,7 +2400,10 @@ namespace DeclAPI {
                 new(&num) Number(std::move(rvalue.num));
                 break;
             }
-            case ValueType::Array: case ValueType::HashTable: case ValueType::String: case ValueType::Namespace: {
+            case ValueType::Array:
+            case ValueType::HashTable:
+            case ValueType::String:
+            case ValueType::Namespace: {
                 new(&obj) SharedPtr(std::move(rvalue.obj));
                 break;
             }
@@ -2465,6 +2520,73 @@ namespace DeclAPI {
 
     }
     // END: OPTIMIZATIONS
+
+
+    // CRITICAL FOR PUSHING VARIABLES ONTO THE STACK MACHINE VIA: LoadVar - In particular, this is about the strings creating another copy of themselves by default via Value(const Value&) 
+    // So this is considered to be an optimization for the LoadVar OpCode
+    Value copyAsReference(const Value& lvalue) {
+        Value v_c; // Value Copied
+
+        ValueType type = lvalue.type;
+        switch (type)
+        {
+            case ValueType::Boolean: {
+                /*
+                std::cout << "START: AAAAA" << std::endl;
+                std::cout << (this->boolean._bool) << std::endl;
+                std::cout << &this->boolean << std::endl;
+                std::cout << "END: AAAAA" << std::endl;
+                // boolean = Boolean(false);
+                */
+                new(&v_c.boolean) Boolean(lvalue.boolean);
+                break;
+            }
+            case ValueType::Number:
+            {
+                new(&v_c.num) Number(lvalue.num);
+                break;
+            }
+            // Preserve their identity by increasing the reference count
+            case ValueType::Array:
+            case ValueType::HashTable:
+            case ValueType::Namespace:
+            case ValueType::String: {
+               new(&v_c.obj) SharedPtr(lvalue.obj);
+               break;
+            }
+            case ValueType::FunctionBind: {
+                new(&v_c.function_bind) FunctionBind(
+                    lvalue.function_bind
+                );
+                break;
+            }
+            case ValueType::Function: {
+                // Assignment OK with Primitives if within a union
+                v_c.func = lvalue.func;
+                break;
+            }
+            /*
+            // Not needed for the VM
+            // TODO: Remove it from the Value class altogether
+            case ValueType::AstRuntimeFuncDef: { // HAVING THE separate/standalone ASTRuntime branch
+               new(&obj) SharedPtr(lvalue.obj);
+               break;
+            }
+            */
+            case ValueType::ByteCodeSectionFunc: {
+                v_c.func_section =  lvalue.func_section;
+                break;
+            }
+            default:
+            {
+                break;
+            }
+        }
+
+        v_c.type = type;
+
+        return v_c;
+    }
 
 }
 
@@ -2738,7 +2860,7 @@ namespace DeclAPI {
 
 
     // TODO: Refactor the quotes parameter logic as it adds up to the recursion frame stack
-    Value printValue(OsStream& O, const Value& value, bool quotes) {
+    Value printValue(OsStream& O, const Value& value, bool is_escaped) {
         ValueType t = value.type;
 
         switch(t) {
@@ -2755,11 +2877,12 @@ namespace DeclAPI {
             case ValueType::String: {
                 ObjString* obj_str = obj_cast<ObjString*>(value.obj.get_ptr());
 
-                if(quotes) { O << '"'; }
+                if(is_escaped) {
+                    O << escaped(obj_str->str.get_base_string());
 
-                O << obj_str->str.to_base_string();
-
-                if(quotes) { O << '"'; }
+                } else {
+                    O << obj_str->str.get_base_string();
+                }
 
                 break;
             }

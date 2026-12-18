@@ -29,6 +29,7 @@ namespace ByteCodeGenerator {
   enum class InstructionOpCode {
     LoadVar,
     LoadNumConst,
+    LoadStrConst,
 
     // Operants
     Add,
@@ -52,6 +53,7 @@ namespace ByteCodeGenerator {
     Decl,
 
     EqualsTo,
+    NotEqualTo,
 
     LessThan,
 
@@ -120,6 +122,9 @@ namespace ByteCodeGenerator {
       case InstructionOpCode::LoadNumConst: {
         return "LoadNumConst";
       }
+      case InstructionOpCode::LoadStrConst: {
+        return "LoadStrConst";
+      }
 
       case InstructionOpCode::Add: {
         return "Add";
@@ -150,6 +155,10 @@ namespace ByteCodeGenerator {
 
       case InstructionOpCode::EqualsTo: {
         return "EqualsTo";
+      }
+
+      case InstructionOpCode::NotEqualTo: {
+        return "NotEqualTo";
       }
       case InstructionOpCode::LessThan: {
         return "LessThan";
@@ -272,7 +281,7 @@ namespace ByteCodeGenerator {
     /*
     Value val; // TODO: Value Maybe? if absolutely indispensable.
     */
-    // NOTE: Prefer ASTNode as it already consists of all the (const) literal values needed - parsed and acquired at compile time. E.g. CONST_NUM, CONST_ID, etc.
+    // NOTE: Prefer ASTNode as it already consists of all the (const) literal values needed - parsed and acquired at compile time. E.g. CONST_NUM, CONST_ID, CONST_STRING, etc.
     ASTNode* ast_node {nullptr};
 
 
@@ -299,6 +308,12 @@ namespace ByteCodeGenerator {
       ) {
         return "(jump to " + std::to_string(jump_to) + ")";
 
+      }
+
+      if(code == InstructionOpCode::LoadStrConst) {
+        NodeString* node_str = node_cast<NodeString*> (node);
+
+        return escaped(node_str->str_val);
       }
 
       if(
@@ -1133,6 +1148,30 @@ namespace ByteCodeGenerator {
             return ByteCodeEntry();
           }
 
+          case NodeType::OP_NOT_EQUAL_TO: {
+            NodeNotEqualTo* node_not_equal_to = node_cast<NodeNotEqualTo*>(node);
+
+            ByteCodeEntry left = generateByteCode(node_not_equal_to->left.get(), false);
+            ByteCodeEntry right = generateByteCode(node_not_equal_to->right.get(), false);
+
+            offset_type offset = bytecode.size();
+
+            Instruction instr = Instruction(
+              InstructionOpCode::NotEqualTo,
+              offset
+            );
+
+            instr.set_ast_node(node_not_equal_to);
+
+            bytecode.push_back(
+              std::move(instr)
+            );
+
+            IF_DISCARD_EXPR;
+
+            return ByteCodeEntry();
+          }
+
           case NodeType::OP_LESS_THAN: {
             NodeLessThan* node_less_than = node_cast<NodeLessThan*>(node);
 
@@ -1455,6 +1494,27 @@ namespace ByteCodeGenerator {
             // TODO: emplace_back
             bytecode.push_back(std::move(instr));
 
+
+            IF_DISCARD_EXPR;
+
+            return ByteCodeEntry();
+          }
+
+          case NodeType::CONST_STRING: {
+            NodeString* node_str = node_cast<NodeString*>(node);
+
+
+            offset_type offset = bytecode.size();
+
+            Instruction instr = Instruction(
+                                  InstructionOpCode::LoadStrConst,
+                                  offset);
+
+
+            instr.set_ast_node(node_str);
+
+            // TODO: emplace_back
+            bytecode.push_back(std::move(instr));
 
             IF_DISCARD_EXPR;
 

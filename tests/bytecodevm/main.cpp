@@ -51,7 +51,7 @@ bool compareValues(const Value& left, const Value& right) {
         ObjString* str_a =  obj_cast<ObjString*>(left.obj.get_ptr());
         ObjString* str_b =  obj_cast<ObjString*>(right.obj.get_ptr());
 
-        return str_a->str._str == str_b->str._str;
+        return str_a->str.get_base_string() == str_b->str.get_base_string();
     }
 
     if(left.type == ValueType::Namespace) {
@@ -372,6 +372,11 @@ int main() {
       TEST_DECL_PROGRAM_AND_COMPARE(R"(
         2 == 2
       )", makeBoolean(true), compareValues);
+
+      // NotEqualTo
+      TEST_DECL_PROGRAM_AND_COMPARE(R"(
+        2 != 2
+      )", makeBoolean(false), compareValues);
 
       // Greaterthan
       TEST_DECL_PROGRAM_AND_COMPARE(R"(
@@ -3416,6 +3421,183 @@ TEST_BLOCK("Function Arguments | Left To Right") {
     )", makeNumber(6), compareValues);
 
   }
+
+  TEST_BLOCK("Builtin Literals Basic Tests") {
+
+    TEST_DECL_PROGRAM_AND_COMPARE(R"(
+      "a" + "b"
+    )", make_str("ab"), compareValues);
+
+    // String Methods OK
+    TEST_DECL_PROGRAM_AND_COMPARE(R"(
+      decl a = "aaa"
+
+      a.upper()
+    )", make_str("AAA"), compareValues);
+
+    TEST_DECL_PROGRAM_AND_COMPARE(R"(
+      decl a = "aaa"
+
+      a.length()
+    )", makeNumber(3), compareValues);
+
+  }
+
+TEST_BLOCK("String Values | Semantics") {
+
+  // + builds a new string and leaves both operands alone
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl a = "x"
+    decl b = a + "y"
+
+    array(a, b)
+  )", make_arr({make_str("x"), make_str("xy")}), compareValues);
+
+  // equality compares contents
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    array("a" == "a", "a" == "b", "" == "")
+  )", make_arr({makeBoolean(true), makeBoolean(false), makeBoolean(true)}), compareValues);
+
+  // && and || return the operand, as with numbers
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    array("a" && "b", 0 || "x", "a" || "b")
+  )", make_arr({make_str("b"), make_str("x"), make_str("a")}), compareValues);
+
+  // strings through functions and nested calls
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    func join(a, b) { return a + b }
+
+    join("x", join("y", "z"))
+  )", make_str("xyz"), compareValues);
+
+  // a string as a thrown value
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl r = ""
+
+    try {
+      throw "boo" + "m"
+    } catch(e) {
+      r = e
+    }
+
+    r
+  )", make_str("boom"), compareValues);
+
+  // escapes are decoded at runtime
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    "a\"b\\c\nd"
+  )", make_str("a\"b\\c\nd"), compareValues);
+
+  // a raw newline inside a literal
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    "a
+b"
+  )", make_str("a\nb"), compareValues);
+}
+TEST_BLOCK("Immutable Strings") {
+
+  // + must not change its operands, even when the left one is shared
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl a = "x"
+    decl b = a
+    decl c = a + "y"
+
+    array(a, b, c)
+  )", make_arr({make_str("x"), make_str("x"), make_str("xy")}), compareValues);
+
+  // your original test, rewritten without append
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl str1 = ""
+
+    str1 = str1 + "bb"
+
+    str1
+  )", make_str("bb"), compareValues);
+
+  // building in a loop by reassigning
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl s = ""
+    decl i = 0
+
+    while (i < 3) {
+      s = s + "ab"
+      i = i + 1
+    }
+
+    s
+  )", make_str("ababab"), compareValues);
+
+  // a method returns a new string and leaves the receiver alone
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl s = "abc"
+    decl u = s.upper()
+
+    array(s, u, s.upper().length())
+  )", make_arr({make_str("abc"), make_str("ABC"), num(3)}), compareValues);
+
+  // methods on every kind of receiver
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl arr = array("a")
+    decl obj = namespace()
+    obj.s = "b"
+
+    array("c".upper(), arr[0].upper(), obj.s.upper(), ("d" + "e").upper())
+  )", make_arr({make_str("C"), make_str("A"), make_str("B"), make_str("DE")}), compareValues);
+
+  // a bound method stays attached to the value it was taken from
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl s = "a"
+    decl f = s.upper
+
+    s = "b"
+
+    f()
+  )", make_str("A"), compareValues);
+
+  // a bound method on a temporary must keep that string alive
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl f = ("a" + "b").upper
+
+    f()
+  )", make_str("AB"), compareValues);
+
+  // assignment replaces the variable's string and doesn't change the old one
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl a = "x"
+
+    a + (a = "y")
+  )", make_str("xy"), compareValues);
+
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl a = "x"
+
+    array(a, a = "y", a)
+  )", make_arr({make_str("x"), make_str("y"), make_str("y")}), compareValues);
+
+  // a string made in an inner scope outlives that scope when thrown
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl r = ""
+
+    try {
+      decl t = "in" + "side"
+      throw t
+    } catch(e) {
+      r = e
+    }
+
+    r
+  )", make_str("inside"), compareValues);
+
+  // ...and when returned from a function
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    func f() {
+      decl s = "a" + "b"
+      return s
+    }
+
+    f() + f()
+  )", make_str("abab"), compareValues);
+}
 
     std::cout << std::to_string(tests_passed) + " Tests Passed." << std::endl;
 
