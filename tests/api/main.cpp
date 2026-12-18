@@ -2622,5 +2622,41 @@ make: *** [Makefile:11: run_api_tests] Error 1
 
     */
 
+
+    TEST_BLOCK("Hash Table Implementation") {
+
+        TEST_BLOCK("DeclAPI::Value Basic Test | Value OK")
+        {
+
+            {
+                Value table = main_context->makeHashTable();
+
+
+                ObjHashTable* table_ptr = obj_cast<ObjHashTable*>(table.obj.get_ptr());
+
+                table_ptr->insert(makeNumber(10), makeNumber(1));
+
+                assertm("Value Array::Context ATTACHED", table_ptr->context != nullptr);
+
+                /*
+                for(num_type i = 0; i < 10; i++) {
+                    arr_ptr->arr.push_back(makeNumber(i));
+                }
+
+                assertm("Array::size Sanity Check", arr_ptr->arr.size() == 10);
+
+                for(num_type i = 0; i < 10; i++) {
+                    // std::cout << arr_ptr->at(size_t(i)).get_num().n  << std::endl;
+                    assertm("Array::at Sanity Check", arr_ptr->arr.at(size_t(i)).get_num().n == i);
+                }
+                */
+
+            }
+
+
+        }
+
+    }
+
     return 0;
 }

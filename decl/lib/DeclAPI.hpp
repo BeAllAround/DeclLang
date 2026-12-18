@@ -130,7 +130,30 @@ namespace DeclExceptions {
 
     };
 
+    class HashingRuntimeException : public Exception {
+        public:
+
+        HashingRuntimeException() = delete;
+
+
+        HashingRuntimeException(const std::string& message) : Exception(message) {
+        }
+
+    };
+
 }
+
+namespace DeclAPI
+{
+    class Value;
+}
+
+// Hash Table Utilities Requirements | Declarations
+template<>
+struct std::hash<DeclAPI::Value>
+{
+    std::size_t operator()(const DeclAPI::Value& s) const noexcept;
+};
 
 namespace DeclAPI
 {
@@ -628,8 +651,8 @@ struct MemoryBlock {
             public: \
             SharedPtr obj; \
             CLASS() {} \
-            CLASS(SharedPtr&& shared_arr) : obj{std::move(shared_arr)} {} \
-            CLASS(const SharedPtr& shared_arr) : obj{shared_arr} {} \
+            CLASS(SharedPtr&& shared_obj) : obj{std::move(shared_obj)} {} \
+            CLASS(const SharedPtr& shared_obj) : obj{shared_obj} {} \
             CLASS(CLASS&& other) { \
                 *this = std::move(other); \
             } \
@@ -859,6 +882,7 @@ struct MemoryBlock {
             inline Value(Number&& number);
 
             inline Value(Array&&);
+            inline Value(HashTable&&);
 
             inline Value(Null&&);
 
@@ -888,6 +912,9 @@ struct MemoryBlock {
             inline Value& operator=(Array&&);
             // END: COMPILE-TIME OPTIMIZATIONS
 
+
+            // C++ HashTable Requirement for key matching
+            bool operator==(const Value&) const;
 
 
             // START: DIRECT UNION GET AND CAST. This is represented by the underscore (_) in the function naming convention
@@ -1085,7 +1112,9 @@ struct MemoryBlock {
 
     };
 
-    using hash_table_container = hash_map<std::string, Value>;
+
+    // using hash_table_container = hash_map<std::string, Value>;
+    using hash_table_container = hash_map<Value, Value>;
 
     class ObjHashTable : public ObjBase {
         public:
@@ -1095,6 +1124,11 @@ struct MemoryBlock {
             // Context* context {nullptr};
 
             ObjHashTable() : ObjBase() {}
+
+
+            Value& insert(const Value& key, const Value& value) {
+                return hash_table[key] = value;
+            }
 
 
             ~ObjHashTable() {
@@ -1344,6 +1378,9 @@ struct MemoryBlock {
         inline Array makeArray();
         inline Array makeArray(std::initializer_list<Value>);
 
+        inline ObjHashTable* makeObjHashTable();
+        inline SharedPtr makeSharedHashTable();
+        inline HashTable makeHashTable();
 
         // inline String makeString(const String&);
         inline ObjString* makeObjString(String&&);
@@ -1598,6 +1635,31 @@ make: *** [Makefile:22: run_api_tests] Error 1
         }
 
         return Array(arr);
+    }
+
+    template<>
+    inline ObjHashTable* Context::makeObjHashTable() {
+
+        Context* current_context = this;
+
+
+        ObjHashTable* hash_table_ptr = this->custom_new<ObjHashTable>();
+
+        hash_table_ptr->attach_context(current_context);
+
+
+        return hash_table_ptr;
+    }
+
+
+    template<>
+    inline SharedPtr Context::makeSharedHashTable() {
+        return SharedPtr(this->makeObjHashTable());
+    }
+
+    template<>
+    inline HashTable Context::makeHashTable() {
+        return HashTable(this->makeSharedHashTable());
     }
 
     #define function_always_inline __attribute__((always_inline))
@@ -2082,6 +2144,11 @@ namespace DeclAPI {
     inline Value::Value(Array&& array) {
         new(&obj) SharedPtr(std::move(array.obj));
         type = ValueType::Array;
+    }
+
+    inline Value::Value(HashTable&& hash_table) {
+        new(&obj) SharedPtr(std::move(hash_table.obj));
+        type = ValueType::HashTable;
     }
 
     inline Value::Value(StringWrapper&& str_wrapper) {
@@ -2971,6 +3038,26 @@ namespace DeclAPI {
         return ss.str();
     }
 
+}
+
+
+// Hash Table Utilities Requirements | Definitions
+inline std::size_t std::hash<DeclAPI::Value>::operator()(const DeclAPI::Value& v) const noexcept
+{
+    using namespace DeclAPI;
+
+    switch (v.type) {
+        case ValueType::Number: {
+            return std::hash<double>{}(v.num.n);
+        }
+        case ValueType::String: {
+            ObjString* str = obj_cast<ObjString*>(v.obj.get_ptr());
+            return std::hash<std::string>{}(str->str.get_base_string());
+        }
+        default: {
+            throw DeclExceptions::HashingRuntimeException("Hash Error");
+        }
+    }
 }
 
 #endif
