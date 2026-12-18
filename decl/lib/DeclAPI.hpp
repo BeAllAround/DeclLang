@@ -638,6 +638,8 @@ struct MemoryBlock {
     /*
         // Naming Convention Rules:
 
+        // These are used for Implicit/Scalar Conversion to the respective Value
+
         // ObjArray - class that inherits ObjBase
         // Array - class that is a wrapper of the said ObjArray -> SharedArray (makeSharedArray)
 
@@ -713,6 +715,7 @@ struct MemoryBlock {
         };
         */
 
+        // These are used for Implicit/Scalar Conversion to the respective Value
         DEFINE_OBJ_WRAPPER(StringWrapper)
         DEFINE_OBJ_WRAPPER(Array)
         DEFINE_OBJ_WRAPPER(HashTable)
