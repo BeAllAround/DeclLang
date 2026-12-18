@@ -557,7 +557,19 @@ namespace ByteCodeEval {
 
             }
             case ValueType::HashTable: {
-                break;
+                ObjHashTable* obj_hash_table = obj_cast<ObjHashTable*>(value.obj.get_ptr());
+
+                MemberFunctions::offset_table& hash_table_members = obj_hash_table->context->member_functions.hash_table_members;
+
+                MemberFunctions::offset_table::iterator entry = hash_table_members.find(member_offset);
+
+                if(entry != hash_table_members.end()) {
+                    return FunctionBind(value.obj, entry->second);
+                }
+
+                // TODO: THROW message?
+                // return FunctionBind();
+                return Null();
             }
             case ValueType::Namespace: {
                 ObjNamespace* _namespace = obj_cast<ObjNamespace*>(value.obj.get_ptr());
@@ -587,6 +599,20 @@ namespace ByteCodeEval {
         ValueType t = value.type;
 
         switch(t) {
+            case ValueType::String: {
+                if(index.type != ValueType::Number) {
+                    throw RuntimeException("Index not a Number");
+                }
+
+                // TODO: CAST TO SIZE_T ?
+                size_t index_num = index.num.n;
+
+                ObjString* obj_string = obj_cast<ObjString*>(value.obj.get_ptr());
+
+                return obj_string->context->makeString(
+                    String(obj_string->get_base_string()[index_num])
+                );
+            }
             case ValueType::Array: {
                 ObjArray* obj_arr = obj_cast<ObjArray*>(value.obj.get_ptr());
 
@@ -602,7 +628,19 @@ namespace ByteCodeEval {
 
             }
             case ValueType::HashTable: {
-                break;
+                ObjHashTable* obj_hash_table = obj_cast<ObjHashTable*>(value.obj.get_ptr());
+
+                /*
+                // TODO:
+                if(index.type != ValueType::Number) {
+                    throw RuntimeException("This type is NOT hashable.");
+                }
+                */
+
+                
+                Value value_stored = obj_hash_table->get_value(index);
+
+                return value_stored;
             }
             default: {
                 // TODO: THROW message
@@ -660,6 +698,22 @@ namespace ByteCodeEval {
                 obj_arr->arr[index_num] = to_store;
 
                 return to_store;
+            }
+
+            case ValueType::HashTable: {
+                ObjHashTable* obj_hash_table = obj_cast<ObjHashTable*>(value.obj.get_ptr());
+
+                /*
+                TODO:
+                if(index.type != ValueType::Number) {
+                    throw RuntimeException("This type is NOT hashable.");
+                }
+                */
+
+                
+                Value value_stored = obj_hash_table->insert(index, to_store);
+
+                return value_stored;
             }
             default: {
                 // TODO: throw exception or assert?
@@ -2183,8 +2237,8 @@ namespace ByteCodeEval {
                 );
 
                 // START: Stack Trace
-                std::cout << runtime_scope.instruction->ast_node->token.to_string() << std::endl;
-                std::cout << (func_vm_frame.current_bytecode_pos-1)->to_string_readable() << std::endl;
+                // std::cout << runtime_scope.instruction->ast_node->token.to_string() << std::endl;
+                // std::cout << (func_vm_frame.current_bytecode_pos-1)->to_string_readable() << std::endl;
                 // END: Stack Trace
 
                 // Pop the function VM frame
@@ -2212,7 +2266,7 @@ namespace ByteCodeEval {
                 );
 
                 // Used for stack trace
-                std::cout << (main_vm_frame.current_bytecode_pos-1)->to_string_readable() << std::endl;
+                // std::cout << (main_vm_frame.current_bytecode_pos-1)->to_string_readable() << std::endl;
 
                 ASTNode* ast_node = (main_vm_frame.current_bytecode_pos-1)->ast_node;
                 
@@ -2220,7 +2274,8 @@ namespace ByteCodeEval {
                     ast_node != nullptr
                 );
 
-                std::cout << "Uncaught exception at: " << ast_node->token.get_loc() << std::endl;
+                // Used for stack trace
+                // std::cout << "Uncaught exception at: " << ast_node->token.get_loc() << std::endl;
 
 
                 // Pop the top-level (main) frame

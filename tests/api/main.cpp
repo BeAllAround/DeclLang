@@ -318,6 +318,40 @@ make: *** [Makefile:11: run_api_tests] Error 1
 
         }
 
+        TEST_BLOCK("DeclAPI SharedPtr Basic Test | SharedPtr Moved with the Reference Count")
+        {
+
+            {
+                SharedPtr arr = main_context->makeSharedArray();
+
+                SharedPtr arr1 = std::move(arr);
+
+                assertm(
+                    "SharedReference Moved with the Reference Count",
+                    arr.get_ptr() == nullptr &&
+                    arr1.get_ptr() != nullptr &&
+                    arr1.get_ptr()->ref_count() == 1
+                );
+
+
+                ObjArray* arr1_ptr = obj_cast<ObjArray*>(arr1.get_ptr());
+
+                for(num_type i = 0; i < 10; i++) {
+                    arr1_ptr->push(makeNumber(i));
+                }
+
+                assertm("ObjArray:: Context ATTACHED", arr1_ptr->context != nullptr);
+
+                for(num_type i = 0; i < 10; i++) {
+                    // std::cout << arr_ptr->at(size_t(i)).get_num().n  << std::endl;
+                    assertm("Array::at Sanity Check", arr1_ptr->at(size_t(i)).get_num().n == i);
+                }
+
+            }
+
+
+        }
+
         TEST_BLOCK("DeclAPI SharedPtr Basic Test | Self Referencing")
         {
         
@@ -2638,18 +2672,27 @@ make: *** [Makefile:11: run_api_tests] Error 1
 
                 assertm("Value Array::Context ATTACHED", table_ptr->context != nullptr);
 
-                /*
-                for(num_type i = 0; i < 10; i++) {
-                    arr_ptr->arr.push_back(makeNumber(i));
-                }
 
-                assertm("Array::size Sanity Check", arr_ptr->arr.size() == 10);
+                assertm("Get the Value stored", 
+                    table_ptr->get_value(makeNumber(10)) == makeNumber(1)
+                );
 
-                for(num_type i = 0; i < 10; i++) {
-                    // std::cout << arr_ptr->at(size_t(i)).get_num().n  << std::endl;
-                    assertm("Array::at Sanity Check", arr_ptr->arr.at(size_t(i)).get_num().n == i);
-                }
-                */
+                assertm("Non-existed Value is Null and NOT inserted", 
+                    table_ptr->get_value(makeNumber(0)) == makeNull()
+                );
+
+                assertm("Non-existed MUST NOT inserted", 
+                    table_ptr->size() == 1
+                );
+
+                table_ptr->insert(makeNumber(11), makeNumber(12));
+
+                std::string table_as_str = ValueToStdString(table);
+
+                assertm("Hash Table Matches", 
+                    table_as_str == "{10: 1, 11: 12}"
+                );
+
 
             }
 

@@ -55,7 +55,6 @@ namespace ByteCodeGenerator {
 
 
 namespace DeclExceptions {
-/*
     // OK TOO. However, we won't use this as we always catch in Decl so we don't need to inherit from the built-in std::exception
     class Exception : public std::exception {
         public:
@@ -74,8 +73,8 @@ namespace DeclExceptions {
         }
 
     };
-*/
 
+/*
     class Exception {
         public:
 
@@ -91,6 +90,8 @@ namespace DeclExceptions {
         const char* what() const noexcept {
             return message.c_str();
         }
+    };
+*/
 
 /*
         TODO: IF NEEDED:
@@ -102,10 +103,6 @@ namespace DeclExceptions {
         }
 
 */
-
-    };
-
-
 
     class RuntimeException : public Exception {
 
@@ -201,7 +198,7 @@ namespace DeclAPI
             // ref_c = 0;
         }
 
-        RefCount(RefCount&& other) : ref_c{other.ref_c} {
+        RefCount(RefCount&& other) noexcept : ref_c{other.ref_c} {
             // Swap, essentially
             other.ref_c = 0;
         }
@@ -257,7 +254,7 @@ namespace DeclAPI
         SharedPtr() = default;
 
 
-        SharedPtr(SharedPtr&& other) : ptr{other.ptr} {
+        SharedPtr(SharedPtr&& other) noexcept : ptr{other.ptr} {
             // Swap, essentially
             other.ptr = nullptr;
         }
@@ -300,7 +297,7 @@ namespace DeclAPI
 
         }
 
-        SharedPtr& operator=(SharedPtr&& other) {
+        SharedPtr& operator=(SharedPtr&& other) noexcept {
 
             // NOTE: MIGHT NOT NEEDED SINCE DECL WON'T ALLOW, AT COMPILE TIME: RVALUE = RVALUE, ONLY LVALUE = RVALUE e.g. makeArray() = makeArray()
             // NOTE: STOPPED BY THE COMPILER ANYWAY
@@ -626,10 +623,12 @@ struct MemoryBlock {
 
         String() = default;
 
+        String(const char c) : _str{c} {};
+
         String(std::string&& str) : _str{std::move(str)} {};
         String(const std::string& str) : _str{str} {};
 
-        const std::string& get_base_string() {
+        const std::string& get_base_string() const {
             return _str;
         }
 
@@ -653,7 +652,7 @@ struct MemoryBlock {
             public: \
             SharedPtr obj; \
             CLASS() {} \
-            CLASS(SharedPtr&& shared_obj) : obj{std::move(shared_obj)} {} \
+            CLASS(SharedPtr&& shared_obj) noexcept : obj{std::move(shared_obj)} {} \
             CLASS(const SharedPtr& shared_obj) : obj{shared_obj} {} \
             CLASS(CLASS&& other) { \
                 *this = std::move(other); \
@@ -665,7 +664,7 @@ struct MemoryBlock {
                 obj = other.obj; \
                 return *this; \
             } \
-            CLASS& operator=(CLASS&& other) { \
+            CLASS& operator=(CLASS&& other) noexcept { \
                 obj = std::move(other.obj); \
                 return *this; \
             } \
@@ -1024,6 +1023,8 @@ struct MemoryBlock {
 
     Value printValueLn(OsStream&, const Value&);
 
+    std::string ValueToStdString(const Value&);
+
 
 
     inline Value FunctionBind::invoke(const char* message, func_args args) const {
@@ -1057,6 +1058,12 @@ struct MemoryBlock {
         Value push(const Value& item) {
             arr.push_back(item);
             return makeNull(); // return null;
+        }
+
+        Value pop() {
+            Value pop_and_return_val = std::move(arr.back());
+            arr.pop_back();
+            return pop_and_return_val;
         }
 
 
@@ -1133,6 +1140,23 @@ struct MemoryBlock {
                 return hash_table[key] = value;
             }
 
+            Value get_value(const Value& key) {
+                hash_table_container::iterator found = hash_table.find(key);
+
+                // Making sure it does not insert a default-constructed entry whenever the key does not exist.
+                // This is the case because these are two entirely separate operations in order to avoid double lookup problem and creating an in-memory place holder entry, that is non-existent.
+                // This is a widely known issue of C++ operator[] for hash table implementations
+                if(found != hash_table.end()) {
+                    return found->second;
+                }
+
+                return makeNull();
+            }
+
+            size_t size() {
+                return hash_table.size();
+            }
+
 
             ~ObjHashTable() {
 
@@ -1150,6 +1174,11 @@ struct MemoryBlock {
 
         ObjString(const String& _str) : str{_str} {}
         ObjString(String&& _str) : str{std::move(_str)} {}
+
+
+       const std::string& get_base_string() const {
+            return str.get_base_string();
+        }
 
 
         ~ObjString() {
@@ -1261,6 +1290,7 @@ struct MemoryBlock {
     // - Ids: the hash table of a scope (variable lookup)
     // - Members: the hash table within an object instance or the attached context
     using offset_symbol_lookup_table = hash_map<std::string, size_t>;
+    using offset_symbol_to_str_lookup_table = hash_map<size_t, std::string>;
     // using offset_symbol_lookup_table = std::unordered_map<std::string, size_t>;
 
     template<class _CustomMemoryManagement = CustomMemoryManagement>
@@ -1315,6 +1345,7 @@ struct MemoryBlock {
         DataSegment data_segment;
         MemberFunctions member_functions;
         offset_symbol_lookup_table offset_table;
+        offset_symbol_to_str_lookup_table offset_key_table;
         size_t hash_incremental {1}; // USE 0 AS THE NON-EXISTENT ITEM FOR THE OFFSET TABLE
 
         _Context() {
@@ -1359,6 +1390,7 @@ struct MemoryBlock {
 
             // INSERT IF NOT PRESENT
             if(entry == offset_table.end()) {
+                offset_key_table[hash_incremental] = sym;
                 return (offset_table[sym] = hash_incremental++);
             }
 
@@ -1744,6 +1776,15 @@ make: *** [Makefile:22: run_api_tests] Error 1
             return arr;
         }
 
+        Value create_hash_table(ObjFunction* _this, func_args args) {
+            if(args.size() != 0) {
+                throw RuntimeException("This function cannot accept more than 1 argument.");
+            }
+
+            Value hash_table = _this->context->makeHashTable();
+
+            return hash_table;
+        }
 
         Value function_that_throws(ObjFunction* _this, func_args args) {
 
@@ -1773,7 +1814,9 @@ make: *** [Makefile:22: run_api_tests] Error 1
                 return _this->context->makeString(String(std::to_string(value.num.n)));
             }
 
-            return _this->context->makeString(String());
+            return _this->context->makeString(String(
+                ValueToStdString(value)
+            ));
         }
 
     }
@@ -1793,6 +1836,65 @@ make: *** [Makefile:22: run_api_tests] Error 1
 
             return arr->push(item);
 
+        }
+
+        Value array_pop(const char* message, ObjBase* obj_base, func_args args) {
+            if(args.size() != 0) {
+                // TODO: THROW message
+                assert(1);
+            }
+
+            ObjArray* arr = obj_cast<ObjArray*>(obj_base);
+
+            if(arr->size() == 0) {
+                throw RuntimeException("Nothing to pop!");
+            }
+
+
+            return arr->pop();
+        }
+
+        Value array_size(const char* message, ObjBase* obj_base, func_args args) {
+            if(args.size() != 0) {
+                // TODO: THROW message
+                assert(1);
+            }
+            ObjArray* arr = obj_cast<ObjArray*>(obj_base);
+
+            // TODO: SIZE_T TYPE FOR THE VALUE CLASS
+            return makeNumber(arr->size());
+        }
+
+        Value hash_table_entries(const char* message, ObjBase* obj_base, func_args args) {
+            if(args.size() != 0) {
+                // TODO: THROW message
+                assert(args.size() == 1);
+            }
+
+
+            Value entries = obj_base->context->makeArray();
+            ObjArray* raw_entries = obj_cast<ObjArray*>(entries.obj.get_ptr());
+            ObjHashTable* obj_hash_table = obj_cast<ObjHashTable*>(obj_base);
+
+            const hash_table_container& hash_table = obj_hash_table->hash_table;
+
+            for(auto start = hash_table.begin(); start != hash_table.end(); start++) {
+                Value entry = obj_base->context->makeArray();
+                ObjArray* raw_entry = obj_cast<ObjArray*>(entry.obj.get_ptr());
+
+                raw_entry->push(
+                    start->first
+                );
+                raw_entry->push(
+                    start->second
+                );
+
+                raw_entries->push(entry);
+
+            }
+
+
+            return entries;
         }
 
         // DEPRICATED: Making strings OPERATIONS immutable for Decl Design Reasons
@@ -1833,7 +1935,9 @@ make: *** [Makefile:22: run_api_tests] Error 1
             upper_str.reserve(_str.length());
 
             for (char c : _str) {
-                upper_str += static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+                upper_str += static_cast<char>(
+                    std::toupper(static_cast<unsigned char>(c))
+                );
             }
 
             return str->context->makeString(String(
@@ -1871,6 +1975,7 @@ make: *** [Makefile:22: run_api_tests] Error 1
 
         #define ASSIGN_ARRAY_MEMBER(member_symbol, value) context->member_functions.array_members[cacl_member_offset(member_symbol)] = value
         #define ASSIGN_STRING_MEMBER(member_symbol, value) context->member_functions.string_members[cacl_member_offset(member_symbol)] = value
+        #define ASSIGN_HASH_TABLE_MEMBER(member_symbol, value) context->member_functions.hash_table_members[cacl_member_offset(member_symbol)] = value
 
 
         // ADDING THE BUILT-IN SYMBOLS. The hash_incremental just keeps incrementing for the new symbols at compile time.
@@ -1888,9 +1993,18 @@ make: *** [Makefile:22: run_api_tests] Error 1
         );
 
         ASSIGN_ARRAY_MEMBER(
-            // MemberSymbols::_push,
             push_sym_offset,
             MemberFunctionPointers::array_push
+        );
+
+        ASSIGN_ARRAY_MEMBER(
+            context->insert_if_not_and_get_symbol_offset("pop"),
+            MemberFunctionPointers::array_pop
+        );
+
+        ASSIGN_ARRAY_MEMBER(
+            context->insert_if_not_and_get_symbol_offset("size"),
+            MemberFunctionPointers::array_size
         );
 
         ASSIGN_STRING_MEMBER(
@@ -1908,9 +2022,13 @@ make: *** [Makefile:22: run_api_tests] Error 1
             MemberFunctionPointers::string_length
         );
 
+        ASSIGN_HASH_TABLE_MEMBER(
+            context->insert_if_not_and_get_symbol_offset("entries"),
+            MemberFunctionPointers::hash_table_entries
+        );
+
         context->initialized = true;
 
-        #undef ASSIGN_ARRAY_MEMBER 
 
     }
 
@@ -1954,6 +2072,10 @@ make: *** [Makefile:22: run_api_tests] Error 1
             context->makeSharedFunction(NamespaceFunctions::create_array)
         );
 
+        builtins.add_func(
+            "hash_table",
+            context->makeSharedFunction(NamespaceFunctions::create_hash_table)
+        );
         // END: FUNCTIONS
 
         // START: Sys namespace
@@ -2030,6 +2152,13 @@ make: *** [Makefile:22: run_api_tests] Error 1
             context->insert_if_not_and_get_symbol_offset("array"),
             obj_cast<ObjFunction*>(
                 builtins.get_func("array").get_ptr()
+            )
+        );
+
+        builtins.add_sym(
+            context->insert_if_not_and_get_symbol_offset("hash_table"),
+            obj_cast<ObjFunction*>(
+                builtins.get_func("hash_table").get_ptr()
             )
         );
 
@@ -2235,7 +2364,9 @@ namespace DeclAPI {
                 );
                 break;
             }
-            case ValueType::Array: case ValueType::HashTable: case ValueType::Namespace: {
+            case ValueType::Array:
+            case ValueType::HashTable:
+            case ValueType::Namespace: {
                new(&obj) SharedPtr(lvalue.obj);
                break;
             }
@@ -2590,6 +2721,37 @@ namespace DeclAPI {
 
     }
     // END: OPTIMIZATIONS
+
+
+    // Hashable Types: Boolean, Number, String
+    bool Value::operator==(const Value& value) const {
+
+        if(this->type != value.type) {
+            return false;
+        }
+
+        if(this->type == ValueType::Number) {
+            return this->num.n == value.num.n;
+        }
+
+        if(this->type == ValueType::Boolean) {
+            return this->get_boolean()._bool == value.get_boolean()._bool;
+        }
+
+        if(this->type == ValueType::String) {
+            ObjString* str_a = obj_cast<ObjString*>(this->obj.get_ptr());
+            ObjString* str_b = obj_cast<ObjString*>(value.obj.get_ptr());
+
+            return str_a->str.get_base_string() == str_b->str.get_base_string();
+        }
+
+        if(this->type == value.type) {
+            return true;
+        }
+
+        return false;
+
+    }
 
 
     // CRITICAL FOR PUSHING VARIABLES ONTO THE STACK MACHINE VIA: LoadVar - In particular, this is about the strings creating another copy of themselves by default via Value(const Value&) 
@@ -2972,6 +3134,34 @@ namespace DeclAPI {
 
                 break;
             }
+
+            case ValueType::HashTable: {
+                ObjHashTable* obj_hash_table = obj_cast<ObjHashTable*>(value.obj.get_ptr());
+
+                const hash_table_container& hash_table = obj_hash_table->hash_table;
+
+                size_t i = 0;
+                O << '{';
+
+                for(auto start = hash_table.begin(); start != hash_table.end(); start++) {
+
+                    printValue(O, start->first, true);
+                    O << ": ";
+                    printValue(O, start->second, true);
+
+                    if(i < hash_table.size() - 1) {
+                        O << ", ";
+                    }
+
+                    i++;
+
+                }
+
+                O << '}';
+
+                break;
+
+            }
             case ValueType::Namespace: {
                 ObjNamespace* obj_namespace = obj_cast<ObjNamespace*>(value.obj.get_ptr());
                 O << '<';
@@ -3049,7 +3239,11 @@ inline std::size_t std::hash<DeclAPI::Value>::operator()(const DeclAPI::Value& v
 {
     using namespace DeclAPI;
 
+    // Hashable Types: Boolean, Number, String
     switch (v.type) {
+        case ValueType::Boolean: {
+            return std::hash<bool>{}(v.boolean._bool);
+        }
         case ValueType::Number: {
             return std::hash<double>{}(v.num.n);
         }
@@ -3058,9 +3252,14 @@ inline std::size_t std::hash<DeclAPI::Value>::operator()(const DeclAPI::Value& v
             return std::hash<std::string>{}(str->str.get_base_string());
         }
         default: {
-            throw DeclExceptions::HashingRuntimeException("Hash Error");
+            break;
         }
+
     }
+
+    // TODO: Throw an exception somehow?
+
+    return 0;
 }
 
 #endif

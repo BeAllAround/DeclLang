@@ -8,20 +8,19 @@ function array(...args) {
 */
 
 let source = `
-    decl arr = array(0)
+    func boom() { throw 1 }
 
-    decl arr1 = array(0)
+    decl i = 0
 
-    arr[0] = arr1
+    while (i < 10) {
+      try {
+        i = i + 1
+        array(1, boom())
+      } catch(e) {
+      }
+    }
 
-    decl b = 1
-    decl c = 1;
-
-    (b && c) && (((b = arr)[0])[0] = 33)
-
-
-
-    arr[0]
+    i
 `;
 
 

@@ -56,55 +56,6 @@ void displayByteCode(ProgramSegment& program_segment) {
 
 }
 
-bool compareValues(const Value& left, const Value& right) {
-    if(left.type != right.type) {
-        return false;
-    }
-
-    // At this point, left.type == right.type already match
-    if(left.type == ValueType::Number) {
-        return left.get_num().n == right.get_num().n;
-    }
-
-    if(left.type == ValueType::Boolean) {
-      return left.get_boolean()._bool == right.get_boolean()._bool;
-    }
-
-    if(left.type == ValueType::Namespace) {
-        ObjNamespace* namespace_a =  obj_cast<ObjNamespace*>(left.obj.get_ptr());
-        ObjNamespace* namespace_b =  obj_cast<ObjNamespace*>(right.obj.get_ptr());
-
-        return namespace_a == namespace_b;
-    }
-
-    if(left.type == ValueType::Array) {
-        ObjArray* array_a =  obj_cast<ObjArray*>(left.obj.get_ptr());
-        ObjArray* array_b =  obj_cast<ObjArray*>(right.obj.get_ptr());
-
-        if(array_a->size() != array_b->size()) {
-          return false;
-        }
-
-        for(size_t i = 0; i < array_a->size(); i++) {
-
-          if(!compareValues(array_a->at(i), array_b->at(i))) {
-            return false;
-          }
-
-        }
-
-        return true;
-    }
-
-    if(left.type == ValueType::Function) {
-        ObjFunction* function_a = left.func;
-        ObjFunction* function_b = right.func;
-
-        return function_a == function_b;
-    }
-
-    return left.type == right.type;
-}
 
 void runProgram(const std::string& source_code, int argc, char **argv) {
     /* SETTING UP CONTEXT */                                                  
@@ -202,6 +153,8 @@ void runProgram(const std::string& source_code, int argc, char **argv) {
 
       virtual_machine.clear_main_program();
     } else {
+        std::cout << "Your program threw an exception." << std::endl;
+        // TODO: Print out the stack trace
         assertm("Virtual Machine must throw",
             virtual_machine.is_thrown == true 
         );
@@ -247,6 +200,7 @@ int main(int argc, char **argv) {
     runProgram(content01, argc, argv);
 
   } catch (const std::exception& e) {
+    std::cout << "Decl.cpp caught std::exception." << std::endl;
     std::cerr << e.what() << '\n';
   }
 

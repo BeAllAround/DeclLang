@@ -60,17 +60,17 @@ n.b = namespace()
 
 // sys.stdout(my_func)
 
-decl i = 0
+// decl i = 0
 
-decl start = sys.get_clock()
+// decl start = sys.get_clock()
 
-while(i < 1000000) {
-  i = i + 1
-}
+// while(i < 1000000) {
+//  i = i + 1
+// }
 
-decl end = sys.get_clock()
+// decl end = sys.get_clock()
 
-sys.stdout( array("END TIME: ", (end - start) / 1000000) )
+// sys.stdout( array("END TIME: ", (end - start) / 1000000) )
 
 
 
@@ -91,6 +91,41 @@ sys.stdout(to_str(i), to_str(sys.get_clock()))
 func str_func(a) {
   return to_str()
 }
+
+
+decl combinations = array()
+
+decl letters = "abc"
+
+decl i = 0
+
+while( i < letters.length() ) {
+
+  // combinations.push(
+  sys.stdout(
+    letters[i]
+  )
+  // )
+
+  decl ii = 0
+
+  while( ii < letters.length() ) {
+
+    // combinations.push(
+    sys.stdout(
+        letters[i] + letters[ii]
+    )
+    // )
+
+
+    ii = ii + 1
+  }
+
+  i = i + 1
+}
+
+
+sys.stdout(combinations.pop(), combinations)
 
 
 

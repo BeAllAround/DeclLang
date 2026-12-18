@@ -51,7 +51,7 @@ bool compareValues(const Value& left, const Value& right) {
         ObjString* str_a =  obj_cast<ObjString*>(left.obj.get_ptr());
         ObjString* str_b =  obj_cast<ObjString*>(right.obj.get_ptr());
 
-        return str_a->str.get_base_string() == str_b->str.get_base_string();
+        return str_a->get_base_string() == str_b->get_base_string();
     }
 
     if(left.type == ValueType::Namespace) {
@@ -723,6 +723,38 @@ TEST_BLOCK("Nested Calls") {
 
     log
   )", make_arr({num(33)}), compareValues);
+
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    func boom() { throw 1 }
+
+    decl i = 0
+
+    while (i < 10) {
+      i = i + 1
+      try {
+        array(1, boom())
+      } catch(e) {
+      }
+    }
+
+    i
+  )", num(10), compareValues);
+
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    func boom() { throw 1 }
+
+    decl i = 0
+
+    while (i < 10) {
+      try {
+        i = i + 1
+        array(1, boom())
+      } catch(e) {
+      }
+    }
+
+    i
+  )", num(10), compareValues);
 
   // Throw in an inner argument: later arguments and outer calls never run
   // Stack cleared #112 issue:)
@@ -3441,6 +3473,13 @@ TEST_BLOCK("Function Arguments | Left To Right") {
       a.length()
     )", makeNumber(3), compareValues);
 
+    // String Subscript OK
+    TEST_DECL_PROGRAM_AND_COMPARE(R"(
+      decl a = "aaa"
+
+      a[0]
+    )", make_str("a"), compareValues);
+
   }
 
 TEST_BLOCK("String Values | (Copy) Semantics") {
@@ -3469,6 +3508,41 @@ TEST_BLOCK("String Values | (Copy) Semantics") {
 
     join("x", join("y", "z"))
   )", make_str("xyz"), compareValues);
+
+  // String + While Loop | BruteForce Light Stress Test
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+decl combinations = array()
+
+decl letters = "abc"
+
+decl i = 0
+
+while( i < letters.length() ) {
+
+  combinations.push(
+    letters[i]
+  )
+
+  decl ii = 0
+
+  while( ii < letters.length() ) {
+
+    combinations.push(
+        letters[i] + letters[ii]
+    )
+
+    ii = ii + 1
+  }
+
+  i = i + 1
+}
+  combinations
+  )", make_arr({
+    make_str("a"), make_str("aa"), make_str("ab"), make_str("ac"),
+    make_str("b"), make_str("ba"), make_str("bb"), make_str("bc"),
+    make_str("c"), make_str("ca"), make_str("cb"), make_str("cc"),
+  }), compareValues);
+
 
   // a string as a thrown value
   TEST_DECL_PROGRAM_AND_COMPARE(R"(
@@ -3960,7 +4034,7 @@ TEST_BLOCK("Reference Counting | Move Hazards") {
     o.arr = array()
 
     decl p = o.arr.push
-    o = 0
+    o = 0 // Ref Count of the o namespace drops to zero and it cleans up all of its member
 
     p(1)
     p(2)
@@ -3971,6 +4045,323 @@ TEST_BLOCK("Reference Counting | Move Hazards") {
 
 
 }
+
+    TEST_BLOCK("Hash Table Tests") {
+
+      TEST_DECL_PROGRAM_AND_COMPARE(R"(
+        decl table = hash_table()
+
+        table[0] = 100
+
+
+        to_str(table)
+      )", make_str(R"({0: 100})"), compareValues);
+
+
+      // Array preserved in the hash table lookup
+      TEST_DECL_PROGRAM_AND_COMPARE(R"(
+        decl table = hash_table()
+
+        table[0] = array(0)
+
+        table[0][0] = 10
+
+
+        to_str(table)
+      )", make_str(R"({0: [10]})"), compareValues);
+
+      // Strings as Keys
+      TEST_DECL_PROGRAM_AND_COMPARE(R"(
+        decl table = hash_table()
+
+        table["my_arr"] = array(0)
+
+
+        to_str(table)
+      )", make_str(R"({"my_arr": [0]})"), compareValues);
+
+
+      TEST_DECL_PROGRAM_AND_COMPARE(R"(
+        decl table = hash_table()
+
+        table["my_num_0"] = 0
+        table["my_num_1"] = 1
+
+
+        to_str(table.entries())
+      )", make_str(R"([["my_num_0", 0], ["my_num_1", 1]])"), compareValues);
+
+TEST_BLOCK("Hash Table | Keys and Values") {
+
+  // empty table
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    to_str(hash_table())
+  )", make_str(R"({})"), compareValues);
+
+  // overwriting a key replaces the value
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl t = hash_table()
+
+    t["a"] = 1
+    t["a"] = 2
+
+    to_str(t)
+  )", make_str(R"({"a": 2})"), compareValues);
+
+  // a store is an expression that evaluates to the stored value
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl t = hash_table()
+    decl r = (t["a"] = 5)
+
+    array(r, t["a"])
+  )", make_arr({num(5), num(5)}), compareValues);
+
+  // string keys match by contents, not by object identity
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl t = hash_table()
+
+    t["ab"] = 1
+    t["a" + "b"] = 2
+
+    to_str(t)
+  )", make_str(R"({"ab": 2})"), compareValues);
+
+  // a number key and a string key that look alike are different keys
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl t = hash_table()
+
+    t[1] = "num"
+    t["1"] = "str"
+
+    array(t[1], t["1"])
+  )", make_arr({make_str("num"), make_str("str")}), compareValues);
+
+  // many keys: forces rehashing; every key is still found
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl t = hash_table()
+    decl i = 0
+
+    while (i < 1000) {
+      t[i] = i * 2
+      i = i + 1
+    }
+
+    decl sum = 0
+    i = 0
+
+    while (i < 1000) {
+      sum = sum + t[i]
+      i = i + 1
+    }
+
+    sum
+  )", makeNumber(999000), compareValues);
+
+  // strings in values are printed escaped
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl t = hash_table()
+
+    t["k"] = "a\"b"
+
+    to_str(t)
+  )", make_str(R"({"k": "a\"b"})"), compareValues);
+
+  // nested tables
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl t = hash_table()
+
+    t["a"] = hash_table()
+    t["a"]["b"] = 1
+
+    to_str(t)
+  )", make_str(R"({"a": {"b": 1}})"), compareValues);
+}
+
+TEST_BLOCK("Hash Table | Evaluation and Lifetime") {
+
+  // the key expression runs before the value expression, as for arrays
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl t = hash_table()
+    decl i = 0
+
+    t[i = 1] = (i = 2)
+
+    array(i, t[1])
+  )", make_arr({num(2), num(2)}), compareValues);
+
+  // a table passed to a function is shared, like arrays
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    func fill(t) {
+      t["x"] = 1
+    }
+
+    decl t = hash_table()
+
+    fill(t)
+
+    to_str(t)
+  )", make_str(R"({"x": 1})"), compareValues);
+
+  // overwriting a value drops one reference, not the object others still hold
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl arr = array(1)
+    decl t = hash_table()
+
+    t["a"] = arr
+    t["a"] = 0
+
+    array(arr, t["a"])
+  )", make_arr({make_arr({num(1)}), num(0)}), compareValues);
+
+  // a key made from a temporary string is found by an equal string later
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl t = hash_table()
+
+    t["a" + "b"] = 1
+
+    decl k = "ab"
+
+    t[k]
+  )", makeNumber(1), compareValues);
+
+  // a throw while evaluating the value leaves the table unchanged
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    func boom() { throw 1 }
+
+    decl t = hash_table()
+    decl i = 0
+
+    while (i < 100) {
+      i = i + 1
+      try {
+        t["k"] = array(1, boom())
+      } catch(e) {
+      }
+    }
+
+    to_str(t)
+  )", make_str(R"({})"), compareValues);
+}
+
+TEST_BLOCK("Hash Table | Missing Keys") {
+
+  // a missing key gives null
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl t = hash_table()
+
+    t["nope"]
+  )", makeNull(), compareValues);
+
+  // a lookup must not insert the key (the C++ std::unordered_map::operator[] trap)
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl t = hash_table()
+
+    t["a"]
+    t[1]
+    t["a"]
+
+    to_str(t)
+  )", make_str(R"({})"), compareValues);
+
+  // same check on a non-empty table, and through entries()
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl t = hash_table()
+
+    t["a"] = 1
+    t["b"]
+    t[0]
+
+    to_str(t.entries())
+  )", make_str(R"([["a", 1]])"), compareValues);
+
+  // keys of a different type don't match: 1 is not "1", and "a" is not "A"
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl t = hash_table()
+
+    t[1] = "num"
+    t["a"] = "lower"
+
+    array(t["1"], t["A"], t[2])
+  )", make_arr({makeNull(), makeNull(), makeNull()}), compareValues);
+
+  // a missing key can be stored afterwards, and then it is found
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl t = hash_table()
+    decl before = t["a"]
+
+    t["a"] = 7
+
+    array(before, t["a"])
+  )", make_arr({makeNull(), num(7)}), compareValues);
+
+  // the null from a lookup is a normal value, kept in variables and arrays
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl t = hash_table()
+    decl arr = array(t["x"], t["y"])
+    decl n = t["z"]
+
+    array(arr, n)
+  )", make_arr({make_arr({makeNull(), makeNull()}), makeNull()}), compareValues);
+}
+
+    }
+
+    /*
+    // TODO: Move these somewhere else
+    TEST_BLOCK("Heavier Tests") {
+
+TEST_DECL_PROGRAM_AND_COMPARE(R"(
+  decl letters = "abcdefghij"
+  decl out = array()
+  decl i = 0
+
+  while (i < letters.length()) {
+    out.push(letters[i])
+
+    decl ii = 0
+
+    while (ii < letters.length()) {
+      out.push(letters[i] + letters[ii])
+
+      decl iii = 0
+
+      while (iii < letters.length()) {
+        out.push(letters[i] + letters[ii] + letters[iii])
+        iii = iii + 1
+      }
+
+      ii = ii + 1
+    }
+
+    i = i + 1
+  }
+
+  array(out.size(), out[0], out[1], out[2], out[12], out[1109])
+)", make_arr({num(1110), make_str("a"), make_str("aa"), make_str("aaa"),
+              make_str("ab"), make_str("jjj")}), compareValues);
+
+TEST_DECL_PROGRAM_AND_COMPARE(R"(
+  decl n = 0
+  decl i = 0
+
+  while (i < 300) {
+    decl ii = 0
+
+    while (ii < 300) {
+      decl s = "ab" + "cd"
+      n = n + s.length()
+      ii = ii + 1
+    }
+
+    i = i + 1
+  }
+
+  n
+)", makeNumber(360000), compareValues);
+
+
+    }
+    */
 
     std::cout << std::to_string(tests_passed) + " Tests Passed." << std::endl;
 
