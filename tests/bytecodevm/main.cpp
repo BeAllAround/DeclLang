@@ -1967,6 +1967,21 @@ TEST_BLOCK("Member/Attribute Access — Nested & Edge Cases") {
         array(1, 2)
       )", makeNumber(22), compareValues);
 
+      // Unreachable code OK after the throw
+      TEST_DECL_PROGRAM_AND_COMPARE(R"(
+        decl c = 2
+        func func_throw() {
+          throw 22;
+        }
+
+        try {
+          array(func_throw(), c = 10)
+        } catch(e) {
+        }
+
+        c
+      )", makeNumber(2), compareValues);
+
       // Function throws
       TEST_DECL_PROGRAM_AND_COMPARE_THROW(R"(
         func func1(a) {
