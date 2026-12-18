@@ -3443,7 +3443,7 @@ TEST_BLOCK("Function Arguments | Left To Right") {
 
   }
 
-TEST_BLOCK("String Values | Semantics") {
+TEST_BLOCK("String Values | (Copy) Semantics") {
 
   // + builds a new string and leaves both operands alone
   TEST_DECL_PROGRAM_AND_COMPARE(R"(
@@ -3553,6 +3553,32 @@ TEST_BLOCK("Immutable Strings") {
 
     f()
   )", make_str("A"), compareValues);
+
+  // Assignment OK | No Leaks
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl s = "a"
+    decl f = 0
+
+    f = s
+
+    s = "mystr"
+
+    array(f, s)
+  )", make_arr({ make_str("a"), make_str("mystr") }), compareValues);
+
+  // As Part of Array Copy OK
+  // Assignment OK | No Leaks
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl s = "a"
+    decl f = 0
+
+    decl arr = array(s, f)
+
+    s = "bb"
+
+
+    array(arr[0], s)
+  )", make_arr({ make_str("a"), make_str("bb") }), compareValues);
 
   // a bound method on a temporary must keep that string alive
   TEST_DECL_PROGRAM_AND_COMPARE(R"(

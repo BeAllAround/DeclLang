@@ -812,7 +812,8 @@ namespace ByteCodeEval {
 
         assert_dbg(stack.size() != 0);
 
-        Value v = std::move(stack.back()); // Move it first since the pop invokes the destructor
+        // Move it first since the pop invokes the destructor (destroys the value item)
+        Value v = std::move(stack.back());
 
         stack.pop_back();
 
@@ -1821,7 +1822,9 @@ namespace ByteCodeEval {
                                 stack_machine->push(
                                     // Preserve the object pointer/state by reference-counting it
                                     // This is an optimization for Strings
-                                    copyAsReference(def_entry->second)
+                                    copyAsReference(
+                                        def_entry->second
+                                    )
                                 );
                                 break;
                             }
