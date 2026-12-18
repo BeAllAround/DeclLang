@@ -3566,8 +3566,7 @@ TEST_BLOCK("Immutable Strings") {
     array(f, s)
   )", make_arr({ make_str("a"), make_str("mystr") }), compareValues);
 
-  // As Part of Array Copy OK
-  // Assignment OK | No Leaks
+  // As Part of Array Copy OK | No Leaks
   TEST_DECL_PROGRAM_AND_COMPARE(R"(
     decl s = "a"
     decl f = 0
@@ -3579,6 +3578,42 @@ TEST_BLOCK("Immutable Strings") {
 
     array(arr[0], s)
   )", make_arr({ make_str("a"), make_str("bb") }), compareValues);
+
+  // As Function Argument Copy OK | No Leaks
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    func func_str(a) {
+      a = a + "b"
+    }
+
+    decl s = "a"
+
+    func_str(s)
+
+
+    s
+  )", make_str("a"), compareValues);
+
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    func func_str(a) {
+      a = a + "b"
+      return a
+    }
+
+    decl s = "a"
+
+    func_str(s)
+  )", make_str("ab"), compareValues);
+
+  // As Function Argument Copy OK with no reassigning of a | No Leaks
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    func func_str(a) {
+      return a
+    }
+
+    decl s = "a"
+
+    func_str(s)
+  )", make_str("a"), compareValues);
 
   // a bound method on a temporary must keep that string alive
   TEST_DECL_PROGRAM_AND_COMPARE(R"(
@@ -3623,6 +3658,116 @@ TEST_BLOCK("Immutable Strings") {
 
     f() + f()
   )", make_str("abab"), compareValues);
+
+// each push keeps its own snapshot while s is reassigned
+TEST_DECL_PROGRAM_AND_COMPARE(R"(
+  decl s = ""
+  decl keep = array()
+  decl i = 0
+
+  while (i < 3) {
+    s = s + "a"
+    keep.push(s)
+    i = i + 1
+  }
+
+  keep
+)", make_arr({make_str("a"), make_str("aa"), make_str("aaa")}), compareValues);
+
+// self-assignment and overwriting a slot with a value derived from itself
+TEST_DECL_PROGRAM_AND_COMPARE(R"(
+  decl s = "ab"
+  s = s
+
+  decl arr = array("x")
+  arr[0] = arr[0]
+  arr[0] = arr[0] + s
+
+  decl obj = namespace()
+  obj.s = "p"
+  obj.s = obj.s + obj.s
+
+  array(s, arr[0], obj.s)
+)", make_arr({make_str("ab"), make_str("xab"), make_str("pp")}), compareValues);
+
+// a throw drops strings still waiting on the stack, repeated so leaks add up
+TEST_DECL_PROGRAM_AND_COMPARE(R"(
+  func boom() { throw "e" }
+
+  decl i = 0
+  decl caught = ""
+
+  while (i < 100) {
+    i = i + 1
+    try {
+      array("x" + "y", "z" + boom())
+    } catch(e) {
+      caught = e
+    }
+  }
+
+  caught
+)", make_str("e"), compareValues);
+
+// locals holding strings are released on continue and on return from inside a loop
+TEST_DECL_PROGRAM_AND_COMPARE(R"(
+  func f() {
+    decl i = 0
+    while (1) {
+      decl t = "a" + "b"
+      i = i + 1
+      if (i == 3) {
+        return t + "!"
+      }
+      if (i == 1) {
+        continue
+      }
+    }
+  }
+
+  f()
+)", make_str("ab!"), compareValues);
+
+// strings across recursive frames
+TEST_DECL_PROGRAM_AND_COMPARE(R"(
+  func rep(s, n) {
+    if (n == 0) {
+      return ""
+    }
+    return s + rep(s, n - 1)
+  }
+
+  rep("ab", 3)
+)", make_str("ababab"), compareValues);
+
+// equality: prefixes, case, and the empty string
+TEST_DECL_PROGRAM_AND_COMPARE(R"(
+  array("ab" == "abc", "abc" == "ab", "A" == "a", "" == "a")
+)", make_arr({makeBoolean(false), makeBoolean(false), makeBoolean(false), makeBoolean(false)}), compareValues);
+
+/*
+// the cost you were worried about: loading a 1 MB string many times
+// Passes but this test is intended for benchmarking :)
+TEST_DECL_PROGRAM_AND_COMPARE(R"(
+  decl s = "a"
+  decl i = 0
+
+  while (i < 20) {
+    s = s + s
+    i = i + 1
+  }
+
+  decl j = 0
+
+  while (j < 100000) {
+    decl t = s
+    j = j + 1
+  }
+
+  s.length()
+)", makeNumber(1048576), compareValues);
+*/
+
 }
 
     std::cout << std::to_string(tests_passed) + " Tests Passed." << std::endl;

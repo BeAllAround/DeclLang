@@ -754,6 +754,14 @@ namespace ByteCodeEval {
         scope[sym] = value;
       }
 
+      /*
+      // TODO: FOR OPTIMIZATION
+      void insert_def_entry(size_t sym, Value&& value) {
+        // TODO: Is scope.insert more efficient?
+        scope[sym] = std::move(value);
+      }
+      */
+
       scope_table::iterator find(size_t symbol_ref) {
         return scope.find(symbol_ref);
       }
