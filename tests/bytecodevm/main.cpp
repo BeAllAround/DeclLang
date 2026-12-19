@@ -2473,6 +2473,55 @@ TEST_BLOCK("Jumps out of try / loops") {
 
     array(f(1) + f(2), f(3))
   )", make_arr({num(3), num(3)}), compareValues);
+
+
+  // Throws within the conditions of the if/while statements
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    func throws(x) {
+      throw x
+    }
+
+    decl i = 0
+
+    try {
+
+      while(throws(1)) {
+        i = 10 // Unreachable
+      }
+      
+      i = 11 // Unreachable
+
+    } catch(e) {
+      i = e
+    }
+
+    i
+
+  )", num(1), compareValues);
+
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    func throws(x) {
+      throw x
+    }
+
+    decl i = 0
+
+    try {
+
+      if(throws(1)) {
+        i = 10 // Unreachable
+      }
+      
+      i = 11 // Unreachable
+
+    } catch(e) {
+      i = e
+    }
+
+    i
+
+  )", num(1), compareValues);
+
 }
 
 TEST_BLOCK("Frames and operators") {
@@ -2763,8 +2812,8 @@ TEST_BLOCK("Subscript Access/Store — Complex & Edge Cases") {
     arr[0][0] = 40
 
 
-    arr[0]
-  )", make_arr({ num(40) }), compareValues);
+    arr
+  )", make_arr({ make_arr({ num(40) }) }), compareValues);
 
   TEST_DECL_PROGRAM_AND_COMPARE(R"(
     decl arr = array(0)
@@ -4084,6 +4133,18 @@ TEST_BLOCK("Reference Counting | Move Hazards") {
 
         to_str(table)
       )", make_str(R"({0: [10]})"), compareValues);
+
+      // Reference Counting | Nested Hash Table preserved in the hash table lookup
+      TEST_DECL_PROGRAM_AND_COMPARE(R"(
+        decl table = hash_table()
+
+        table[0] = hash_table()
+
+        table[0][0] = 10
+
+
+        to_str(table)
+      )", make_str(R"({0: {0: 10}})"), compareValues);
 
       // Strings as Keys
       TEST_DECL_PROGRAM_AND_COMPARE(R"(

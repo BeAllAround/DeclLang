@@ -8,19 +8,17 @@ function array(...args) {
 */
 
 let source = `
-    func boom() { throw 1 }
-
-    decl i = 0
-
-    while (i < 10) {
-      try {
-        i = i + 1
-        array(1, boom())
-      } catch(e) {
+    func f(x) {
+      while (1) {
+        while (1) {
+          if (1) {
+            return x
+          }
+        }
       }
     }
 
-    i
+    array(f(1) + f(2), f(3))
 `;
 
 
