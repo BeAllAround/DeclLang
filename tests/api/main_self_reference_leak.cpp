@@ -13,6 +13,9 @@
 
 #include <decl/lib/Utility.hpp>
 
+
+// #define DECL_NO_CYCLE_COLLECT
+
 #include <decl/lib/DeclAPI.hpp>
 
 #include <decl/lib/AstParser.hpp>
@@ -23,21 +26,27 @@
 using namespace DeclAPI;
 
 
+// Cycle Collector for circular references for the Reference Counting Implementation
+static CustomMemoryManagement::CycleCollectGuard collect_guard;
+
 
 int main()
 {
-    Context* main_context;
 
     {
+
+
+
+    Context* main_context;
 
     auto shrd_context = makeUniqueContext();
     main_context = obj_cast<Context*>(shrd_context.get());
     setUpContext(main_context);
-    // setUpBuilts(main_context);
-    // assertm("Context Initialized", main_context->initialized == true);
+    setUpBuilts(main_context);
+    assertm("Context Initialized", main_context->initialized == true);
 
     {
-            // Value arr = main_context->makeArray();
+            Value arr = main_context->makeArray();
 
     }
 
@@ -86,7 +95,6 @@ int main()
         }
 
 
-        /*
 
         { // More Complex Example with function binding
 
@@ -136,15 +144,10 @@ int main()
         std::cout << "_n_ptr->ref_count #4: " << _n_ptr->ref_count() << std::endl;
 
         }
-        */
 
     }
 
     }
-
-
-    main_context->cycle_collect();
-
 
 
 

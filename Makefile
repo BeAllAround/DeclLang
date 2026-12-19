@@ -76,5 +76,8 @@ _decl:
 	g++ decl.cpp -o decl.out -I ~/Project -I./ -Wunreachable-code -Wold-style-cast -Wall -Wextra --std=c++11 -O3 && ./decl.out program.decl
 
 
-_main_self_reference_leak:
+_main_self_reference_leak_valgrind:
 	g++ tests/api/main_self_reference_leak.cpp -o out.out -I ~/Project -I./ -Wno-maybe-uninitialized -Wunreachable-code -Wold-style-cast -Wall --std=c++11 -O0 && valgrind -s ./out.out
+
+_main_self_reference_leak_sanitizer:
+	g++ tests/api/main_self_reference_leak.cpp -o out.out -I ~/Project -I./ -Wno-maybe-uninitialized -Wunreachable-code -Wold-style-cast -fsanitize=address,undefined -Wall --std=c++11 -O0 && ./out.out

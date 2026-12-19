@@ -11,11 +11,18 @@
 
 #define DECL_BYTE_CODE_EVAL_DEBUGGING_ENABLED_
 
+// #define DECL_NO_CYCLE_COLLECT
+
 #include <decl/lib/ByteCodeEval.hpp>
 
 
 using namespace ByteCodeEval;
 
+
+#ifndef DECL_NO_CYCLE_COLLECT
+// Cycle Collector for circular references for the Reference Counting Implementation
+static CustomMemoryManagement::CycleCollectGuard collect_guard;
+#endif
 
 
 void displayByteCode(ProgramSegment& program_segment) {
@@ -3037,49 +3044,6 @@ TEST_BLOCK("Reference Counting OK") {
 }
 
 
-/*
-  TEST_BLOCK("Self Referencing | Memory Leak Problem") {
-
-  // However, generally speaking, self referencing objects is considered a bad (programming) practice.
-  // But is is a good practice at the same time for various use cases.
-  // However, there are tradeoffs in Decl: for example, because there is no (periodic or of the like) cycle collector in Decl for the time being, the self-reference (circular) objects are just gonna keep hanging until the program exists and clears them all up.
-
-  // Self-Referencing | Cycle Collector?
-  TEST_DECL_PROGRAM_AND_COMPARE(R"(
-    decl arr = array()
-
-    arr.push(arr)
-
-  )", makeNumber(10), [](const Value&, const Value&) { return true; });
-
-
-
-  // Self-Referencing | Cycle Collector?
-  TEST_DECL_PROGRAM_AND_COMPARE(R"(
-    decl n = namespace()
-
-    n.nn = n
-
-  )", makeNumber(10), [](const Value&, const Value&) { return true; });
-
-  // Function Bind stored in nested structure and called
-  TEST_DECL_PROGRAM_AND_COMPARE(R"(
-    decl arr = array()
-    arr.push(namespace())
-    arr[0].fn = arr.push
-
-
-  )", makeNumber(10), [](const Value&, const Value&) { return true; });
-  // decl _bind = arr.push
-  // n.fn = arr.push
-
-  // decl arr = array()
-  // arr.push(namespace())
-  //  arr[0].fn = arr.push
-
-}
-*/
-
 TEST_BLOCK("Short-circuit | All Truth Combinations") {
 
   // a && b && c
@@ -4438,6 +4402,70 @@ TEST_DECL_PROGRAM_AND_COMPARE(R"(
 
     }
     */
+
+
+
+  TEST_BLOCK("Self Referencing | Memory Leak Problem") {
+
+  // However, generally speaking, self referencing objects is considered a bad (programming) practice.
+  // But is is a good practice at the same time for various use cases.
+  // There are tradeoffs in Decl: for example, because there is no (periodic or of the like) cycle collector in Decl for the time being, the self-reference (circular) objects are just gonna keep hanging until the program exists and clears them all up.
+  // However, this has been resolved by introducing CustomMemoryManagement::CycleCollectGuard. This feature is enabled by default and can be turned off.
+  // The huge downside of this implemention is the fact that your circular references will be alive through the entirety of the program - no matter the scope or frame. They will be cleaned up only after the entire program exists safely.
+
+
+  // Self-Referencing | Cycle Collector?
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl arr = array()
+
+    arr.push(arr)
+    arr.push(arr)
+    arr.push(arr)
+
+    arr.push(namespace())
+
+  )", makeNull(), [](const Value&, const Value&) { return true; });
+
+
+
+  // Self-Referencing | Cycle Collector?
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl n = namespace()
+
+    n.nn = n
+
+  )", makeNull(), [](const Value&, const Value&) { return true; });
+
+  // Function Bind stored in nested structure and called
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl arr = array()
+
+    arr.push(namespace())
+
+    arr[0].fn = arr.push
+
+
+  )", makeNull(), [](const Value&, const Value&) { return true; });
+
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl arr = array()
+
+    decl n = namespace()
+
+    decl _bind = arr.push
+    n.fn = arr.push
+
+    n.fn(1)
+
+    arr
+  )", make_arr({num(1)}), compareValues);
+
+  // decl arr = array()
+  // arr.push(namespace())
+  //  arr[0].fn = arr.push
+
+}
+
 
     std::cout << std::to_string(tests_passed) + " Tests Passed." << std::endl;
 

@@ -223,16 +223,25 @@ namespace DeclAPI
             size_t ref_c {0};
     };
 
+    // NOTE: Would probably like to have next_seq live in the Context but Any Context instance will be cleared up by that point so it will be Invalid Memory Address UB because it will have danging (already released) ObjBase* pointers within its Values and SharedPtrs
+    static std::uint64_t next_seq = 0;
+
     class ObjBase : public RefCount {
 
         public:
 
         Context* context {nullptr};
 
-        // size_t obj_size {0};
-
-
+        #ifdef DECL_NO_CYCLE_COLLECT
         ObjBase() = default;
+        #else
+        std::uint64_t seq {0};
+
+
+        ObjBase() {
+            seq = next_seq++; 
+        }
+        #endif
 
         void attach_context(Context* context) {
             this->context = context;
@@ -351,15 +360,18 @@ namespace DeclAPI
 
     }
 
+    struct MemoryBlock {
+        ObjBase* obj { nullptr };
+        bool marked { false };
 
-    /*
-struct MemoryBlock {
-    ObjBase* obj { nullptr };
-    bool marked { false };
-};
+        MemoryBlock(ObjBase* obj, bool marked) : obj {obj}, marked {marked} {}
+    };
 
-    static ska::flat_hash_map<std::uintptr_t, MemoryBlock> blocks;
-    */
+    // using blocks_map = ska::flat_hash_map<std::uint64_t, MemoryBlock>;
+
+    // By default, std::vector natively supports 64-bit indexing.
+    using blocks_map = std::vector<MemoryBlock>;
+    static blocks_map blocks;
 
     // Empty Class Design by default and by design. However, adding members,etc is OK but that increases the sizeof Context, of course.
     struct CustomMemoryManagement {
@@ -367,6 +379,7 @@ struct MemoryBlock {
         CustomMemoryManagement() = default;
 
 
+        #ifdef DECL_NO_CYCLE_COLLECT
         template<class T, class... Args>
         inline T* custom_new(Args&&... args) const {
             return new T(std::forward<Args>(args)...); // Default
@@ -401,7 +414,6 @@ struct MemoryBlock {
         // This delete is only called when the ref_count reaches zero anyway so we should be fine.
         template<class T>
         inline void custom_delete(T* rawMemory) const {
-
             delete rawMemory; // Default
 
             /*
@@ -413,107 +425,202 @@ struct MemoryBlock {
             */
         }
 
-        /*
+        static void cycle_collect() {
+            assert("Cycle Collector is disabled. Please, rebuild Decl." && 0);
+        }
+
+        #else
+
     template<class T, class... Args>
-    inline T* custom_new(Args&&... args) {
+    inline T* custom_new(Args&&... args) const {
+        // NOTE: T* must be an instance of ObjBase*
+        // ObjBase() { seq = next_seq++; }
         T* obj = new T(std::forward<Args>(args)...);
         // std::cout << "custom_new: " << obj << std::endl;
 
-        MemoryBlock& block = blocks[reinterpret_cast<std::uintptr_t>(obj)];
+        // ObjBase* obj_base = obj_cast<ObjBase*>(obj);
+        // std::uint64_t obj_seq = obj_base->seq;
+
+        // With next_seq++ incrementing, so does the blocks.size() so we can access the object allocated by index (seq). See custom_delete below.
+        blocks.emplace_back(
+            obj_cast<ObjBase*>(obj), // .obj = obj
+            false // .marked = false
+        );
+
+
+        return obj;
+        /*
+        // START: HashTable Implementation
+        T* obj = new T(std::forward<Args>(args)...);
+        // std::cout << "custom_new: " << obj << std::endl;
+
+        ObjBase* obj_base = obj_cast<ObjBase*>(obj);
+
+        std::uint64_t obj_seq = obj_base->seq;
+
+        MemoryBlock& block = blocks[obj_seq];
         block.obj = obj;
         block.marked = false;
 
+
         return obj;
+        // END: HashTable Implementation
+        */
     }
 
     template<class T>
-    inline void custom_delete(T* obj) {
-        auto it = blocks.find(reinterpret_cast<std::uintptr_t>(obj));
-        assert(it != blocks.end());
-        assert(!it->second.marked);
+    inline void custom_delete(T* obj) const {
+        // NOTE: T* must be an instance of ObjBase*
 
-        MemoryBlock& block = blocks[reinterpret_cast<std::uintptr_t>(obj)];
+        ObjBase* obj_base = obj_cast<ObjBase*>(obj);
+        std::uint64_t obj_seq = obj_base->seq;
+
+        // std::cout << obj_seq << std::endl;
+
+        assert(obj_seq < blocks.size());
+
+        MemoryBlock& block = blocks[obj_seq];
 
         block.obj = nullptr;
         block.marked = true;
 
-        // blocks.erase(reinterpret_cast<std::uintptr_t>(obj));
+        delete obj;
+        
+        /*
+        // START: HashTable Implementation
+        ObjBase* obj_base = obj_cast<ObjBase*>(obj);
+        std::uint64_t obj_seq = obj_base->seq;
 
-        // std::cout << "custom_delete: " << obj << std::endl;
+        auto it = blocks.find(obj_seq);
+        assert(it != blocks.end());
+        assert(!it->second.marked);
+
+
+        MemoryBlock& block = it->second;
+
+        block.obj = nullptr;
+        block.marked = true;
+
 
         delete obj;
-        // void* raw = dynamic_cast<void*>(obj);
-        // obj->~T();
-        // ::operator delete(raw);
-    }
+        // END: HashTable Implementation
         */
+    }
 
 
         // There is no (periodic or of the like) cycle collector in Decl for the time being
         // The self-reference (circular) objects are just gonna keep hanging until the program exists and clears them all up by calling this function.
-        void cycle_collect() {
+        static void cycle_collect() {
+            // Destroy objects in allocation order (ascending address), relying on each new
+            // heap allocation having a higher address than the previous one.
+            // Having said that, because getting a higher address IS NOT a guarantee, we are safe to to rely on the ObjBase::seq increment. The order of allocation is solved this way.
+            // Otherwise we get UB, e.g. A (refcount 3) holds a ref to B (refcount 1):
+            // ~A() drops B's refcount to 0 and frees B, so destroying B first results in Invalid Address Access because A ends up with the freed/dangling pointer. Separately, that's also why custom_delete marks it true.
+            // This prevents UB given the following:
+            // A (3) -> B (1):
+            // ~A(0) -> B(0) droped to zero by A, and B is released and marked true
+    
 
-            /*
+            // std::cout << "START: cycle_collect()" << std::endl;
+
             for(auto start = blocks.begin(); start != blocks.end(); start++) {
-                if(!start->second.marked) {
-                    ObjBase* obj = start->second.obj;
-                    assert(obj != nullptr);
+
+                // std::cout << blocks.size() << std::endl;
+                MemoryBlock& block = *start;
+
+                /*
+                if(!block.marked) {
+                    ObjBase* obj = block.obj;
+                    std::cout << "!block.marked: " << (!block.marked) << std::endl;
                     std::cout << "cycle collect obj: " << obj << std::endl;
-                    std::cout << "not marked ref count: " << obj->ref_count() << std::endl;
-                    if(obj->ref_count() != 0) {
+                }
+                continue;
+                */
+                if(!block.marked) {
+                    ObjBase* obj = block.obj;
+                    assert(obj != nullptr);
+            
+                    // std::cout << "cycle collect obj: " << obj << std::endl;
+                    // std::cout << "not marked ref count: " << obj->ref_count() << std::endl;
 
-                        while(obj->ref_count() != 0) {
-                            obj->dec_ref();
-                        }
-
-                        std::cout << "after obj->dec_ref(): " << obj->ref_count() << std::endl;
-
-                        delete obj;
-
-                        // custom_delete<ObjBase>(obj);
-
-                        // obj->~ObjBase();
-
-                        // ::operator delete(obj);
-
+                    // Drop the ref counter of the handing object down to zero
+                    // In order words, do the ~SharedPtr() job here
+                    while(obj->ref_count() != 0) {
+                        obj->dec_ref();
                     }
-                    // delete start->second.obj;
-                }
-            }
-            */
-           /*
-           // Clean up from behind to prevent the "heap-use-after-free in DeclAPI::RefCount::ref_count()" bug
-           std::vector<std::uintptr_t> reversed;
-           // std::stack<ObjBase*> reversed;
 
-           // reversed.reserve(blocks.size());
+                    delete obj;
 
-            for(auto start = blocks.begin(); start != blocks.end(); start++) {
-                if(!start->second.marked) {
-                    reversed.push_back(start->first);
                 }
+
             }
 
-            for (auto it = reversed.rbegin(); it != reversed.rend(); ++it) {
-                ObjBase* obj = reinterpret_cast<ObjBase*>(*it);
+            // std::cout << "END: cycle_collect()" << std::endl;
+    
+    /*
+        // START: HashTable Implementation
+        // Since all highly efficient hash_table implementation insert their keys based on arbitrary, hash-dependent order.
+    std::vector<std::uint64_t> seqs;
+    seqs.reserve(blocks.size());
 
-                std::cout << "DeclAPI.hpp cleanup obj: " << obj << " ref_count: " << obj->ref_count() << std::endl;
+    for (const auto& kv : blocks) {
+        seqs.push_back(kv.first);
+    }
 
-                while(obj->ref_count() != 0) {
-                    obj->dec_ref();
-                }
-                if(obj->ref_count() == 0) {
-                    // delete obj;
-                    ::operator delete (obj);
-                    // custom_delete<ObjBase>(obj);
+    // Sort by ascending. However, this is already the default so it will inline the sorting function. But the C++ compiler inlines a lambda if passed explicitly as an in-place expression.
+    std::sort(seqs.begin(), seqs.end(), [](std::uint64_t a, std::uint64_t b) -> bool { return a < b; });
+    // In reverse for testing my understanding of the issue : Freed/Dangling Pointers with Invalid addresses issue
+    // std::sort(keys.begin(), keys.end(), std::greater<std::uintptr_t>());
 
-                }
-                // return;
+    for (const auto& seq : seqs) {
+        MemoryBlock& block = blocks[seq];
+
+        std::cout << seq << " marked: " << block.marked << '\n';
+
+        if(!block.marked) {
+            ObjBase* obj = block.obj;
+            assert(obj != nullptr);
+            
+            std::cout << "cycle collect obj: " << obj << std::endl;
+            std::cout << "not marked ref count: " << obj->ref_count() << std::endl;
+
+            // Drop the ref counter of the handing object to zero
+            // In order words, do the ~SharedPtr() job here
+            while(obj->ref_count() != 0) {
+                obj->dec_ref();
             }
-           */
+
+            delete obj;
+            // ::operator delete(obj);
+
+        }
+
+    }
+    // END: HashTable Implementation
+    */
 
 
         }
+
+        // Cycle Collector for circular references for the Reference Counting Implementation
+        // Should be declared BEFORE Context since C++ RAII invokes destructors in the reverse order of which the variable are declared.
+        // It is recommended that this defined at the TOP level of the main function or, better, the global top level.
+        // static CycleCollectGuard collect_guard;
+        struct CycleCollectGuard {
+
+            void(*cycle_collect)() {nullptr};
+
+            CycleCollectGuard() {
+                cycle_collect = CustomMemoryManagement::cycle_collect;
+            }
+
+            ~CycleCollectGuard() {
+                cycle_collect();
+            }
+        };
+
+
+        #endif
 
     };
 

@@ -22,6 +22,9 @@
 
 using namespace DeclAPI;
 
+// Cycle Collector for circular references for the Reference Counting Implementation
+static CustomMemoryManagement::CycleCollectGuard collect_guard;
+
 
 Value foo_num(ObjFunction* _this, func_args args) {
 
@@ -273,7 +276,7 @@ make: *** [Makefile:11: run_api_tests] Error 1
                     arr_ptr->ref_count() == 0
                 );
 
-                delete arr_ptr;
+                main_context->custom_delete(arr_ptr);
             }
 
             {
@@ -284,7 +287,7 @@ make: *** [Makefile:11: run_api_tests] Error 1
                     str_ptr->ref_count() == 0
                 );
 
-                delete str_ptr;
+                main_context->custom_delete(str_ptr);
             }
         }
 
@@ -2565,98 +2568,6 @@ make: *** [Makefile:11: run_api_tests] Error 1
     }
      
 
-    /*
-    // The self-referencing (or cyclic reference) problem happens when an object holds a strong reference to itself—directly or indirectly through a chain of objects—so its reference count never drops to zero and it leaks memory.
-    TEST_BLOCK("Bug | the (circular) self referencing: Cycle Collector") {
-        {
-
-        ObjArray* _arr_ptr;
-
-        {
-            Value arr = main_context->makeArray();
-
-
-            assert(
-                arr.type == ValueType::Array
-            );
-
-            ObjArray* arr_ptr = arr._cast_array_ptr();
-
-            _arr_ptr = arr_ptr;
-
-
-            // Self Reference
-            arr_ptr->push(
-                arr
-            );
-
-            std::cout << "_arr_ptr->ref_count #1: " << _arr_ptr->ref_count() << std::endl;
-
-            std::cout << "---------------------------------" << std::endl;
-
-        } // End of Scope Lifetime
-
-        std::cout << "_arr_ptr->ref_count #2: " << _arr_ptr->ref_count() << std::endl;
-
-        }
-
-
-        { // More Complex Example with function binding
-
-        ObjArray* _arr_ptr;
-        ObjNamespace* _n_ptr;
-
-        {
-            Value arr = main_context->makeArray();
-
-
-            Value namespace1 = main_context->makeNamespace();
-
-            assert(
-                arr.type == ValueType::Array &&
-                namespace1.type == ValueType::Namespace
-            );
-
-            ObjArray* arr_ptr = arr._cast_array_ptr();
-
-            _arr_ptr = arr_ptr;
-
-            _n_ptr = namespace1._cast_namespace_ptr();
-
-            arr_ptr->push(
-                namespace1
-            );
-
-            size_t push_sym_offset = main_context->insert_if_not_and_get_symbol_offset("push"); 
-            Value v_function_binding = getMember("LINE 429", arr, cacl_member_offset(push_sym_offset));
-
-            storeMember(
-                "",
-                arr_ptr->at(0),
-                main_context->insert_if_not_and_get_symbol_offset("fn"),
-                v_function_binding
-               // std::move(v_function_binding)
-            );
-
-            std::cout << "_arr_ptr->ref_count #1: " << _arr_ptr->ref_count() << std::endl;
-            std::cout << "_n_ptr->ref_count #1: " << _n_ptr->ref_count() << std::endl;
-
-            std::cout << "---------------------------------" << std::endl;
-
-        } // End of Scope Lifetime
-
-        std::cout << "_arr_ptr->ref_count #2: " << _arr_ptr->ref_count() << std::endl;
-        std::cout << "_n_ptr->ref_count #2: " << _n_ptr->ref_count() << std::endl;
-
-        }
-
-
-
-    }
-
-    */
-
-
     TEST_BLOCK("Hash Table Implementation") {
 
         TEST_BLOCK("DeclAPI::Value Basic Test | Value OK")
@@ -2696,6 +2607,101 @@ make: *** [Makefile:11: run_api_tests] Error 1
 
             }
 
+
+        }
+
+    }
+
+    // The self-referencing (or cyclic reference) problem happens when an object holds a strong reference to itself—directly or indirectly through a chain of objects—so its reference count never drops to zero and it leaks memory.
+    TEST_BLOCK("Bug | the (circular) self referencing: Cycle Collector") {
+
+        {
+
+        ObjArray* _arr_ptr;
+
+        {
+            Value arr = main_context->makeArray();
+
+
+            assert(
+                arr.type == ValueType::Array
+            );
+
+            ObjArray* arr_ptr = arr._cast_array_ptr();
+
+            _arr_ptr = arr_ptr;
+
+
+            // Self Reference
+            arr_ptr->push(arr);
+
+            arr_ptr->push(arr);
+
+
+            // Ensure that the object hanging inside of the arr is cleaned up as well
+            arr_ptr->push(
+                main_context->makeNamespace()
+            );
+
+            std::cout << "_arr_ptr->ref_count #1: " << _arr_ptr->get_obj_address() << " " << _arr_ptr->ref_count() << std::endl;
+
+            std::cout << "---------------------------------" << std::endl;
+
+
+        } // End of Scope Lifetime
+
+            std::cout << "_arr_ptr->ref_count #2: " << _arr_ptr->get_obj_address() << " " << _arr_ptr->ref_count() << std::endl;
+
+        }
+
+
+
+        { // More Complex Example with function binding
+
+        ObjArray* _arr_ptr;
+        ObjNamespace* _n_ptr;
+
+        {
+            Value arr = main_context->makeArray();
+
+
+            Value namespace1 = main_context->makeNamespace();
+
+            assert(
+                arr.type == ValueType::Array &&
+                namespace1.type == ValueType::Namespace
+            );
+
+            ObjArray* arr_ptr = arr._cast_array_ptr();
+
+            _arr_ptr = arr_ptr;
+
+            _n_ptr = namespace1._cast_namespace_ptr();
+
+            arr_ptr->push(
+                namespace1
+            );
+
+            size_t push_sym_offset = main_context->insert_if_not_and_get_symbol_offset("push"); 
+            Value v_function_binding = getMember("LINE 429", arr, cacl_member_offset(push_sym_offset));
+
+            storeMember(
+                "",
+                arr_ptr->at(0),
+                main_context->insert_if_not_and_get_symbol_offset("fn"),
+                v_function_binding
+               // std::move(v_function_binding)
+            );
+
+            std::cout << "_arr_ptr->ref_count #3: " << _arr_ptr->get_obj_address() << " " << _arr_ptr->ref_count() << std::endl;
+            std::cout << "_n_ptr->ref_count #3: " << _n_ptr->ref_count() << std::endl;
+
+            // std::cout << "---------------------------------" << std::endl;
+
+        } // End of Scope Lifetime
+
+        std::cout << "_arr_ptr->ref_count #4: " << _arr_ptr->get_obj_address() << " " << _arr_ptr->ref_count() << std::endl;
+        std::cout << "_n_ptr->ref_count #4: " << _n_ptr->ref_count() << std::endl;
 
         }
 
