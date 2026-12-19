@@ -235,12 +235,13 @@ namespace DeclAPI
         #ifdef DECL_NO_CYCLE_COLLECT
         ObjBase() = default;
         #else
-        std::uint64_t seq {0};
 
+        std::uint64_t seq {0};
 
         ObjBase() {
             seq = next_seq++; 
         }
+
         #endif
 
         void attach_context(Context* context) {
