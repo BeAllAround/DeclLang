@@ -11,7 +11,6 @@
 
 #define DECL_BYTE_CODE_EVAL_DEBUGGING_ENABLED_
 
-// #define DECL_CYCLE_COLLECT
 
 #include <decl/lib/ByteCodeEval.hpp>
 
