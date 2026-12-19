@@ -144,8 +144,8 @@ namespace LexAnalysis
     return *s == 'b' && *(s+1) == 'r' && *(s+2) == 'e' && *(s+3) == 'a' && *(s+4) == 'k' && keyword_end(s+5);
   }
 
-  inline bool is_keyword_nill(const char* s) {
-    return *s == 'n' && *(s+1) == 'i' && *(s+2) == 'l' && *(s+3) == 'l' && keyword_end(s+4);
+  inline bool is_keyword_null(const char* s) {
+    return *s == 'n' && *(s+1) == 'u' && *(s+2) == 'l' && *(s+3) == 'l' && keyword_end(s+4);
   }
 
   inline bool is_keyword_true(const char* s) {
@@ -266,7 +266,7 @@ namespace LexAnalysis
     KEYWORD_DECL,
     KEYWORD_CONTINUE,
     KEYWORD_BREAK,
-    KEYWORD_NILL,
+    KEYWORD_NULL,
     KEYWORD_TRUE,
     KEYWORD_FALSE,
     KEYWORD_THROW,
@@ -730,8 +730,8 @@ namespace LexAnalysis
           return constructToken("false", TokenType::KEYWORD_FALSE);
         }
 
-        if(is_keyword_nill(stream.read_as_pointer())) {
-          return constructToken("nill", TokenType::KEYWORD_NILL);
+        if(is_keyword_null(stream.read_as_pointer())) {
+          return constructToken("null", TokenType::KEYWORD_NULL);
         }
 
         if(is_keyword_throw(stream.read_as_pointer())) {
@@ -1003,8 +1003,8 @@ TODO: Only the case for TokenGroup::ANY
           stream.advance(strlen("true"));
           break;
         }
-        case TokenType::KEYWORD_NILL: {
-          stream.advance(strlen("nill"));
+        case TokenType::KEYWORD_NULL: {
+          stream.advance(strlen("null"));
           break;
         }
         case TokenType::KEYWORD_THROW: {

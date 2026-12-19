@@ -2521,7 +2521,7 @@ Block=[
 
           {
             R"(
-              nill = 1
+              null = 1
             )"
           },
 
@@ -3539,11 +3539,11 @@ Block=[
     }
   }
 
-  TEST_BLOCK("Happy True, False, Nill Keywords") {
+  TEST_BLOCK("Happy True, False, Null Keywords") {
 
       BASIC_AST_TEST(
       R"(
-        true && false && nill
+        true && false && null
       )",
 
       R"(
@@ -3553,7 +3553,7 @@ Block=[
       left=True(), 
       right=False()
     ), 
-    right=Nill()
+    right=Null()
   )
 ]
       )");
@@ -3561,7 +3561,7 @@ Block=[
       BASIC_AST_TEST(
       R"(
         while(true) {
-          decl b = nill
+          decl b = null
         }
       )",
 
@@ -3572,7 +3572,7 @@ Block=[
     Block=[
       Decl(
         Name="b",
-        Init=Nill()
+        Init=Null()
       )
     ]
   )

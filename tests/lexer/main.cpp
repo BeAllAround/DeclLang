@@ -349,9 +349,9 @@ int main() {
             true
             true_
             true1
-            nill
-            nill_
-            nill1
+            null
+            null_
+            null1
             false
             false_
             false1
@@ -455,9 +455,9 @@ int main() {
             Token("true_", TokenType::CONST_IDENF, 66, 18),
             Token("true1", TokenType::CONST_IDENF, 67, 18),
 
-            Token("nill", TokenType::KEYWORD_NILL, 68, 13),
-            Token("nill_", TokenType::CONST_IDENF, 69, 18),
-            Token("nill1", TokenType::CONST_IDENF, 70, 18),
+            Token("null", TokenType::KEYWORD_NULL, 68, 13),
+            Token("null_", TokenType::CONST_IDENF, 69, 18),
+            Token("null1", TokenType::CONST_IDENF, 70, 18),
 
             Token("false", TokenType::KEYWORD_FALSE, 71, 13),
             Token("false_", TokenType::CONST_IDENF, 72, 19),

@@ -149,7 +149,7 @@ namespace AstParser {
 
     TRUE,
     FALSE,
-    NILL,
+    DECL_NULL,
 
 
     INVALID,
@@ -999,11 +999,11 @@ namespace AstParser {
 
   };
 
-  class NodeNill : public ASTNode
+  class NodeNull : public ASTNode
   {
     public:
 
-      NodeNill(const Token& token) : ASTNode(NodeType::NILL, token)
+      NodeNull(const Token& token) : ASTNode(NodeType::DECL_NULL, token)
       {
       }
 
@@ -1788,8 +1788,8 @@ namespace AstParser {
         result += "False()";
         break;
       }
-      case NodeType::NILL: {
-        result += "Nill()";
+      case NodeType::DECL_NULL: {
+        result += "Null()";
         break;
       }
 
@@ -3802,12 +3802,12 @@ namespace AstParser {
 
         return node_false;
       }
-      case TokenType::KEYWORD_NILL: {
+      case TokenType::KEYWORD_NULL: {
         lexer.eat_peekable(p_token);
 
-        SmartASTNode node_nill = make_node<NodeNill>(p_token.token);
+        SmartASTNode node_null = make_node<NodeNull>(p_token.token);
 
-        return node_nill;
+        return node_null;
       }
       default: {
 
