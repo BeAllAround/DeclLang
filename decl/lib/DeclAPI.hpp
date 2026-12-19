@@ -368,7 +368,7 @@ struct MemoryBlock {
 
 
         template<class T, class... Args>
-        inline T* custom_new(Args&&... args) {
+        inline T* custom_new(Args&&... args) const {
             return new T(std::forward<Args>(args)...); // Default
 
             /*
@@ -400,7 +400,7 @@ struct MemoryBlock {
 
         // This delete is only called when the ref_count reaches zero anyway so we should be fine.
         template<class T>
-        inline void custom_delete(T* rawMemory) {
+        inline void custom_delete(T* rawMemory) const {
 
             delete rawMemory; // Default
 

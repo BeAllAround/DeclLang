@@ -23,52 +23,6 @@
 using namespace DeclAPI;
 
 
-Value foo_num(ObjFunction* _this, func_args args) {
-
-    Value a = DECL_ARGS_GET(args, 0); 
-
-    assertm("foo_num:: Context ATTACHED", _this->context != nullptr);
-
-    return a;
-}
-
-Value foo_bool(ObjFunction* _this, func_args args) {
-    Value b = makeBoolean(true);
-
-    assertm("foo_bool:: Context ATTACHED", _this->context != nullptr);
-
-    return b;
-}
-
-
-Value foo_array(ObjFunction* _this, func_args args) {
-    Value a = DECL_ARGS_GET(args, 0);
-
-    assertm("foo_array:: Context ATTACHED", _this->context != nullptr);
-
-    Value arr = _this->context->makeArray();
-
-    size_t push_sym_offset = _this->context->insert_if_not_and_get_symbol_offset("push");
-
-    // DECL SOURCE: arr.push(a);
-    callFunc("LINE 48",
-        getMember("LINE 48", arr, cacl_member_offset(push_sym_offset)),
-        {
-            a,
-        }
-    );
-
-    return arr;
-}
-
-Value foo_sys(ObjFunction* _this, func_args args) {
-    Value a = DECL_ARGS_GET(args, 0);
-
-    assertm("foo_sys:: Context ATTACHED", _this->context != nullptr);
-
-    return a;
-}
-
 
 int main()
 {
