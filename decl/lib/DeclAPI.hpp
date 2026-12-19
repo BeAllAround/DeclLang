@@ -232,7 +232,7 @@ namespace DeclAPI
 
         Context* context {nullptr};
 
-        #ifdef DECL_NO_CYCLE_COLLECT
+        #ifndef DECL_CYCLE_COLLECT
         ObjBase() = default;
         #else
 
@@ -380,7 +380,7 @@ namespace DeclAPI
         CustomMemoryManagement() = default;
 
 
-        #ifdef DECL_NO_CYCLE_COLLECT
+        #ifndef DECL_CYCLE_COLLECT
         template<class T, class... Args>
         inline T* custom_new(Args&&... args) const {
             return new T(std::forward<Args>(args)...); // Default
@@ -549,6 +549,8 @@ namespace DeclAPI
                     while(obj->ref_count() != 0) {
                         obj->dec_ref();
                     }
+
+                    block.marked = true;
 
                     delete obj;
 

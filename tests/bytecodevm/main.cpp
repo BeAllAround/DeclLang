@@ -11,7 +11,7 @@
 
 #define DECL_BYTE_CODE_EVAL_DEBUGGING_ENABLED_
 
-// #define DECL_NO_CYCLE_COLLECT
+// #define DECL_CYCLE_COLLECT
 
 #include <decl/lib/ByteCodeEval.hpp>
 
@@ -19,7 +19,7 @@
 using namespace ByteCodeEval;
 
 
-#ifndef DECL_NO_CYCLE_COLLECT
+#ifdef DECL_CYCLE_COLLECT
 // Cycle Collector for circular references for the Reference Counting Implementation
 static CustomMemoryManagement::CycleCollectGuard collect_guard;
 #endif
@@ -4405,16 +4405,19 @@ TEST_DECL_PROGRAM_AND_COMPARE(R"(
 
 
 
+  #ifdef DECL_CYCLE_COLLECT
+  // The unit tests for self referencing are non-standard since all the memory will always be cleaned up by the Cycle Collector
+  // So it is unacceptable to keep it on for the standard reference counting (unit tests).
   TEST_BLOCK("Self Referencing | Memory Leak Problem") {
 
   // However, generally speaking, self referencing objects is considered a bad (programming) practice.
   // But is is a good practice at the same time for various use cases.
   // There are tradeoffs in Decl: for example, because there is no (periodic or of the like) cycle collector in Decl for the time being, the self-reference (circular) objects are just gonna keep hanging until the program exists and clears them all up.
-  // However, this has been resolved by introducing CustomMemoryManagement::CycleCollectGuard. This feature is enabled by default and can be turned off.
+  // However, this has been resolved by introducing CustomMemoryManagement::CycleCollectGuard. This feature is enabled manually and is turned off by default while Decl is in active development.
   // The huge downside of this implemention is the fact that your circular references will be alive through the entirety of the program - no matter the scope or frame. They will be cleaned up only after the entire program exists safely.
 
 
-  // Self-Referencing | Cycle Collector?
+  // Self-Referencing | Cycle Collector
   TEST_DECL_PROGRAM_AND_COMPARE(R"(
     decl arr = array()
 
@@ -4460,11 +4463,9 @@ TEST_DECL_PROGRAM_AND_COMPARE(R"(
     arr
   )", make_arr({num(1)}), compareValues);
 
-  // decl arr = array()
-  // arr.push(namespace())
-  //  arr[0].fn = arr.push
-
 }
+
+#endif
 
 
     std::cout << std::to_string(tests_passed) + " Tests Passed." << std::endl;

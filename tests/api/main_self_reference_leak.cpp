@@ -14,7 +14,7 @@
 #include <decl/lib/Utility.hpp>
 
 
-// #define DECL_NO_CYCLE_COLLECT
+#define DECL_CYCLE_COLLECT
 
 #include <decl/lib/DeclAPI.hpp>
 
@@ -26,16 +26,16 @@
 using namespace DeclAPI;
 
 
+#ifdef DECL_CYCLE_COLLECT
 // Cycle Collector for circular references for the Reference Counting Implementation
 static CustomMemoryManagement::CycleCollectGuard collect_guard;
+#endif
 
 
 int main()
 {
 
     {
-
-
 
     Context* main_context;
 
@@ -147,8 +147,13 @@ int main()
 
     }
 
+
     }
 
+    // Can be run more than once | OK
+    CustomMemoryManagement::cycle_collect();
+    CustomMemoryManagement::cycle_collect();
+    CustomMemoryManagement::cycle_collect();
 
 
     return 0;
