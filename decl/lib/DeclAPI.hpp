@@ -223,8 +223,10 @@ namespace DeclAPI
             size_t ref_c {0};
     };
 
+    #ifdef DECL_CYCLE_COLLECT_
     // NOTE: Would probably like to have next_seq live in the Context but Any Context instance will be cleared up by that point so it will be Invalid Memory Address UB because it will have danging (already released) ObjBase* pointers within its Values and SharedPtrs
     static std::uint64_t next_seq = 0;
+    #endif
 
     class ObjBase : public RefCount {
 
