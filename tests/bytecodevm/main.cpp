@@ -3035,6 +3035,37 @@ TEST_BLOCK("Reference Counting OK") {
     arr
   )", make_arr({num(0), num(1), num(2), num(22), num(33)}), compareValues);
 
+  // Referencing Counting | Self reference assignment
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl arr = array(1, 2, 3)
+
+    decl arr1 = arr
+
+    arr = arr1
+
+    arr1.push(4)
+
+    arr
+  )", make_arr({num(1), num(2), num(3), num(4)}), compareValues);
+
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl arr = array(1, 2, 3)
+
+    decl arr1 = arr;
+
+    (arr = arr1).push(5)
+
+    arr
+  )", make_arr({num(1), num(2), num(3), num(5)}), compareValues);
+
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl arr = array(1, 2, 3)
+
+    arr = arr
+
+    arr
+  )", make_arr({num(1), num(2), num(3)}), compareValues);
+
 }
 
 

@@ -1729,9 +1729,11 @@ namespace ByteCodeEval {
                             def_entry->second = val;
 
 
-                            // Assignment is an expression and needs to be pushed onto the top
+                            // Assignment is an expression and needs to be pushed onto the top as it evaluates to the Value assigned.
                             stack_machine->push(
-                                std::move(val)
+                                std::move(
+                                    val
+                                )
                             );
 
                             break;

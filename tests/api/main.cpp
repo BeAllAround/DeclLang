@@ -2715,5 +2715,18 @@ make: *** [Makefile:11: run_api_tests] Error 1
     }
     */
 
+
+    TEST_BLOCK("Reference Counting | No Memory Leaks | Same (self-referencing) Object") {
+        SharedPtr arr = main_context->makeSharedArray();
+
+        SharedPtr arr1 = arr;
+
+
+        // arr: c: 1, and then 2 again!
+        // See SharedPtr&operator=(const SharedPtr&).
+        arr = arr1;
+
+    }
+
     return 0;
 }
