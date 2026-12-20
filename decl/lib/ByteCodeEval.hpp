@@ -2135,6 +2135,13 @@ namespace ByteCodeEval {
 
                         Value val = stack_machine->pop_and_ret();
 
+                        /*
+                        if(val.type == ValueType::String) {
+                            std::cout << "STR REF COUNT: " <<
+                            val.obj.get_ptr()->ref_count() << std::endl;
+                        }
+                        */
+
                         #ifdef DECL_BYTE_CODE_EVAL_DEBUGGING_ENABLED_
                         // FOR UNIT TESTING PURPOSES
                         if(

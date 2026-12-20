@@ -3051,6 +3051,29 @@ TEST_BLOCK("Reference Counting OK") {
   TEST_DECL_PROGRAM_AND_COMPARE(R"(
     decl arr = array(1, 2, 3)
 
+    decl arr1 = (arr = arr)
+
+    arr = arr1
+
+    arr1.push(4)
+
+    arr
+  )", make_arr({num(1), num(2), num(3), num(4)}), compareValues);
+
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl arr = array(1, 2, 3)
+
+    decl arr1 = (arr = arr)
+
+    arr1.push(4)
+
+    arr
+  )", make_arr({num(1), num(2), num(3), num(4)}), compareValues);
+
+
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl arr = array(1, 2, 3)
+
     decl arr1 = arr;
 
     (arr = arr1).push(5)
@@ -3065,6 +3088,29 @@ TEST_BLOCK("Reference Counting OK") {
 
     arr
   )", make_arr({num(1), num(2), num(3)}), compareValues);
+
+  // String Copy | Referencing Counting | Self reference assignment
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl str = "my_str"
+
+    str
+  )", make_str("my_str"), compareValues);
+
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl str = "my_str"
+
+    str = str
+
+    str
+  )", make_str("my_str"), compareValues);
+
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl str = "my_str"
+
+    decl str1 = (str = str)
+
+    array(str, str1)
+  )", make_arr({ make_str("my_str"), make_str("my_str") }), compareValues);
 
 }
 
