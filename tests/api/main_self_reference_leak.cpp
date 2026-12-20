@@ -106,7 +106,7 @@ int main()
             storeMember(
                 "",
                 namespace_01,
-                main_context->insert_if_not_and_get_symbol_offset("aa"),
+                main_context->insert_if_not_and_get_symbol_offset("arr"),
                 arr
             );
 
