@@ -55,6 +55,25 @@ int main()
     // The self-referencing (or cyclic reference) problem happens when an object holds a strong reference to itself—directly or indirectly through a chain of objects—so its reference count never drops to zero and it leaks memory.
     TEST_BLOCK("Bug | the (circular) self referencing: Cycle Collector") {
 
+        /*
+        Busted by nested inter-referencing objects
+  // Array + Namespace Inter-referencing one another
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl arr = array(0)
+
+    decl n = namespace()
+
+
+    arr[0] = n; // n: c: 2
+
+    n.arr = arr // arr: c: 2
+
+    n.n = n // n: c: 3
+
+
+  )", makeNull(), [](const Value&, const Value&) { return true; });
+
+        */
         {
 
         ObjArray* _arr_ptr;
@@ -77,10 +96,25 @@ int main()
 
             arr_ptr->push(arr);
 
+            Value namespace_01 = main_context->makeNamespace();
 
             // Ensure that the object hanging inside of the arr is cleaned up as well
             arr_ptr->push(
-                main_context->makeNamespace()
+                namespace_01
+            );
+
+            storeMember(
+                "",
+                namespace_01,
+                main_context->insert_if_not_and_get_symbol_offset("aa"),
+                arr
+            );
+
+            storeMember(
+                "",
+                namespace_01,
+                main_context->insert_if_not_and_get_symbol_offset("n"),
+                namespace_01
             );
 
             std::cout << "_arr_ptr->ref_count #1: " << _arr_ptr->get_obj_address() << " " << _arr_ptr->ref_count() << std::endl;

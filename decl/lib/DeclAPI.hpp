@@ -41,6 +41,16 @@
 #define _BRANCH_UNREACHABLE()  __builtin_unreachable()
 
 
+#define COMPILE_ERROR(msg) _Pragma(#msg)
+#define TRIGGER_COLLECT_ERROR() _Pragma("GCC error \"Garbage Cycle Collector doesn't work and is not properly implemented.\"")
+
+
+
+
+#ifdef DECL_CYCLE_COLLECT
+TRIGGER_COLLECT_ERROR()
+#endif
+
 namespace AstParser {
 
   // ASTNode declaration of the AstParser namespace for the "ObjAstRuntimeFuncDef::ast_node" and objects of the like
@@ -223,7 +233,7 @@ namespace DeclAPI
             size_t ref_c {0};
     };
 
-    #ifdef DECL_CYCLE_COLLECT_
+    #ifdef DECL_CYCLE_COLLECT
     // NOTE: Would probably like to have next_seq live in the Context but Any Context instance will be cleared up by that point so it will be Invalid Memory Address UB because it will have danging (already released) ObjBase* pointers within its Values and SharedPtrs
     static std::uint64_t next_seq = 0;
     #endif

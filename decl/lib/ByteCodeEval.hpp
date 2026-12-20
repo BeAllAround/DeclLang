@@ -40,6 +40,13 @@ TRIGGER_ERROR();
 #endif
 #endif
 
+#ifdef DECL_DEBUGGING_OVERRIDE
+#ifdef DECL_BYTE_CODE_EVAL_DEBUGGING_ENABLED_
+TRIGGER_ERROR();
+#endif
+#endif
+
+
 
 #ifdef DECL_BYTE_CODE_EVAL_DEBUGGING_ENABLED_
 #define assert_dbg assert

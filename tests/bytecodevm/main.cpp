@@ -18,11 +18,6 @@
 using namespace ByteCodeEval;
 
 
-#ifdef DECL_CYCLE_COLLECT
-// Cycle Collector for circular references for the Reference Counting Implementation
-static CustomMemoryManagement::CycleCollectGuard collect_guard;
-#endif
-
 
 void displayByteCode(ProgramSegment& program_segment) {
 
@@ -4461,6 +4456,23 @@ TEST_DECL_PROGRAM_AND_COMPARE(R"(
 
     arr
   )", make_arr({num(1)}), compareValues);
+
+  // Array + Namespace Inter-referencing one another
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl arr = array(0)
+
+    decl n = namespace()
+
+
+    arr[0] = n; // n: c: 2
+
+    n.arr = arr // arr: c: 2
+
+    n.n = n // n: c: 3
+
+
+  )", makeNull(), [](const Value&, const Value&) { return true; });
+
 
 }
 
