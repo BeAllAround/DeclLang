@@ -2370,8 +2370,8 @@ namespace DeclAPI {
         #ifdef DECL_CYCLE_COLLECT
         // Prevents Invalid Memory Access on the Dangling (freed) memory/pointer during the cycle clean-up of circular references
         // Skipping the look-up is necessary since it is not needed (during the execution of the normal program) outside of the Garbage Cycle Collector (for now).
-        // In other words, we can safely rely on the reference counting during the normal execution of the problem.
-        // start_clean_up is turned on for circular references :)
+        // In other words, we can safely rely on the reference counting during the normal execution of the program (with no circular references).
+        // start_clean_up is turned on for the clean up of the circular references :)
         if(start_clean_up && CustomMemoryManagement::is_marked(ptr)) {
             return;
         }
