@@ -402,8 +402,10 @@ namespace DeclAPI
 
     #define block_cast reinterpret_cast<std::uintptr_t>
 
+    #ifdef DECL_CYCLE_COLLECT
     // Automatic Cleanup of the Leaked memory/pointers
     static bool start_clean_up = false;
+    #endif
 
     // Empty Class Design by default and by design. However, adding members,etc is OK but that increases the sizeof Context, of course.
     struct CustomMemoryManagement {

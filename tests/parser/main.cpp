@@ -12,10 +12,17 @@
 
 #define DECL_API_IGNORE_UNINIT
 
+#define DECL_CYCLE_COLLECT
+
 #include <decl/lib/Utility.hpp>
 
 #include <decl/lib/AstParser.hpp>
 
+
+#ifdef DECL_CYCLE_COLLECT
+// Example Usage | Cycle Collector for circular references for the Reference Counting Implementation
+static DeclAPI::CustomMemoryManagement::CycleCollectGuard collect_guard;
+#endif
 
 
 using namespace AstParser;
