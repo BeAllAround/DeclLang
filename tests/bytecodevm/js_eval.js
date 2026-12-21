@@ -50,7 +50,6 @@ let source = `
     index["nodes"] = nodes
     index["self"] = index
 
-
     array(
       nodes[0].links[0].links[1].id,
       index[49].links[0].id,
