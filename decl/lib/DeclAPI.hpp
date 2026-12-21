@@ -22,6 +22,7 @@
 
 #include <skarupke/flat_hash_map/flat_hash_map.hpp>
 #include <unordered_map>
+#include <unordered_set>
 
 #include <stack>
 
@@ -41,15 +42,20 @@
 #define _BRANCH_UNREACHABLE()  __builtin_unreachable()
 
 
+/*
 #define COMPILE_ERROR(msg) _Pragma(#msg)
 #define TRIGGER_COLLECT_ERROR() _Pragma("GCC error \"Garbage Cycle Collector doesn't work and is not properly implemented.\"")
+*/
 
 
 
+// #define DECL_CYCLE_COLLECT
 
+/*
 #ifdef DECL_CYCLE_COLLECT
 TRIGGER_COLLECT_ERROR()
 #endif
+*/
 
 namespace AstParser {
 
@@ -224,7 +230,7 @@ namespace DeclAPI
             ref_c--;
         }
 
-        size_t ref_count() {
+        size_t ref_count() const {
             return ref_c;
         }
 
@@ -233,28 +239,13 @@ namespace DeclAPI
             size_t ref_c {0};
     };
 
-    #ifdef DECL_CYCLE_COLLECT
-    // NOTE: Would probably like to have next_seq live in the Context but Any Context instance will be cleared up by that point so it will be Invalid Memory Address UB because it will have danging (already released) ObjBase* pointers within its Values and SharedPtrs
-    static std::uint64_t next_seq = 0;
-    #endif
-
     class ObjBase : public RefCount {
 
         public:
 
         Context* context {nullptr};
 
-        #ifndef DECL_CYCLE_COLLECT
         ObjBase() = default;
-        #else
-
-        std::uint64_t seq {0};
-
-        ObjBase() {
-            seq = next_seq++; 
-        }
-
-        #endif
 
         void attach_context(Context* context) {
             this->context = context;
@@ -373,18 +364,46 @@ namespace DeclAPI
 
     }
 
+    /*
     struct MemoryBlock {
         ObjBase* obj { nullptr };
         bool marked { false };
 
         MemoryBlock(ObjBase* obj, bool marked) : obj {obj}, marked {marked} {}
     };
+    */
+   /*
+    struct FastPointerHash {
 
+        // Replaces Fibonacci multiply with fast bitmask
+        using hash_policy = ska::power_of_two_hash_policy; 
+
+        std::size_t operator()(const void* p) const noexcept {
+
+            // std::cout << "SplitMix64" << std::endl;
+
+            // SplitMix64 : Mixing the bits
+            std::uintptr_t x = reinterpret_cast<std::uintptr_t>(p);
+            x ^= x >> 33;
+            x *= 0xff51afd7ed558ccdULL;
+            x ^= x >> 33;
+            return static_cast<std::size_t>(x);
+        }
+
+    };
+   */
     // using blocks_map = ska::flat_hash_map<std::uint64_t, MemoryBlock>;
 
-    // By default, std::vector natively supports 64-bit indexing.
-    using blocks_map = std::vector<MemoryBlock>;
+    // By default, these containers natively support 64-bit indexing.
+
+    using blocks_map = ska::flat_hash_set<std::uintptr_t>; // , FastPointerHash>;
+    // using blocks_map = std::unordered_set<std::uintptr_t>;
     static blocks_map blocks;
+
+    #define block_cast reinterpret_cast<std::uintptr_t>
+
+    // Automatic Cleanup of the Leaked memory/pointers
+    static bool start_clean_up = false;
 
     // Empty Class Design by default and by design. However, adding members,etc is OK but that increases the sizeof Context, of course.
     struct CustomMemoryManagement {
@@ -451,15 +470,12 @@ namespace DeclAPI
         T* obj = new T(std::forward<Args>(args)...);
         // std::cout << "custom_new: " << obj << std::endl;
 
-        // ObjBase* obj_base = obj_cast<ObjBase*>(obj);
-        // std::uint64_t obj_seq = obj_base->seq;
 
-        // With next_seq++ incrementing, so does the blocks.size() so we can access the object allocated by index (seq). See custom_delete below.
-        blocks.emplace_back(
-            obj_cast<ObjBase*>(obj), // .obj = obj
-            false // .marked = false
+        blocks.insert(
+            block_cast(
+                obj
+            )
         );
-
 
         return obj;
         /*
@@ -481,21 +497,16 @@ namespace DeclAPI
         */
     }
 
+    // We only hit this function when the ref_count reaches zero so we are safe to erase it from the blocks.
     template<class T>
     inline void custom_delete(T* obj) const {
         // NOTE: T* must be an instance of ObjBase*
 
-        ObjBase* obj_base = obj_cast<ObjBase*>(obj);
-        std::uint64_t obj_seq = obj_base->seq;
-
-        // std::cout << obj_seq << std::endl;
-
-        assert(obj_seq < blocks.size());
-
-        MemoryBlock& block = blocks[obj_seq];
-
-        block.obj = nullptr;
-        block.marked = true;
+        blocks.erase(
+            block_cast(
+                obj
+            )
+        );
 
         delete obj;
         
@@ -521,57 +532,141 @@ namespace DeclAPI
     }
 
 
+        static bool is_marked(ObjBase* obj) {
+            auto it = blocks.find(block_cast(obj));
+
+            if(it == blocks.end()) { // This means it is cleaned up and released.
+                return true;
+            }
+
+            return false;
+
+        }
+
+
+        static void copy_and_iterate() {
+
+
+            // std::cout << "START: cycle_collect()" << std::endl;
+            // std::cout << "blocks.size(): " << blocks.size() << std::endl;
+
+            
+            std::vector<std::uintptr_t> blocks_iter;
+            blocks_iter.reserve(blocks.size());
+
+            for(auto start = blocks.begin(); start != blocks.end(); start++) {
+                blocks_iter.push_back(*start);
+            }
+
+            // for(auto start = blocks.begin(); start != blocks.end(); start++) {
+            for(auto start = blocks_iter.begin(); start != blocks_iter.end(); start++) {
+
+                ObjBase* obj = reinterpret_cast<ObjBase*>(
+                    // start.current->value
+                    *start
+                );
+
+                // std::cout << blocks.size() << std::endl;
+
+                    /*
+                    // Drop the ref count down to zero
+                    while(obj->ref_count() != 0) {
+                        obj->dec_ref();
+                    }
+                    */
+
+                    // custom_delete(obj);
+
+                    if(is_marked(obj)) {
+                        continue;
+                    }
+
+                    blocks.erase(*start);
+
+                    delete obj;
+
+            }
+
+            // std::cout << "blocks.size(): " << blocks.size() << std::endl;
+            // std::cout << "END: cycle_collect()" << std::endl;
+        }
+
+        static void erase_and_iterate() {
+            // the return value is a type that can be converted to an iterator
+            // the reason for doing this is that it's not free to find the
+            // iterator pointing at the next element. if you care about the
+            // next iterator, turn the return value into an iterator
+            // convertible_to_iterator erase(const_iterator to_erase)
+            // The comment above, by Skarupke, describes the problem of iterating over the open-addressing set while erasing its own entries at random, which results in skipping entries at random as well.
+            /*
+                Erasing while iterating: blocks.erase(*start) then start++. Skarupke's hash maps are open-addressing tables, and an erase can shift other elements around, so the iterator may skip entries, revisit them or read something that was moved.
+            */
+            // This solution ensures we don't skip over entries by revisiting them until the skarupke set is empty.
+
+            // std::cout << "START: cycle_collect()" << std::endl;
+            // std::cout << "blocks.size(): " << blocks.size() << std::endl;
+
+            while(blocks.size() != 0) {
+
+                for(auto start = blocks.begin(); start != blocks.end(); start++) {
+
+                    ObjBase* obj = reinterpret_cast<ObjBase*>(
+                        *start
+                        // start.current->value
+                    );
+
+
+                    /*
+                        // Drop the ref count down to zero
+                        while(obj->ref_count() != 0) {
+                            obj->dec_ref();
+                        }
+                    */
+
+                    // custom_delete(obj);
+
+                    blocks.erase(*start);
+
+                    delete obj;
+
+                }
+            }
+
+
+            // std::cout << "blocks.size(): " << blocks.size() << std::endl;
+            // std::cout << "END: cycle_collect()" << std::endl;
+
+        }
+
         // There is no (periodic or of the like) cycle collector in Decl for the time being
         // The self-reference (circular) objects are just gonna keep hanging until the program exists and clears them all up by calling this function.
         static void cycle_collect() {
+            /*
+            // These comments (within the multi-line comment) are not valid but good for documentation :)
             // Destroy objects in allocation order (ascending address), relying on each new
             // heap allocation having a higher address than the previous one.
             // Having said that, because getting a higher address IS NOT a guarantee, we are safe to to rely on the ObjBase::seq increment. The order of allocation is solved this way.
             // Otherwise we get UB, e.g. A (refcount 3) holds a ref to B (refcount 1):
+            */
             // ~A() drops B's refcount to 0 and frees B, so destroying B first results in Invalid Address Access because A ends up with the freed/dangling pointer. Separately, that's also why custom_delete marks it true.
             // This prevents UB given the following:
             // A (3) -> B (1):
             // ~A(0) -> B(0) droped to zero by A, and B is released and marked true
     
-
             // std::cout << "START: cycle_collect()" << std::endl;
+            // std::cout << "blocks.size(): " << blocks.size() << std::endl;
 
-            for(auto start = blocks.begin(); start != blocks.end(); start++) {
+            start_clean_up = true;
 
-                // std::cout << blocks.size() << std::endl;
-                MemoryBlock& block = *start;
+            copy_and_iterate();
+            // erase_and_iterate();
 
-                /*
-                if(!block.marked) {
-                    ObjBase* obj = block.obj;
-                    std::cout << "!block.marked: " << (!block.marked) << std::endl;
-                    std::cout << "cycle collect obj: " << obj << std::endl;
-                }
-                continue;
-                */
-                if(!block.marked) {
-                    ObjBase* obj = block.obj;
-                    assert(obj != nullptr);
-            
-                    // std::cout << "cycle collect obj: " << obj << std::endl;
-                    // std::cout << "not marked ref count: " << obj->ref_count() << std::endl;
 
-                    // Drop the ref counter of the handing object down to zero
-                    // In order words, do the ~SharedPtr() job here
-                    while(obj->ref_count() != 0) {
-                        obj->dec_ref();
-                    }
-
-                    block.marked = true;
-
-                    delete obj;
-
-                }
-
-            }
-
+            // std::cout << "blocks.size(): " << blocks.size() << std::endl;
             // std::cout << "END: cycle_collect()" << std::endl;
-    
+
+            start_clean_up = false;
+
     /*
         // START: HashTable Implementation
         // Since all highly efficient hash_table implementation insert their keys based on arbitrary, hash-dependent order.
@@ -605,6 +700,8 @@ namespace DeclAPI
                 obj->dec_ref();
             }
 
+            block.marked = true;
+
             delete obj;
             // ::operator delete(obj);
 
@@ -619,7 +716,8 @@ namespace DeclAPI
 
         // Cycle Collector for circular references for the Reference Counting Implementation
         // Should be declared BEFORE Context since C++ RAII invokes destructors in the reverse order of which the variable are declared.
-        // It is recommended that this defined at the TOP level of the main function or, better, the global top level.
+        // It is recommended that this defined at the TOP level of the main function or, optimally, the global top level.
+        // The following statement is not true but it is good for documentation of my sheer stupidity: However, due to the gcc sanitizer detected leaks when this guard is not declarated at the main (function) level:
         // static CycleCollectGuard collect_guard;
         struct CycleCollectGuard {
 
@@ -627,6 +725,10 @@ namespace DeclAPI
 
             CycleCollectGuard() {
                 cycle_collect = CustomMemoryManagement::cycle_collect;
+
+                // Reserve a number of blocks to avoid (multiply) re-hashing early in the program.
+                blocks.reserve(1000);
+
             }
 
             ~CycleCollectGuard() {
@@ -2348,13 +2450,27 @@ namespace DeclAPI {
             return;
         }
 
+
+        #ifdef DECL_CYCLE_COLLECT
+        // Prevents Invalid Memory Access on the Dangling (freed) memory/pointer during the cycle clean-up of circular references
+        // Skipping the look-up is necessary since it is not needed (during the execution of the normal program) outside of the Garbage Cycle Collector (for now).
+        // In other words, we can safely rely on the reference counting during the normal execution of the problem.
+        // start_clean_up is turned on for circular references :)
+        if(start_clean_up && CustomMemoryManagement::is_marked(ptr)) {
+            return;
+        }
+
+        #endif
+
         // std::cout << "ptr->ref_count(): " << ptr->ref_count() << std::endl;
 
         // Failed Attempt to solve the (circular) self referencing "Cycle Collector" lol
-        if (ptr->ref_count() == 0)
+        /*
+        if (ptr->ref_count() == 0) // Pointer is already dangling at this point
         {
             return;
         }
+        */
 
         ptr->dec_ref();
 

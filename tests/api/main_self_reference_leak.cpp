@@ -27,7 +27,7 @@ using namespace DeclAPI;
 
 
 #ifdef DECL_CYCLE_COLLECT
-// Cycle Collector for circular references for the Reference Counting Implementation
+// Example Usage | Cycle Collector for circular references for the Reference Counting Implementation
 static CustomMemoryManagement::CycleCollectGuard collect_guard;
 #endif
 
@@ -56,8 +56,8 @@ int main()
     TEST_BLOCK("Bug | the (circular) self referencing: Cycle Collector") {
 
         /*
-        Busted by nested inter-referencing objects
-  // Array + Namespace Inter-referencing one another
+   // Busted by nested cross-referencing objects
+  // Array + Namespace cross-referencing one another
   TEST_DECL_PROGRAM_AND_COMPARE(R"(
     decl arr = array(0)
 
@@ -182,10 +182,14 @@ int main()
     }
 
 
+
+    CustomMemoryManagement::cycle_collect();
+
+    start_clean_up = true; // MUST BE SET TO TRUE IF USED WITHIN THE SCOPE OF CONTEXT
+
     }
 
     // Can be run more than once | OK
-    CustomMemoryManagement::cycle_collect();
     CustomMemoryManagement::cycle_collect();
     CustomMemoryManagement::cycle_collect();
 

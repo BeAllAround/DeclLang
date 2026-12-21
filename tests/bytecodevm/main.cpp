@@ -12,11 +12,18 @@
 #define DECL_BYTE_CODE_EVAL_DEBUGGING_ENABLED_
 
 
+#define DECL_CYCLE_COLLECT
+
 #include <decl/lib/ByteCodeEval.hpp>
 
 
-using namespace ByteCodeEval;
+#ifdef DECL_CYCLE_COLLECT
+// Example Usage | Cycle Collector for circular references for the Reference Counting Implementation
+static CustomMemoryManagement::CycleCollectGuard collect_guard;
+#endif
 
+
+using namespace ByteCodeEval;
 
 
 void displayByteCode(ProgramSegment& program_segment) {
@@ -4534,7 +4541,7 @@ TEST_DECL_PROGRAM_AND_COMPARE(R"(
     arr
   )", make_arr({num(1)}), compareValues);
 
-  // Array + Namespace Inter-referencing one another
+  // Array + Namespace cross-referencing one another
   TEST_DECL_PROGRAM_AND_COMPARE(R"(
     decl arr = array(0)
 
@@ -4550,6 +4557,82 @@ TEST_DECL_PROGRAM_AND_COMPARE(R"(
 
   )", makeNull(), [](const Value&, const Value&) { return true; });
 
+TEST_BLOCK("Cross References | No Collector") {
+
+  // dense mesh: 50 namespaces, each with a self reference, links to two others,
+  // a reference to the array that holds it, a reference to a shared hash table that
+  // holds it, a bound method pointing back at its own link array, and a string.
+  // The table also contains itself and the array.
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl nodes = array()
+    decl index = hash_table()
+    decl i = 0
+
+    while (i < 50) {
+      decl n = namespace()
+      n.id = i
+      n.me = n
+      n.links = array()
+      n.all = nodes
+      n.index = index
+      n.tag = "node" + "-" + "x"
+      n.push_link = n.links.push
+
+      nodes.push(n)
+      index[i] = n
+      i = i + 1
+    }
+
+    i = 0
+
+    while (i < 50) {
+      decl n = nodes[i]
+
+      decl j = i + 1
+      if (j == 50) {
+        j = 0
+      }
+      n.push_link(nodes[j])
+
+      j = i + 3
+      if (j >= 50) {
+        j = j - 50
+      }
+      n.push_link(nodes[j])
+
+      i = i + 1
+    }
+
+    index["nodes"] = nodes
+    index["self"] = index
+
+    array(
+      nodes[0].links[0].links[1].id,
+      index[49].links[0].id,
+      nodes[48].links[1].links[1].id,
+      nodes[10].all[20].index[30].me.id,
+      index["self"]["nodes"][7].tag
+    )
+  )", make_arr({num(4), num(0), num(4), num(30), make_str("node-x")}), compareValues);
+
+}
+
+TEST_DECL_PROGRAM_AND_COMPARE(R"(
+  func make() {
+    decl t = hash_table()
+
+    t["k" + "1"] = t
+    t["k" + "2"] = array(t)
+    t["k" + "3"] = "v" + "al"
+
+    return 0
+  }
+
+  make()
+  make()
+
+  7
+)", makeNumber(7), compareValues);
 
 }
 
@@ -4557,6 +4640,11 @@ TEST_DECL_PROGRAM_AND_COMPARE(R"(
 
 
     std::cout << std::to_string(tests_passed) + " Tests Passed." << std::endl;
+
+    #ifdef DECL_CYCLE_COLLECT
+    std::cout << "Tests have been run with the DECL_CYCLE_COLLECT ON." << std::endl;
+    #endif
+
 
     return 0;
 }
