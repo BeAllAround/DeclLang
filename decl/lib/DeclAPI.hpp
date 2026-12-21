@@ -396,11 +396,12 @@ namespace DeclAPI
 
     // By default, these containers natively support 64-bit indexing.
 
-    using blocks_map = ska::flat_hash_set<std::uintptr_t>; // , FastPointerHash>;
-    // using blocks_map = std::unordered_set<std::uintptr_t>;
+    using obj_pointer_type = std::uintptr_t;
+    using blocks_map = ska::flat_hash_set<obj_pointer_type>; // , FastPointerHash>;
+    // using blocks_map = std::unordered_set<obj_pointer_type>;
     static blocks_map blocks;
 
-    #define block_cast reinterpret_cast<std::uintptr_t>
+    #define block_cast reinterpret_cast<obj_pointer_type>
 
     #ifdef DECL_CYCLE_COLLECT
     // Automatic Cleanup of the Leaked memory/pointers
@@ -516,7 +517,7 @@ namespace DeclAPI
             // std::cout << "blocks.size(): " << blocks.size() << std::endl;
 
             
-            std::vector<std::uintptr_t> blocks_iter;
+            std::vector<obj_pointer_type> blocks_iter;
             blocks_iter.reserve(blocks.size());
 
             for(auto start = blocks.begin(); start != blocks.end(); start++) {
@@ -542,11 +543,20 @@ namespace DeclAPI
 
                     // custom_delete(obj);
 
+                    /*
+                    // erase already performs the look-up and it no entry was erased, returns 0.
                     if(is_marked(obj)) {
                         continue;
                     }
-
                     blocks.erase(*start);
+                    delete obj;
+                    */
+
+                    bool is_marked = blocks.erase(*start) == 0;
+
+                    if(is_marked) {
+                        continue;
+                    }
 
                     delete obj;
 
@@ -624,6 +634,10 @@ namespace DeclAPI
             // std::cout << "END: cycle_collect()" << std::endl;
 
             start_clean_up = false;
+
+
+            // TODO: Decision to make: Do we clean up after this?
+            // blocks.clear();
 
         }
 

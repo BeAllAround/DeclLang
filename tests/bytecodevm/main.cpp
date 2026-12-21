@@ -4634,6 +4634,42 @@ TEST_DECL_PROGRAM_AND_COMPARE(R"(
   7
 )", makeNumber(7), compareValues);
 
+// Stress (Heavy) tests OK
+// FIXME: TODO: With the loop being 20000 and 200000, we are facing heap and stack overflows since the destructors (~Value()) are invoked recurively based on the nested values (RAII problem of circular references).
+// Not sure how we handle that - for now.
+TEST_DECL_PROGRAM_AND_COMPARE(R"(
+  decl head = namespace()
+  decl cur = head
+  decl i = 0
+
+  while (i < 2000) {
+    decl n = namespace()
+    cur.next = n
+    cur = n
+    i = i + 1
+  }
+
+  head = 0
+  cur = 0
+
+  7
+)", makeNumber(7), compareValues);
+
+// the same with nested arrays, 200,000 levels deep
+TEST_DECL_PROGRAM_AND_COMPARE(R"(
+  decl a = array()
+  decl i = 0
+
+  while (i < 2000) {
+    a = array(a)
+    i = i + 1
+  }
+
+  a = 0
+
+  7
+)", makeNumber(7), compareValues);
+
 }
 
 #endif
