@@ -4641,10 +4641,6 @@ TEST_DECL_PROGRAM_AND_COMPARE(R"(
 
     std::cout << std::to_string(tests_passed) + " Tests Passed." << std::endl;
 
-    #ifdef DECL_CYCLE_COLLECT
-    std::cout << "Tests have been run with the DECL_CYCLE_COLLECT ON." << std::endl;
-    #endif
-
 
     return 0;
 }

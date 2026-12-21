@@ -465,8 +465,7 @@ namespace DeclAPI
 
     template<class T, class... Args>
     inline T* custom_new(Args&&... args) const {
-        // NOTE: T* must be an instance of ObjBase*
-        // ObjBase() { seq = next_seq++; }
+
         T* obj = new T(std::forward<Args>(args)...);
         // std::cout << "custom_new: " << obj << std::endl;
 
@@ -478,23 +477,6 @@ namespace DeclAPI
         );
 
         return obj;
-        /*
-        // START: HashTable Implementation
-        T* obj = new T(std::forward<Args>(args)...);
-        // std::cout << "custom_new: " << obj << std::endl;
-
-        ObjBase* obj_base = obj_cast<ObjBase*>(obj);
-
-        std::uint64_t obj_seq = obj_base->seq;
-
-        MemoryBlock& block = blocks[obj_seq];
-        block.obj = obj;
-        block.marked = false;
-
-
-        return obj;
-        // END: HashTable Implementation
-        */
     }
 
     // We only hit this function when the ref_count reaches zero so we are safe to erase it from the blocks.
@@ -510,25 +492,6 @@ namespace DeclAPI
 
         delete obj;
         
-        /*
-        // START: HashTable Implementation
-        ObjBase* obj_base = obj_cast<ObjBase*>(obj);
-        std::uint64_t obj_seq = obj_base->seq;
-
-        auto it = blocks.find(obj_seq);
-        assert(it != blocks.end());
-        assert(!it->second.marked);
-
-
-        MemoryBlock& block = it->second;
-
-        block.obj = nullptr;
-        block.marked = true;
-
-
-        delete obj;
-        // END: HashTable Implementation
-        */
     }
 
 
@@ -641,13 +604,6 @@ namespace DeclAPI
         // There is no (periodic or of the like) cycle collector in Decl for the time being
         // The self-reference (circular) objects are just gonna keep hanging until the program exists and clears them all up by calling this function.
         static void cycle_collect() {
-            /*
-            // These comments (within the multi-line comment) are not valid but good for documentation :)
-            // Destroy objects in allocation order (ascending address), relying on each new
-            // heap allocation having a higher address than the previous one.
-            // Having said that, because getting a higher address IS NOT a guarantee, we are safe to to rely on the ObjBase::seq increment. The order of allocation is solved this way.
-            // Otherwise we get UB, e.g. A (refcount 3) holds a ref to B (refcount 1):
-            */
             // ~A() drops B's refcount to 0 and frees B, so destroying B first results in Invalid Address Access because A ends up with the freed/dangling pointer. Separately, that's also why custom_delete marks it true.
             // This prevents UB given the following:
             // A (3) -> B (1):
@@ -666,51 +622,6 @@ namespace DeclAPI
             // std::cout << "END: cycle_collect()" << std::endl;
 
             start_clean_up = false;
-
-    /*
-        // START: HashTable Implementation
-        // Since all highly efficient hash_table implementation insert their keys based on arbitrary, hash-dependent order.
-    std::vector<std::uint64_t> seqs;
-    seqs.reserve(blocks.size());
-
-    for (const auto& kv : blocks) {
-        seqs.push_back(kv.first);
-    }
-
-    // Sort by ascending. However, this is already the default so it will inline the sorting function. But the C++ compiler inlines a lambda if passed explicitly as an in-place expression.
-    std::sort(seqs.begin(), seqs.end(), [](std::uint64_t a, std::uint64_t b) -> bool { return a < b; });
-    // In reverse for testing my understanding of the issue : Freed/Dangling Pointers with Invalid addresses issue
-    // std::sort(keys.begin(), keys.end(), std::greater<std::uintptr_t>());
-
-    for (const auto& seq : seqs) {
-        MemoryBlock& block = blocks[seq];
-
-        std::cout << seq << " marked: " << block.marked << '\n';
-
-        if(!block.marked) {
-            ObjBase* obj = block.obj;
-            assert(obj != nullptr);
-            
-            std::cout << "cycle collect obj: " << obj << std::endl;
-            std::cout << "not marked ref count: " << obj->ref_count() << std::endl;
-
-            // Drop the ref counter of the handing object to zero
-            // In order words, do the ~SharedPtr() job here
-            while(obj->ref_count() != 0) {
-                obj->dec_ref();
-            }
-
-            block.marked = true;
-
-            delete obj;
-            // ::operator delete(obj);
-
-        }
-
-    }
-    // END: HashTable Implementation
-    */
-
 
         }
 
@@ -733,6 +644,9 @@ namespace DeclAPI
 
             ~CycleCollectGuard() {
                 cycle_collect();
+                std::cout << "\033[33;41m";
+                std::cout << "Warning: This program has been run with the DECL_CYCLE_COLLECT ON.";
+                std::cout << ".\033[0m\n";
             }
         };
 
@@ -2464,7 +2378,6 @@ namespace DeclAPI {
 
         // std::cout << "ptr->ref_count(): " << ptr->ref_count() << std::endl;
 
-        // Failed Attempt to solve the (circular) self referencing "Cycle Collector" lol
         /*
         if (ptr->ref_count() == 0) // Pointer is already dangling at this point
         {
