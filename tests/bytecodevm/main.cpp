@@ -107,7 +107,7 @@ static int tests_passed = 0;
   );    \
   TEST_STANDARD_DECL_PROGRAM_AND_COMPARE(SOURCE_CODE, VALUE, COMPARE_EXPR); \
   /* All blocks must be released following the execution of the standard Decl Program with no circular references */ \
-  /* This means Context is already freed too - at this point. */ \
+  /* This means Context with its built-ins is already freed too - at this point. */ \
   assertm("Decl and Container Blocks must equal to 0", \
               decl_blocks.size() == 0 && container_blocks.size() == 0 \
   );    \
