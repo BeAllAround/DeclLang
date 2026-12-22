@@ -80,6 +80,7 @@ struct DeclAlloc
 
     DeclAlloc() = default;
 
+    // Used for rebind to AllocatorTraits
     template<class U>
     constexpr DeclAlloc(const DeclAlloc<U>&) noexcept {}
 
@@ -103,13 +104,15 @@ struct DeclAlloc
         ::operator delete(p);
     }
 
+    template<class U>
+    bool operator==(const DeclAlloc<U>&) const noexcept { return true; }
+
+    template<class U>
+    bool operator!=(const DeclAlloc <U>&) const noexcept { return false; }
+
 };
 
-template<class T, class U>
-bool operator==(const DeclAlloc <T>&, const DeclAlloc<U>&) { return true; }
 
-template<class T, class U>
-bool operator!=(const DeclAlloc <T>&, const DeclAlloc <U>&) { return false; }
 
 
 using DeclString = std::basic_string<char, std::char_traits<char>, DeclAlloc<char>>;
@@ -153,13 +156,12 @@ DeclString StdStrToDeclString(const std::string& s) {
 
 
 namespace DeclExceptions {
-    using DeclString = DeclAPI::DeclString;
 
     // OK TOO. However, we won't use this as we always catch in Decl so we don't need to inherit from the built-in std::exception
     class Exception : public std::exception {
         public:
 
-        DeclString message;
+        DeclAPI::DeclString message;
 
         Exception() {}
 
@@ -3503,6 +3505,10 @@ inline std::size_t std::hash<DeclAPI::Value>::operator()(const DeclAPI::Value& v
         }
         case ValueType::String: {
             ObjString* str = obj_cast<ObjString*>(v.obj.get_ptr());
+            // The reason this is possible since the std::hash picks up the allocator template argument.
+            // template< class A >
+            // struct hash<std::basic_string<char, std::char_traits<char>, A>>;
+            // For more, see https://en.cppreference.com/cpp/string/basic_string/hash
             return std::hash<DeclString>{}(str->str.get_base_string());
         }
         default: {

@@ -100,8 +100,21 @@ bool compareValues(const Value& left, const Value& right) {
 
 static int tests_passed = 0;
 
-
 #define TEST_DECL_PROGRAM_AND_COMPARE(SOURCE_CODE, VALUE, COMPARE_EXPR) ({ \
+  /* All blocks must be released at the start of the standard Decl Program */ \
+  assertm("Blocks must equal to 0", blocks.size() == 0);    \
+  TEST_STANDARD_DECL_PROGRAM_AND_COMPARE(SOURCE_CODE, VALUE, COMPARE_EXPR); \
+  /* All blocks must be released during the standard Decl Program with no circular references */ \
+  /* This means Context is freed too. */ \
+  assertm("Blocks must equal to 0", blocks.size() == 0);    \
+}) \
+
+#define TEST_DECL_CIRCULAR_PROGRAM_AND_COMPARE(SOURCE_CODE, VALUE, COMPARE_EXPR) ({ \
+  TEST_STANDARD_DECL_PROGRAM_AND_COMPARE(SOURCE_CODE, VALUE, COMPARE_EXPR); \
+  assertm("Blocks won't be empty in this case", blocks.size() != 0);    \
+}) \
+
+#define TEST_STANDARD_DECL_PROGRAM_AND_COMPARE(SOURCE_CODE, VALUE, COMPARE_EXPR) ({ \
 ([]() {  \
     /* SETTING UP CONTEXT */                                                  \
     UniquePtr<Context> shrd_context = makeUniqueContext();                    \
@@ -4496,7 +4509,7 @@ TEST_DECL_PROGRAM_AND_COMPARE(R"(
 
 
   // Self-Referencing | Cycle Collector
-  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+  TEST_DECL_CIRCULAR_PROGRAM_AND_COMPARE(R"(
     decl arr = array()
 
     arr.push(arr)
@@ -4510,7 +4523,7 @@ TEST_DECL_PROGRAM_AND_COMPARE(R"(
 
 
   // Self-Referencing | Cycle Collector?
-  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+  TEST_DECL_CIRCULAR_PROGRAM_AND_COMPARE(R"(
     decl n = namespace()
 
     n.nn = n
@@ -4518,7 +4531,7 @@ TEST_DECL_PROGRAM_AND_COMPARE(R"(
   )", makeNull(), [](const Value&, const Value&) { return true; });
 
   // Function Bind stored in nested structure and called
-  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+  TEST_DECL_CIRCULAR_PROGRAM_AND_COMPARE(R"(
     decl arr = array()
 
     arr.push(namespace())
@@ -4528,7 +4541,7 @@ TEST_DECL_PROGRAM_AND_COMPARE(R"(
 
   )", makeNull(), [](const Value&, const Value&) { return true; });
 
-  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+  TEST_DECL_CIRCULAR_PROGRAM_AND_COMPARE(R"(
     decl arr = array()
 
     decl n = namespace()
@@ -4542,7 +4555,7 @@ TEST_DECL_PROGRAM_AND_COMPARE(R"(
   )", make_arr({num(1)}), compareValues);
 
   // Array + Namespace cross-referencing one another
-  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+  TEST_DECL_CIRCULAR_PROGRAM_AND_COMPARE(R"(
     decl arr = array(0)
 
     decl n = namespace()
@@ -4563,7 +4576,7 @@ TEST_BLOCK("Cross References | No Collector") {
   // a reference to the array that holds it, a reference to a shared hash table that
   // holds it, a bound method pointing back at its own link array, and a string.
   // The table also contains itself and the array.
-  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+  TEST_DECL_CIRCULAR_PROGRAM_AND_COMPARE(R"(
     decl nodes = array()
     decl index = hash_table()
     decl i = 0
@@ -4617,7 +4630,7 @@ TEST_BLOCK("Cross References | No Collector") {
 
 }
 
-TEST_DECL_PROGRAM_AND_COMPARE(R"(
+TEST_DECL_CIRCULAR_PROGRAM_AND_COMPARE(R"(
   func make() {
     decl t = hash_table()
 
@@ -4637,7 +4650,7 @@ TEST_DECL_PROGRAM_AND_COMPARE(R"(
 // Stress (Heavy) tests OK
 // FIXME: TODO: With the loop being 20000 and 200000, we are facing heap and stack overflows since the destructors (~Value()) are invoked recurively based on the nested values (RAII problem of circular references).
 // Not sure how we handle that - for now.
-TEST_DECL_PROGRAM_AND_COMPARE(R"(
+TEST_DECL_CIRCULAR_PROGRAM_AND_COMPARE(R"(
   decl head = namespace()
   decl cur = head
   decl i = 0
@@ -4656,7 +4669,7 @@ TEST_DECL_PROGRAM_AND_COMPARE(R"(
 )", makeNumber(7), compareValues);
 
 // the same with nested arrays, 200,000 levels deep
-TEST_DECL_PROGRAM_AND_COMPARE(R"(
+TEST_DECL_CIRCULAR_PROGRAM_AND_COMPARE(R"(
   decl a = array()
   decl i = 0
 
