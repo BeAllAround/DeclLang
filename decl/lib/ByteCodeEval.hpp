@@ -1851,7 +1851,9 @@ namespace ByteCodeEval {
 
 
                         Value value_str = context->makeString(String(
-                            node_str->str_val
+                            StdStrToDeclString(
+                                node_str->str_val
+                            )
                         ));
 
                         stack_machine->push(

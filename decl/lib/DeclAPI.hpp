@@ -12,6 +12,7 @@
 
 
 #include <iostream>
+#include <limits>
 #include <initializer_list>
 #include <string>
 #include <vector>
@@ -70,16 +71,99 @@ namespace ByteCodeGenerator {
 }
 
 
+namespace DeclAPI {
+
+template<class T>
+struct DeclAlloc
+{
+    typedef T value_type;
+
+    DeclAlloc() = default;
+
+    template<class U>
+    constexpr DeclAlloc(const DeclAlloc<U>&) noexcept {}
+
+    /*[[nodiscard]]*/ T* allocate(std::size_t n)
+    {
+        if (n > std::numeric_limits<std::size_t>::max() / sizeof(T))
+            throw std::bad_array_new_length();
+
+        // std::cout << "allocate(): " << n << std::endl;
+        if ( T* p = static_cast<T*>(::operator new(n * sizeof(T))) ) // p != nullptr
+        {
+            return p;
+        }
+
+        throw std::bad_alloc();
+    }
+
+    void deallocate(T* p, std::size_t n) noexcept
+    {
+        // std::cout << "deallocate(): " << n << std::endl;
+        ::operator delete(p);
+    }
+
+};
+
+template<class T, class U>
+bool operator==(const DeclAlloc <T>&, const DeclAlloc<U>&) { return true; }
+
+template<class T, class U>
+bool operator!=(const DeclAlloc <T>&, const DeclAlloc <U>&) { return false; }
+
+
+using DeclString = std::basic_string<char, std::char_traits<char>, DeclAlloc<char>>;
+
+DeclString escaped(const DeclString& s) {
+  DeclString out = "\"";
+  for (unsigned char c : s) {
+    switch (c) {
+      case '\n': out += "\\n";  break;
+      case '\t': out += "\\t";  break;
+      case '\r': out += "\\r";  break;
+      case '"':  out += "\\\""; break;
+      case '\\': out += "\\\\"; break;
+      default:
+        if (c < 32 || c >= 127) {
+          char buf[5];
+          std::snprintf(buf, sizeof buf, "\\%03o", c); // octal, e.g. \001
+          out += buf;
+        } else {
+          out += static_cast<char>(c);
+        }
+    }
+  }
+  return out + "\"";
+}
+
+DeclString StdStrToDeclString(const std::string& s) {
+    DeclString ds;
+
+    ds.reserve(s.length());
+
+    for(char c : s) {
+        ds += c;
+    }
+
+    return ds;
+}
+
+
+}
+
+
 namespace DeclExceptions {
+    using DeclString = DeclAPI::DeclString;
+
     // OK TOO. However, we won't use this as we always catch in Decl so we don't need to inherit from the built-in std::exception
     class Exception : public std::exception {
         public:
 
-        std::string message;
+        DeclString message;
 
         Exception() {}
 
-        Exception(const std::string& message) : message{message} {
+        Exception(const std::string& message) : message{DeclAPI::StdStrToDeclString(message)} {
         }
 
         virtual ~Exception() noexcept {}
@@ -94,11 +178,11 @@ namespace DeclExceptions {
     class Exception {
         public:
 
-        std::string message;
+        DeclString message;
 
         Exception() {}
 
-        Exception(const std::string& message) : message{message} {
+        Exception(const DeclString& message) : message{message} {
         }
 
         ~Exception() noexcept {}
@@ -175,7 +259,6 @@ namespace DeclAPI
 
     using namespace DeclExceptions;
 
-    using std::string;
 
     enum class ValueType
     {
@@ -773,16 +856,16 @@ namespace DeclAPI
     class String {
 
         public:
-        std::string _str;
+        DeclString _str;
 
         String() = default;
 
         String(const char c) : _str{c} {};
 
-        String(std::string&& str) : _str{std::move(str)} {};
-        String(const std::string& str) : _str{str} {};
+        String(DeclString&& str) : _str{std::move(str)} {};
+        String(const DeclString& str) : _str{str} {};
 
-        const std::string& get_base_string() const {
+        const DeclString& get_base_string() const {
             return _str;
         }
 
@@ -1177,7 +1260,7 @@ namespace DeclAPI
 
     Value printValueLn(OsStream&, const Value&);
 
-    std::string ValueToStdString(const Value&);
+    DeclString ValueToStdString(const Value&);
 
 
 
@@ -1277,7 +1360,7 @@ namespace DeclAPI
     };
 
 
-    // using hash_table_container = hash_map<std::string, Value>;
+    // using hash_table_container = hash_map<DeclString, Value>;
     using hash_table_container = hash_map<Value, Value>;
 
     class ObjHashTable : public ObjBase {
@@ -1330,7 +1413,7 @@ namespace DeclAPI
         ObjString(String&& _str) : str{std::move(_str)} {}
 
 
-       const std::string& get_base_string() const {
+       const DeclString& get_base_string() const {
             return str.get_base_string();
         }
 
@@ -1965,7 +2048,11 @@ make: *** [Makefile:22: run_api_tests] Error 1
             const Value& value = DECL_ARGS_GET(args, 0);
 
             if(value.type == ValueType::Number) {
-                return _this->context->makeString(String(std::to_string(value.num.n)));
+                return _this->context->makeString(String(
+                    StdStrToDeclString(
+                        std::to_string(value.num.n)
+                    )
+                ));
             }
 
             return _this->context->makeString(String(
@@ -2082,9 +2169,9 @@ make: *** [Makefile:22: run_api_tests] Error 1
             ObjString* str = obj_cast<ObjString*>(obj_base);
 
 
-            const std::string& _str = str->str._str;
+            const DeclString& _str = str->str._str;
 
-            std::string upper_str;
+            DeclString upper_str;
 
             upper_str.reserve(_str.length());
 
@@ -2107,7 +2194,7 @@ make: *** [Makefile:22: run_api_tests] Error 1
 
             ObjString* str = obj_cast<ObjString*>(obj_base);
 
-            const std::string& _str = str->str._str;
+            const DeclString& _str = str->str._str;
 
             return makeNumber(_str.length());
         }
@@ -3390,12 +3477,12 @@ namespace DeclAPI {
     }
 
 
-    std::string ValueToStdString(const Value& value) {
+    DeclString ValueToStdString(const Value& value) {
         std::stringstream ss;
 
         printValue(ss, value);
 
-        return ss.str();
+        return StdStrToDeclString(ss.str());
     }
 
 }
@@ -3416,7 +3503,7 @@ inline std::size_t std::hash<DeclAPI::Value>::operator()(const DeclAPI::Value& v
         }
         case ValueType::String: {
             ObjString* str = obj_cast<ObjString*>(v.obj.get_ptr());
-            return std::hash<std::string>{}(str->str.get_base_string());
+            return std::hash<DeclString>{}(str->str.get_base_string());
         }
         default: {
             break;
