@@ -89,7 +89,7 @@ namespace ByteCodeEval {
                   );
               }
 
-              return left.num.plus(right.num);
+              return makeNumber(left.num.n + right.num.n);
           }
           case ValueType::String: {
                if(right.type != ValueType::String) {

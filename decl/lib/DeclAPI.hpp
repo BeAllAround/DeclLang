@@ -73,6 +73,8 @@ namespace ByteCodeGenerator {
 
 namespace DeclAPI {
 
+using obj_pointer_type = std::uintptr_t;
+
 template<class T>
 struct DeclAlloc
 {
@@ -98,10 +100,14 @@ struct DeclAlloc
         throw std::bad_alloc();
     }
 
-    void deallocate(T* p, std::size_t n = 0) noexcept
+    void deallocate(T* p, std::size_t /* n = 0 */) noexcept
     {
         // std::cout << "deallocate(): " << n << std::endl;
         ::operator delete(p);
+    }
+
+    void deallocate(T* p) {
+        assert("DeclAlloc::deallocate Unused" && 0);
     }
 
     template<class U>
@@ -481,7 +487,6 @@ namespace DeclAPI
 
     // By default, these containers natively support 64-bit indexing.
 
-    using obj_pointer_type = std::uintptr_t;
     using blocks_map = ska::flat_hash_set<obj_pointer_type>; // , FastPointerHash>;
     // using blocks_map = std::unordered_set<obj_pointer_type>;
     static blocks_map blocks;
@@ -1283,7 +1288,7 @@ namespace DeclAPI
     Null makeNull();
 
 
-    using array_container = std::vector<Value>;
+    using array_container = std::vector<Value, DeclAlloc<Value>>;
 
     class ObjArray : public ObjBase {
         public:
@@ -1332,9 +1337,17 @@ namespace DeclAPI
     };
 
     template<class K, class V>
-    // No skarupke MAY BE UNINITIALIZED (sherwood_v3_entry)->value
+    // With No skarupke, THERE IS NO "MAY BE UNINITIALIZED" : (sherwood_v3_entry)->value
+    // TODO: Look for other hash_table, set implementations?
     // using hash_map = std::unordered_map<K, V>;
-    using hash_map = ska::flat_hash_map<K, V>;
+    // using hash_map = ska::flat_hash_map<K, V>;
+    using hash_map = ska::flat_hash_map<
+        K,
+        V,
+        std::hash<K>,
+        std::equal_to<K>,
+        DeclAlloc< std::pair<K, V> >
+        >;
 
     using namespace_look_up_table = hash_map<size_t, Value>;
 
