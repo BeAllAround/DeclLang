@@ -48,6 +48,13 @@ struct Mallocator
 
 };
 
+template<class T, class U>
+bool operator==(const Mallocator <T>&, const Mallocator <U>&) { return true; }
+
+template<class T, class U>
+bool operator!=(const Mallocator <T>&, const Mallocator <U>&) { return false; }
+
+
 // Comparing the two via valgrind to make sure no additional bytes are allocated or lost.
 int main() {
 
