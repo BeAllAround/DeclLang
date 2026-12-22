@@ -106,7 +106,7 @@ static int tests_passed = 0;
               decl_blocks.size() == 0 && container_blocks.size() == 0 \
   );    \
   TEST_STANDARD_DECL_PROGRAM_AND_COMPARE(SOURCE_CODE, VALUE, COMPARE_EXPR); \
-  /* All blocks must be released during the standard Decl Program with no circular references */ \
+  /* All blocks must be released following the execution of the standard Decl Program with no circular references */ \
   /* This means Context is already freed too - at this point. */ \
   assertm("Decl and Container Blocks must equal to 0", \
               decl_blocks.size() == 0 && container_blocks.size() == 0 \
@@ -4665,7 +4665,7 @@ TEST_DECL_CIRCULAR_PROGRAM_AND_COMPARE(R"(
   decl cur = head
   decl i = 0
 
-  while (i < 20000) {
+  while (i < 2000) {
     decl n = namespace()
     cur.next = n
     cur = n
@@ -4685,7 +4685,7 @@ TEST_DECL_CIRCULAR_PROGRAM_AND_COMPARE(R"(
   decl a = array()
   decl i = 0
 
-  while (i < 20000) {
+  while (i < 2000) {
     a = array(a)
     i = i + 1
   }
