@@ -821,7 +821,7 @@ namespace DeclAPI
                 cycle_collect();
                 std::cout << "\033[33;41m";
                 std::cout << "Warning: This program has been run with the DECL_CYCLE_COLLECT ON.";
-                std::cout << ".\033[0m\n";
+                std::cout << "\033[0m\n";
 
                 assert(
                     decl_blocks.size() == 0 &&

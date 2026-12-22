@@ -24,6 +24,12 @@
 # valgrind --leak-check=full --show-leak-kinds=all --errors-for-leak-kinds=all ./out.out
 
 
+# -fsplit-stack # Very poor practice and not supported by valgrind and ASan (sanitizer)
+
+# ulimit -s unlimited    # Remove stack size limit for the current shell
+# ulimit -s 65536        # Or set to a specific size in KB (e.g., 64 MB)
+
+
 run_lexer_tests:
 	g++ tests/lexer/main.cpp -o out.out -I ~/Project -I./ -Wunreachable-code -Wold-style-cast -Wall -Werror --std=c++11 -O1 && ./out.out
 

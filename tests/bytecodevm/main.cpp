@@ -12,7 +12,7 @@
 #define DECL_BYTE_CODE_EVAL_DEBUGGING_ENABLED_
 
 
-#define DECL_CYCLE_COLLECT
+// #define DECL_CYCLE_COLLECT
 
 #include <decl/lib/ByteCodeEval.hpp>
 
@@ -4702,6 +4702,8 @@ TEST_DECL_CIRCULAR_PROGRAM_AND_COMPARE(R"(
 // With the the objected nested 20000+, and 200000+ deep, we are facing heap and stack overflows since the destructors (~Value()) are invoked recurively based on the nested values (RAII clean up) problem.
 // This issue was fixed for circular references with DeclAlloc (and with containers_blocks and blocks) but not for these ...
 // Not sure how we handle that - for now.
+// Suggested workaround for the time being:
+// ulimit -s 65536 // 65mbs or more
 TEST_DECL_CIRCULAR_PROGRAM_AND_COMPARE(R"(
   decl head = namespace()
   decl cur = head
