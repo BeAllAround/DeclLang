@@ -12,6 +12,7 @@
 
 
 #include <iostream>
+#include <limits>
 #include <initializer_list>
 #include <string>
 #include <vector>
@@ -70,16 +71,121 @@ namespace ByteCodeGenerator {
 }
 
 
+namespace DeclAPI {
+
+// There is the blocks_map for heap-allocated Decl (Obj*) objects
+// and there is the blocks_map for external std::vector, flat_hash_map, std::string, etc.
+
+using obj_pointer_type = std::uintptr_t;
+
+using containers_blocks_map = ska::flat_hash_set<obj_pointer_type>;
+
+// using containers_blocks_map = std::unordered_set<obj_pointer_type>;
+static containers_blocks_map container_blocks;
+
+#define block_cast reinterpret_cast<obj_pointer_type>
+
+template<class T>
+struct DeclAlloc
+{
+    typedef T value_type;
+
+    DeclAlloc() = default;
+
+    // Used for rebind to AllocatorTraits
+    template<class U>
+    constexpr DeclAlloc(const DeclAlloc<U>&) noexcept {}
+
+    /*[[nodiscard]]*/ T* allocate(std::size_t n)
+    {
+        if (n > std::numeric_limits<std::size_t>::max() / sizeof(T))
+            throw std::bad_array_new_length();
+
+        if ( T* p = static_cast<T*>(::operator new(n * sizeof(T))) ) // p != nullptr
+        {
+            container_blocks.insert(
+                block_cast(p)
+            );
+            return p;
+        }
+
+        throw std::bad_alloc();
+    }
+
+    void deallocate(T* p, std::size_t /* n = 0 */) noexcept
+    {
+        container_blocks.erase(
+            block_cast(p)
+        );
+        ::operator delete(p);
+    }
+
+    void deallocate(T* p) {
+        assert("DeclAlloc::deallocate Unused" && 0);
+    }
+
+    template<class U>
+    bool operator==(const DeclAlloc<U>&) const noexcept { return true; }
+
+    template<class U>
+    bool operator!=(const DeclAlloc <U>&) const noexcept { return false; }
+
+};
+
+
+
+
+using DeclString = std::basic_string<char, std::char_traits<char>, DeclAlloc<char>>;
+
+DeclString escaped(const DeclString& s) {
+  DeclString out = "\"";
+  for (unsigned char c : s) {
+    switch (c) {
+      case '\n': out += "\\n";  break;
+      case '\t': out += "\\t";  break;
+      case '\r': out += "\\r";  break;
+      case '"':  out += "\\\""; break;
+      case '\\': out += "\\\\"; break;
+      default:
+        if (c < 32 || c >= 127) {
+          char buf[5];
+          std::snprintf(buf, sizeof buf, "\\%03o", c); // octal, e.g. \001
+          out += buf;
+        } else {
+          out += static_cast<char>(c);
+        }
+    }
+  }
+  return out + "\"";
+}
+
+DeclString StdStrToDeclString(const std::string& s) {
+    DeclString ds;
+
+    ds.reserve(s.length());
+
+    for(char c : s) {
+        ds += c;
+    }
+
+    return ds;
+}
+
+
+}
+
+
 namespace DeclExceptions {
+
     // OK TOO. However, we won't use this as we always catch in Decl so we don't need to inherit from the built-in std::exception
     class Exception : public std::exception {
         public:
 
-        std::string message;
+        DeclAPI::DeclString message;
 
         Exception() {}
 
-        Exception(const std::string& message) : message{message} {
+        Exception(const std::string& message) : message{DeclAPI::StdStrToDeclString(message)} {
         }
 
         virtual ~Exception() noexcept {}
@@ -94,11 +200,11 @@ namespace DeclExceptions {
     class Exception {
         public:
 
-        std::string message;
+        DeclString message;
 
         Exception() {}
 
-        Exception(const std::string& message) : message{message} {
+        Exception(const DeclString& message) : message{message} {
         }
 
         ~Exception() noexcept {}
@@ -175,7 +281,6 @@ namespace DeclAPI
 
     using namespace DeclExceptions;
 
-    using std::string;
 
     enum class ValueType
     {
@@ -396,12 +501,10 @@ namespace DeclAPI
 
     // By default, these containers natively support 64-bit indexing.
 
-    using obj_pointer_type = std::uintptr_t;
     using blocks_map = ska::flat_hash_set<obj_pointer_type>; // , FastPointerHash>;
     // using blocks_map = std::unordered_set<obj_pointer_type>;
-    static blocks_map blocks;
+    static blocks_map decl_blocks;
 
-    #define block_cast reinterpret_cast<obj_pointer_type>
 
     #ifdef DECL_CYCLE_COLLECT
     // Automatic Cleanup of the Leaked memory/pointers
@@ -473,7 +576,7 @@ namespace DeclAPI
         // std::cout << "custom_new: " << obj << std::endl;
 
 
-        blocks.insert(
+        decl_blocks.insert(
             block_cast(
                 obj
             )
@@ -487,7 +590,7 @@ namespace DeclAPI
     inline void custom_delete(T* obj) const {
         // NOTE: T* must be an instance of ObjBase*
 
-        blocks.erase(
+        decl_blocks.erase(
             block_cast(
                 obj
             )
@@ -499,13 +602,60 @@ namespace DeclAPI
 
 
         static bool is_marked(ObjBase* obj) {
-            auto it = blocks.find(block_cast(obj));
+            auto it = decl_blocks.find(block_cast(obj));
 
-            if(it == blocks.end()) { // This means it is cleaned up and released.
+            if(it == decl_blocks.end()) { // This means it is cleaned up and released.
                 return true;
             }
 
             return false;
+
+        }
+
+        static void erase_and_iterate() {
+            // the return value is a type that can be converted to an iterator
+            // the reason for doing this is that it's not free to find the
+            // iterator pointing at the next element. if you care about the
+            // next iterator, turn the return value into an iterator
+            // convertible_to_iterator erase(const_iterator to_erase)
+            // The comment above, by Skarupke, describes the problem of iterating over the open-addressing set while erasing its own entries at random, which results in skipping entries at random as well.
+            /*
+                Erasing while iterating: blocks.erase(*start) then start++. Skarupke's hash maps are open-addressing tables, and an erase can shift other elements around, so the iterator may skip entries, revisit them or read something that was moved.
+            */
+            // This solution ensures we don't skip over entries by revisiting them until the skarupke set is empty.
+
+            // std::cout << "START: cycle_collect()" << std::endl;
+            // std::cout << "blocks.size(): " << blocks.size() << std::endl;
+
+            while(decl_blocks.size() != 0) {
+
+                for(auto start = decl_blocks.begin(); start != decl_blocks.end(); start++) {
+
+                    ObjBase* obj = reinterpret_cast<ObjBase*>(
+                        *start
+                        // start.current->value
+                    );
+
+
+                    /*
+                        // Drop the ref count down to zero
+                        while(obj->ref_count() != 0) {
+                            obj->dec_ref();
+                        }
+                    */
+
+                    // custom_delete(obj);
+
+                    decl_blocks.erase(*start);
+
+                    delete obj;
+
+                }
+            }
+
+
+            // std::cout << "blocks.size(): " << blocks.size() << std::endl;
+            // std::cout << "END: cycle_collect()" << std::endl;
 
         }
 
@@ -518,9 +668,9 @@ namespace DeclAPI
 
             
             std::vector<obj_pointer_type> blocks_iter;
-            blocks_iter.reserve(blocks.size());
+            blocks_iter.reserve(decl_blocks.size());
 
-            for(auto start = blocks.begin(); start != blocks.end(); start++) {
+            for(auto start = decl_blocks.begin(); start != decl_blocks.end(); start++) {
                 blocks_iter.push_back(*start);
             }
 
@@ -552,65 +702,67 @@ namespace DeclAPI
                     delete obj;
                     */
 
-                    bool is_marked = blocks.erase(*start) == 0;
+                    /*
+                    // NOT NEEED WITH NO RAII TRIGGER of delete obj; The ::clear below will do.
+                    bool is_marked = decl_blocks.erase(*start) == 0;
 
                     if(is_marked) {
                         continue;
                     }
+                    */
 
-                    delete obj;
+                    // With the the objected nested 20000+, and 200000+ deep, we are facing heap and stack overflows since the destructors (~Value()) are invoked recurively based on the nested values (RAII problem of circular references).
+                    ::operator delete (obj);
+
+                    // delete obj; // This invokes the RAII cleanup and (recursion) stack overflow (~Value() function call) in the long run (deeply nested (and circular) structures): obj->~ObjBase() + ::operator delete (obj)
 
             }
+
+            decl_blocks.clear(); // Since this is a global cleanup
 
             // std::cout << "blocks.size(): " << blocks.size() << std::endl;
             // std::cout << "END: cycle_collect()" << std::endl;
         }
 
-        static void erase_and_iterate() {
-            // the return value is a type that can be converted to an iterator
-            // the reason for doing this is that it's not free to find the
-            // iterator pointing at the next element. if you care about the
-            // next iterator, turn the return value into an iterator
-            // convertible_to_iterator erase(const_iterator to_erase)
-            // The comment above, by Skarupke, describes the problem of iterating over the open-addressing set while erasing its own entries at random, which results in skipping entries at random as well.
-            /*
-                Erasing while iterating: blocks.erase(*start) then start++. Skarupke's hash maps are open-addressing tables, and an erase can shift other elements around, so the iterator may skip entries, revisit them or read something that was moved.
-            */
-            // This solution ensures we don't skip over entries by revisiting them until the skarupke set is empty.
+        static void containers_copy_and_iterate() {
+
 
             // std::cout << "START: cycle_collect()" << std::endl;
             // std::cout << "blocks.size(): " << blocks.size() << std::endl;
 
-            while(blocks.size() != 0) {
+            
+            std::vector<obj_pointer_type> blocks_iter;
+            blocks_iter.reserve(container_blocks.size());
 
-                for(auto start = blocks.begin(); start != blocks.end(); start++) {
-
-                    ObjBase* obj = reinterpret_cast<ObjBase*>(
-                        *start
-                        // start.current->value
-                    );
-
-
-                    /*
-                        // Drop the ref count down to zero
-                        while(obj->ref_count() != 0) {
-                            obj->dec_ref();
-                        }
-                    */
-
-                    // custom_delete(obj);
-
-                    blocks.erase(*start);
-
-                    delete obj;
-
-                }
+            for(auto start = container_blocks.begin(); start != container_blocks.end(); start++) {
+                blocks_iter.push_back(*start);
             }
 
+            // for(auto start = blocks.begin(); start != blocks.end(); start++) {
+            for(auto start = blocks_iter.begin(); start != blocks_iter.end(); start++) {
+
+                void* container = reinterpret_cast<void*>(
+                    // start.current->value
+                    *start
+                );
+
+                /*
+                // NOT NEEED WITH NO RAII TRIGGER of delete obj; The ::clear below will do.
+                bool is_marked = container_blocks.erase(*start) == 0;
+
+                if(is_marked) {
+                    continue;
+                }
+                */
+
+                ::operator delete (container);
+
+            }
+
+            container_blocks.clear(); // Since this is a global cleanup
 
             // std::cout << "blocks.size(): " << blocks.size() << std::endl;
             // std::cout << "END: cycle_collect()" << std::endl;
-
         }
 
         // There is no (periodic or of the like) cycle collector in Decl for the time being
@@ -627,7 +779,7 @@ namespace DeclAPI
             start_clean_up = true;
 
             copy_and_iterate();
-            // erase_and_iterate();
+            containers_copy_and_iterate();
 
 
             // std::cout << "blocks.size(): " << blocks.size() << std::endl;
@@ -637,7 +789,7 @@ namespace DeclAPI
 
 
             // TODO: Decision to make: Do we clean up after this?
-            // blocks.clear();
+            // decl_blocks.clear();
 
         }
 
@@ -653,16 +805,28 @@ namespace DeclAPI
             CycleCollectGuard() {
                 cycle_collect = CustomMemoryManagement::cycle_collect;
 
-                // Reserve a number of blocks to avoid (multiply) re-hashing early in the program.
-                blocks.reserve(1000);
+                // Reserve a number of decl_blocks to avoid (multiply) re-hashing early in the program.
+                decl_blocks.reserve(1000);
 
             }
 
             ~CycleCollectGuard() {
+
+                std::cout << "Cycle_collect Starting ..." << std::endl;
+
+                std::cout << 
+                    (decl_blocks.size() + container_blocks.size()) << " object/objects still reacheable - not cleaned up by reference counting."
+                    << std::endl;
+
                 cycle_collect();
                 std::cout << "\033[33;41m";
                 std::cout << "Warning: This program has been run with the DECL_CYCLE_COLLECT ON.";
                 std::cout << ".\033[0m\n";
+
+                assert(
+                    decl_blocks.size() == 0 &&
+                    container_blocks.size() == 0
+                );
             }
         };
 
@@ -773,16 +937,16 @@ namespace DeclAPI
     class String {
 
         public:
-        std::string _str;
+        DeclString _str;
 
         String() = default;
 
         String(const char c) : _str{c} {};
 
-        String(std::string&& str) : _str{std::move(str)} {};
-        String(const std::string& str) : _str{str} {};
+        String(DeclString&& str) : _str{std::move(str)} {};
+        String(const DeclString& str) : _str{str} {};
 
-        const std::string& get_base_string() const {
+        const DeclString& get_base_string() const {
             return _str;
         }
 
@@ -1177,7 +1341,7 @@ namespace DeclAPI
 
     Value printValueLn(OsStream&, const Value&);
 
-    std::string ValueToStdString(const Value&);
+    DeclString ValueToStdString(const Value&);
 
 
 
@@ -1198,7 +1362,7 @@ namespace DeclAPI
     Null makeNull();
 
 
-    using array_container = std::vector<Value>;
+    using array_container = std::vector<Value, DeclAlloc<Value>>;
 
     class ObjArray : public ObjBase {
         public:
@@ -1247,9 +1411,17 @@ namespace DeclAPI
     };
 
     template<class K, class V>
-    // No skarupke MAY BE UNINITIALIZED (sherwood_v3_entry)->value
+    // With No skarupke, THERE IS NO "MAY BE UNINITIALIZED" : (sherwood_v3_entry)->value
+    // TODO: Look for other hash_table, set implementations?
     // using hash_map = std::unordered_map<K, V>;
-    using hash_map = ska::flat_hash_map<K, V>;
+    // using hash_map = ska::flat_hash_map<K, V>;
+    using hash_map = ska::flat_hash_map<
+        K,
+        V,
+        std::hash<K>,
+        std::equal_to<K>,
+        DeclAlloc< std::pair<K, V> >
+        >;
 
     using namespace_look_up_table = hash_map<size_t, Value>;
 
@@ -1277,7 +1449,7 @@ namespace DeclAPI
     };
 
 
-    // using hash_table_container = hash_map<std::string, Value>;
+    // using hash_table_container = hash_map<DeclString, Value>;
     using hash_table_container = hash_map<Value, Value>;
 
     class ObjHashTable : public ObjBase {
@@ -1330,7 +1502,7 @@ namespace DeclAPI
         ObjString(String&& _str) : str{std::move(_str)} {}
 
 
-       const std::string& get_base_string() const {
+       const DeclString& get_base_string() const {
             return str.get_base_string();
         }
 
@@ -1965,7 +2137,11 @@ make: *** [Makefile:22: run_api_tests] Error 1
             const Value& value = DECL_ARGS_GET(args, 0);
 
             if(value.type == ValueType::Number) {
-                return _this->context->makeString(String(std::to_string(value.num.n)));
+                return _this->context->makeString(String(
+                    StdStrToDeclString(
+                        std::to_string(value.num.n)
+                    )
+                ));
             }
 
             return _this->context->makeString(String(
@@ -2082,9 +2258,9 @@ make: *** [Makefile:22: run_api_tests] Error 1
             ObjString* str = obj_cast<ObjString*>(obj_base);
 
 
-            const std::string& _str = str->str._str;
+            const DeclString& _str = str->str._str;
 
-            std::string upper_str;
+            DeclString upper_str;
 
             upper_str.reserve(_str.length());
 
@@ -2107,7 +2283,7 @@ make: *** [Makefile:22: run_api_tests] Error 1
 
             ObjString* str = obj_cast<ObjString*>(obj_base);
 
-            const std::string& _str = str->str._str;
+            const DeclString& _str = str->str._str;
 
             return makeNumber(_str.length());
         }
@@ -2381,8 +2557,9 @@ namespace DeclAPI {
         }
 
 
+        /*
         #ifdef DECL_CYCLE_COLLECT
-        // Prevents Invalid Memory Access on the Dangling (freed) memory/pointer during the cycle clean-up of circular references
+        // During the C++ RAII with "delete obj", this prevents Invalid Memory Access on the Dangling (freed) memory/pointer during the cycle clean-up of circular references
         // Skipping the look-up is necessary since it is not needed (during the execution of the normal program) outside of the Garbage Cycle Collector (for now).
         // In other words, we can safely rely on the reference counting during the normal execution of the program (with no circular references).
         // start_clean_up is turned on for the clean up of the circular references :)
@@ -2391,6 +2568,7 @@ namespace DeclAPI {
         }
 
         #endif
+        */
 
         // std::cout << "ptr->ref_count(): " << ptr->ref_count() << std::endl;
 
@@ -3390,12 +3568,12 @@ namespace DeclAPI {
     }
 
 
-    std::string ValueToStdString(const Value& value) {
+    DeclString ValueToStdString(const Value& value) {
         std::stringstream ss;
 
         printValue(ss, value);
 
-        return ss.str();
+        return StdStrToDeclString(ss.str());
     }
 
 }
@@ -3416,7 +3594,11 @@ inline std::size_t std::hash<DeclAPI::Value>::operator()(const DeclAPI::Value& v
         }
         case ValueType::String: {
             ObjString* str = obj_cast<ObjString*>(v.obj.get_ptr());
-            return std::hash<std::string>{}(str->str.get_base_string());
+            // The reason this is possible since the std::hash picks up the allocator template argument.
+            // template< class A >
+            // struct hash<std::basic_string<char, std::char_traits<char>, A>>;
+            // For more, see https://en.cppreference.com/cpp/string/basic_string/hash
+            return std::hash<DeclString>{}(str->str.get_base_string());
         }
         default: {
             break;

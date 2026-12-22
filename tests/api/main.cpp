@@ -1283,7 +1283,7 @@ make: *** [Makefile:11: run_api_tests] Error 1
                     _cast_to_obj_str(str)->str._str == "12345"
                 );
 
-                Value str_2 = main_context->makeString(std::string("123"));
+                Value str_2 = main_context->makeString(DeclString("123"));
                 Value str_3 = str_2;
 
                 assertm(
@@ -1726,7 +1726,7 @@ make: *** [Makefile:11: run_api_tests] Error 1
 
             // END: SETTING UP ByteCodeGenerartor
 
-            std::string err_message;
+            DeclString err_message;
 
 
             assertm("Program Segment MUST be zero", bytecode_generator.current_program_segment == 0);
@@ -1740,7 +1740,7 @@ make: *** [Makefile:11: run_api_tests] Error 1
             ProgramSegment& program_segment = bytecode_generator.program_segment;
 
             for(auto start = program_segment.begin(); start != program_segment.end(); start++) {
-                const std::string& section_name = start->section_name;
+                const DeclString& section_name = start->section_name;
                 ByteCodeBuffer& bytecode = start->bytecode;
 
                 std::cout << "section ." << section_name << std::endl;
@@ -2331,7 +2331,7 @@ make: *** [Makefile:11: run_api_tests] Error 1
     TEST_BLOCK("Decl Exceptions OK") {
 
         {
-            std::string exp_message;
+            DeclString exp_message;
 
             try {
                 throw Exception("123");
@@ -2352,7 +2352,7 @@ make: *** [Makefile:11: run_api_tests] Error 1
         }
 
         {
-            std::string exp_message;
+            DeclString exp_message;
 
             try {
                 throw RuntimeException("1234");
@@ -2603,7 +2603,7 @@ make: *** [Makefile:11: run_api_tests] Error 1
 
                 table_ptr->insert(makeNumber(11), makeNumber(12));
 
-                std::string table_as_str = ValueToStdString(table);
+                DeclString table_as_str = ValueToStdString(table);
 
                 assertm("Hash Table Matches", 
                     table_as_str == "{10: 1, 11: 12}"

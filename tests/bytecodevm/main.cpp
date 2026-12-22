@@ -100,8 +100,30 @@ bool compareValues(const Value& left, const Value& right) {
 
 static int tests_passed = 0;
 
-
 #define TEST_DECL_PROGRAM_AND_COMPARE(SOURCE_CODE, VALUE, COMPARE_EXPR) ({ \
+  /* All blocks must be released at the start of the standard Decl Program */ \
+  assertm("Decl and Container Blocks must equal to 0", \
+              decl_blocks.size() == 0 && container_blocks.size() == 0 \
+  );    \
+  TEST_STANDARD_DECL_PROGRAM_AND_COMPARE(SOURCE_CODE, VALUE, COMPARE_EXPR); \
+  /* All blocks must be released following the execution of the standard Decl Program with no circular references */ \
+  /* This means Context with its built-ins is already freed too - at this point. */ \
+  assertm("Decl and Container Blocks must equal to 0", \
+              decl_blocks.size() == 0 && container_blocks.size() == 0 \
+  );    \
+}) \
+
+#define TEST_DECL_CIRCULAR_PROGRAM_AND_COMPARE(SOURCE_CODE, VALUE, COMPARE_EXPR) ({ \
+  TEST_STANDARD_DECL_PROGRAM_AND_COMPARE(SOURCE_CODE, VALUE, COMPARE_EXPR); \
+  assertm("Decl and Containers Blocks won't be empty in this case",  \
+    /* NOTE: Any Decl Obj* being ObjString, ObjArray, ObjNamespace, ObjHashTable when not cleaned up by reference counting - leaves the respective container unreleased.  */                \
+    /* So these will exist at the same time. */ \
+    decl_blocks.size() != 0 &&  \
+    container_blocks.size() != 0 \
+  );    \
+}) \
+
+#define TEST_STANDARD_DECL_PROGRAM_AND_COMPARE(SOURCE_CODE, VALUE, COMPARE_EXPR) ({ \
 ([]() {  \
     /* SETTING UP CONTEXT */                                                  \
     UniquePtr<Context> shrd_context = makeUniqueContext();                    \
@@ -4496,7 +4518,7 @@ TEST_DECL_PROGRAM_AND_COMPARE(R"(
 
 
   // Self-Referencing | Cycle Collector
-  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+  TEST_DECL_CIRCULAR_PROGRAM_AND_COMPARE(R"(
     decl arr = array()
 
     arr.push(arr)
@@ -4510,7 +4532,7 @@ TEST_DECL_PROGRAM_AND_COMPARE(R"(
 
 
   // Self-Referencing | Cycle Collector?
-  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+  TEST_DECL_CIRCULAR_PROGRAM_AND_COMPARE(R"(
     decl n = namespace()
 
     n.nn = n
@@ -4518,7 +4540,7 @@ TEST_DECL_PROGRAM_AND_COMPARE(R"(
   )", makeNull(), [](const Value&, const Value&) { return true; });
 
   // Function Bind stored in nested structure and called
-  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+  TEST_DECL_CIRCULAR_PROGRAM_AND_COMPARE(R"(
     decl arr = array()
 
     arr.push(namespace())
@@ -4528,7 +4550,7 @@ TEST_DECL_PROGRAM_AND_COMPARE(R"(
 
   )", makeNull(), [](const Value&, const Value&) { return true; });
 
-  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+  TEST_DECL_CIRCULAR_PROGRAM_AND_COMPARE(R"(
     decl arr = array()
 
     decl n = namespace()
@@ -4542,7 +4564,7 @@ TEST_DECL_PROGRAM_AND_COMPARE(R"(
   )", make_arr({num(1)}), compareValues);
 
   // Array + Namespace cross-referencing one another
-  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+  TEST_DECL_CIRCULAR_PROGRAM_AND_COMPARE(R"(
     decl arr = array(0)
 
     decl n = namespace()
@@ -4563,7 +4585,7 @@ TEST_BLOCK("Cross References | No Collector") {
   // a reference to the array that holds it, a reference to a shared hash table that
   // holds it, a bound method pointing back at its own link array, and a string.
   // The table also contains itself and the array.
-  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+  TEST_DECL_CIRCULAR_PROGRAM_AND_COMPARE(R"(
     decl nodes = array()
     decl index = hash_table()
     decl i = 0
@@ -4617,7 +4639,7 @@ TEST_BLOCK("Cross References | No Collector") {
 
 }
 
-TEST_DECL_PROGRAM_AND_COMPARE(R"(
+TEST_DECL_CIRCULAR_PROGRAM_AND_COMPARE(R"(
   func make() {
     decl t = hash_table()
 
@@ -4634,15 +4656,58 @@ TEST_DECL_PROGRAM_AND_COMPARE(R"(
   7
 )", makeNumber(7), compareValues);
 
-// Stress (Heavy) tests OK
-// FIXME: TODO: With the loop being 20000 and 200000, we are facing heap and stack overflows since the destructors (~Value()) are invoked recurively based on the nested values (RAII problem of circular references).
+// Circular-Reference Stress (Heavy) tests OK
+// With the the objected nested 20000+, and 200000+ deep, we are facing heap and stack overflows since the destructors (~Value()) are invoked recurively based on the nested values (RAII clean up) problem.
+// This issue was fixed for circular references with DeclAlloc (and with containers_blocks and blocks) but not for these ...
 // Not sure how we handle that - for now.
-TEST_DECL_PROGRAM_AND_COMPARE(R"(
+TEST_DECL_CIRCULAR_PROGRAM_AND_COMPARE(R"(
   decl head = namespace()
   decl cur = head
   decl i = 0
 
   while (i < 2000) {
+    decl n = namespace()
+    cur.next = n
+    cur = n
+    i = i + 1
+  }
+
+  head.n1 = head // Detach the ref count with self-reference so that the cycle collect is tested with no stack overflow.
+
+  head = 0
+  cur = 0
+
+  7
+)", makeNumber(7), compareValues);
+
+// the same with nested arrays, 200,000 levels deep
+TEST_DECL_CIRCULAR_PROGRAM_AND_COMPARE(R"(
+  decl a = array()
+  decl i = 0
+
+  while (i < 2000) {
+    a = array(a)
+    i = i + 1
+  }
+
+  a.push(a) // Detach the ref count with self-reference so that the cycle collect is tested with no stack overflow.
+
+  a = 0
+
+  7
+)", makeNumber(7), compareValues);
+
+/*
+// RAII Stress (Heavy) tests OK
+// With the the objected nested 20000+, and 200000+ deep, we are facing heap and stack overflows since the destructors (~Value()) are invoked recurively based on the nested values (RAII clean up) problem.
+// This issue was fixed for circular references with DeclAlloc (and with containers_blocks and blocks) but not for these ...
+// Not sure how we handle that - for now.
+TEST_DECL_CIRCULAR_PROGRAM_AND_COMPARE(R"(
+  decl head = namespace()
+  decl cur = head
+  decl i = 0
+
+  while (i < 20000) {
     decl n = namespace()
     cur.next = n
     cur = n
@@ -4656,11 +4721,11 @@ TEST_DECL_PROGRAM_AND_COMPARE(R"(
 )", makeNumber(7), compareValues);
 
 // the same with nested arrays, 200,000 levels deep
-TEST_DECL_PROGRAM_AND_COMPARE(R"(
+TEST_DECL_CIRCULAR_PROGRAM_AND_COMPARE(R"(
   decl a = array()
   decl i = 0
 
-  while (i < 2000) {
+  while (i < 20000) {
     a = array(a)
     i = i + 1
   }
@@ -4669,6 +4734,8 @@ TEST_DECL_PROGRAM_AND_COMPARE(R"(
 
   7
 )", makeNumber(7), compareValues);
+*/
+
 
 }
 

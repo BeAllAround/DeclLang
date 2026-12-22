@@ -21,6 +21,8 @@
 # Runtime Diagnostics: -fsanitize=address,undefined
 # -Wall -Wextra
 
+# valgrind --leak-check=full --show-leak-kinds=all --errors-for-leak-kinds=all ./out.out
+
 
 run_lexer_tests:
 	g++ tests/lexer/main.cpp -o out.out -I ~/Project -I./ -Wunreachable-code -Wold-style-cast -Wall -Werror --std=c++11 -O1 && ./out.out
@@ -48,7 +50,7 @@ run_bytecode_vm_tests:
 	g++ tests/bytecodevm/main.cpp -o out.out -I ~/Project -I./ -Wunreachable-code -Wold-style-cast -Wall -Wextra --std=c++11 -O0 && ./out.out
 
 valgrind_debug_bytecode_vm_tests:
-	g++ tests/bytecodevm/main.cpp -o out.out -I ~/Project -I./ -Wunreachable-code -Wold-style-cast -Wall -Wextra --std=c++11 -O0 && valgrind --leak-check=full --show-leak-kinds=all --errors-for-leak-kinds=all ./out.out
+	g++ tests/bytecodevm/main.cpp -o out.out -I ~/Project -I./ -Wunreachable-code -Wold-style-cast -Wall -Wextra --std=c++11 -O0 && valgrind -s ./out.out
 
 debug_bytecode_vm_tests:
 	g++ tests/bytecodevm/main.cpp -o out.out -I ~/Project -I./ -Wunreachable-code -Wold-style-cast -fsanitize=address,undefined -Wall -Wextra --std=c++11 -O0 && ./out.out

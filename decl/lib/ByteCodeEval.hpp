@@ -89,7 +89,7 @@ namespace ByteCodeEval {
                   );
               }
 
-              return left.num.plus(right.num);
+              return makeNumber(left.num.n + right.num.n);
           }
           case ValueType::String: {
                if(right.type != ValueType::String) {
@@ -1851,7 +1851,9 @@ namespace ByteCodeEval {
 
 
                         Value value_str = context->makeString(String(
-                            node_str->str_val
+                            StdStrToDeclString(
+                                node_str->str_val
+                            )
                         ));
 
                         stack_machine->push(
