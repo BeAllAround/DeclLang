@@ -81,7 +81,7 @@ using obj_pointer_type = std::uintptr_t;
 using containers_blocks_map = ska::flat_hash_set<obj_pointer_type>;
 
 // using containers_blocks_map = std::unordered_set<obj_pointer_type>;
-static containers_blocks_map containers_blocks;
+static containers_blocks_map container_blocks;
 
 #define block_cast reinterpret_cast<obj_pointer_type>
 
@@ -103,7 +103,7 @@ struct DeclAlloc
 
         if ( T* p = static_cast<T*>(::operator new(n * sizeof(T))) ) // p != nullptr
         {
-            containers_blocks.insert(
+            container_blocks.insert(
                 block_cast(p)
             );
             return p;
@@ -114,7 +114,7 @@ struct DeclAlloc
 
     void deallocate(T* p, std::size_t /* n = 0 */) noexcept
     {
-        containers_blocks.erase(
+        container_blocks.erase(
             block_cast(p)
         );
         ::operator delete(p);
@@ -732,9 +732,9 @@ namespace DeclAPI
 
             
             std::vector<obj_pointer_type> blocks_iter;
-            blocks_iter.reserve(containers_blocks.size());
+            blocks_iter.reserve(container_blocks.size());
 
-            for(auto start = containers_blocks.begin(); start != containers_blocks.end(); start++) {
+            for(auto start = container_blocks.begin(); start != container_blocks.end(); start++) {
                 blocks_iter.push_back(*start);
             }
 
@@ -748,7 +748,7 @@ namespace DeclAPI
 
                 /*
                 // NOT NEEED WITH NO RAII TRIGGER of delete obj; The ::clear below will do.
-                bool is_marked = containers_blocks.erase(*start) == 0;
+                bool is_marked = container_blocks.erase(*start) == 0;
 
                 if(is_marked) {
                     continue;
@@ -759,7 +759,7 @@ namespace DeclAPI
 
             }
 
-            containers_blocks.clear(); // Since this is a global cleanup
+            container_blocks.clear(); // Since this is a global cleanup
 
             // std::cout << "blocks.size(): " << blocks.size() << std::endl;
             // std::cout << "END: cycle_collect()" << std::endl;
@@ -815,7 +815,7 @@ namespace DeclAPI
                 std::cout << "Cycle_collect Starting ..." << std::endl;
 
                 std::cout << 
-                    (decl_blocks.size() + containers_blocks.size()) << " object/objects still reacheable - not cleaned up by reference counting."
+                    (decl_blocks.size() + container_blocks.size()) << " object/objects still reacheable - not cleaned up by reference counting."
                     << std::endl;
 
                 cycle_collect();
@@ -825,7 +825,7 @@ namespace DeclAPI
 
                 assert(
                     decl_blocks.size() == 0 &&
-                    containers_blocks.size() == 0
+                    container_blocks.size() == 0
                 );
             }
         };

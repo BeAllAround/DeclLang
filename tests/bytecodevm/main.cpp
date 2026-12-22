@@ -102,16 +102,24 @@ static int tests_passed = 0;
 
 #define TEST_DECL_PROGRAM_AND_COMPARE(SOURCE_CODE, VALUE, COMPARE_EXPR) ({ \
   /* All blocks must be released at the start of the standard Decl Program */ \
-  assertm("Decl Blocks must equal to 0", decl_blocks.size() == 0);    \
+  assertm("Decl and Container Blocks must equal to 0", \
+              decl_blocks.size() == 0 && container_blocks.size() == 0 \
+  );    \
   TEST_STANDARD_DECL_PROGRAM_AND_COMPARE(SOURCE_CODE, VALUE, COMPARE_EXPR); \
   /* All blocks must be released during the standard Decl Program with no circular references */ \
   /* This means Context is freed too. */ \
-  assertm("Decl Blocks must equal to 0", decl_blocks.size() == 0);    \
+  assertm("Decl and Container Blocks must equal to 0", \
+              decl_blocks.size() == 0 && container_blocks.size() == 0 \
+  );    \
 }) \
 
 #define TEST_DECL_CIRCULAR_PROGRAM_AND_COMPARE(SOURCE_CODE, VALUE, COMPARE_EXPR) ({ \
   TEST_STANDARD_DECL_PROGRAM_AND_COMPARE(SOURCE_CODE, VALUE, COMPARE_EXPR); \
-  assertm("Decl Blocks won't be empty in this case", decl_blocks.size() != 0);    \
+  assertm("Decl and Containers Blocks won't be empty in this case",  \
+    /* NOTE: Any Decl Obj* being ObjString, ObjArray, ObjNamespace, ObjHashTable when not cleaned up by reference counting - leaves the respective container unreleased.  */                \
+    decl_blocks.size() != 0 &&  \
+    container_blocks.size() != 0 \
+  );    \
 }) \
 
 #define TEST_STANDARD_DECL_PROGRAM_AND_COMPARE(SOURCE_CODE, VALUE, COMPARE_EXPR) ({ \
