@@ -117,6 +117,7 @@ static int tests_passed = 0;
   TEST_STANDARD_DECL_PROGRAM_AND_COMPARE(SOURCE_CODE, VALUE, COMPARE_EXPR); \
   assertm("Decl and Containers Blocks won't be empty in this case",  \
     /* NOTE: Any Decl Obj* being ObjString, ObjArray, ObjNamespace, ObjHashTable when not cleaned up by reference counting - leaves the respective container unreleased.  */                \
+    /* So these will exist at the same time. */ \
     decl_blocks.size() != 0 &&  \
     container_blocks.size() != 0 \
   );    \
