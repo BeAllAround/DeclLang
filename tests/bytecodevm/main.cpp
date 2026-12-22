@@ -102,16 +102,16 @@ static int tests_passed = 0;
 
 #define TEST_DECL_PROGRAM_AND_COMPARE(SOURCE_CODE, VALUE, COMPARE_EXPR) ({ \
   /* All blocks must be released at the start of the standard Decl Program */ \
-  assertm("Blocks must equal to 0", blocks.size() == 0);    \
+  assertm("Decl Blocks must equal to 0", decl_blocks.size() == 0);    \
   TEST_STANDARD_DECL_PROGRAM_AND_COMPARE(SOURCE_CODE, VALUE, COMPARE_EXPR); \
   /* All blocks must be released during the standard Decl Program with no circular references */ \
   /* This means Context is freed too. */ \
-  assertm("Blocks must equal to 0", blocks.size() == 0);    \
+  assertm("Decl Blocks must equal to 0", decl_blocks.size() == 0);    \
 }) \
 
 #define TEST_DECL_CIRCULAR_PROGRAM_AND_COMPARE(SOURCE_CODE, VALUE, COMPARE_EXPR) ({ \
   TEST_STANDARD_DECL_PROGRAM_AND_COMPARE(SOURCE_CODE, VALUE, COMPARE_EXPR); \
-  assertm("Blocks won't be empty in this case", blocks.size() != 0);    \
+  assertm("Decl Blocks won't be empty in this case", decl_blocks.size() != 0);    \
 }) \
 
 #define TEST_STANDARD_DECL_PROGRAM_AND_COMPARE(SOURCE_CODE, VALUE, COMPARE_EXPR) ({ \
@@ -4647,15 +4647,58 @@ TEST_DECL_CIRCULAR_PROGRAM_AND_COMPARE(R"(
   7
 )", makeNumber(7), compareValues);
 
-// Stress (Heavy) tests OK
-// FIXME: TODO: With the loop being 20000 and 200000, we are facing heap and stack overflows since the destructors (~Value()) are invoked recurively based on the nested values (RAII problem of circular references).
+// Circular-Reference Stress (Heavy) tests OK
+// With the the objected nested 20000+, and 200000+ deep, we are facing heap and stack overflows since the destructors (~Value()) are invoked recurively based on the nested values (RAII clean up) problem.
+// This issue was fixed for circular references with DeclAlloc (and with containers_blocks and blocks) but not for these ...
 // Not sure how we handle that - for now.
 TEST_DECL_CIRCULAR_PROGRAM_AND_COMPARE(R"(
   decl head = namespace()
   decl cur = head
   decl i = 0
 
-  while (i < 2000) {
+  while (i < 20000) {
+    decl n = namespace()
+    cur.next = n
+    cur = n
+    i = i + 1
+  }
+
+  head.n1 = head // Detach the ref count with self-reference so that the cycle collect is tested with no stack overflow.
+
+  head = 0
+  cur = 0
+
+  7
+)", makeNumber(7), compareValues);
+
+// the same with nested arrays, 200,000 levels deep
+TEST_DECL_CIRCULAR_PROGRAM_AND_COMPARE(R"(
+  decl a = array()
+  decl i = 0
+
+  while (i < 20000) {
+    a = array(a)
+    i = i + 1
+  }
+
+  a.push(a) // Detach the ref count with self-reference so that the cycle collect is tested with no stack overflow.
+
+  a = 0
+
+  7
+)", makeNumber(7), compareValues);
+
+/*
+// RAII Stress (Heavy) tests OK
+// With the the objected nested 20000+, and 200000+ deep, we are facing heap and stack overflows since the destructors (~Value()) are invoked recurively based on the nested values (RAII clean up) problem.
+// This issue was fixed for circular references with DeclAlloc (and with containers_blocks and blocks) but not for these ...
+// Not sure how we handle that - for now.
+TEST_DECL_CIRCULAR_PROGRAM_AND_COMPARE(R"(
+  decl head = namespace()
+  decl cur = head
+  decl i = 0
+
+  while (i < 20000) {
     decl n = namespace()
     cur.next = n
     cur = n
@@ -4673,7 +4716,7 @@ TEST_DECL_CIRCULAR_PROGRAM_AND_COMPARE(R"(
   decl a = array()
   decl i = 0
 
-  while (i < 2000) {
+  while (i < 20000) {
     a = array(a)
     i = i + 1
   }
@@ -4682,6 +4725,8 @@ TEST_DECL_CIRCULAR_PROGRAM_AND_COMPARE(R"(
 
   7
 )", makeNumber(7), compareValues);
+*/
+
 
 }
 

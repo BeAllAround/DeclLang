@@ -73,7 +73,17 @@ namespace ByteCodeGenerator {
 
 namespace DeclAPI {
 
+// There is the blocks_map for heap-allocated Decl (Obj*) objects
+// and there is the blocks_map for external std::vector, flat_hash_map, std::string, etc.
+
 using obj_pointer_type = std::uintptr_t;
+
+using containers_blocks_map = ska::flat_hash_set<obj_pointer_type>;
+
+// using containers_blocks_map = std::unordered_set<obj_pointer_type>;
+static containers_blocks_map containers_blocks;
+
+#define block_cast reinterpret_cast<obj_pointer_type>
 
 template<class T>
 struct DeclAlloc
@@ -91,9 +101,11 @@ struct DeclAlloc
         if (n > std::numeric_limits<std::size_t>::max() / sizeof(T))
             throw std::bad_array_new_length();
 
-        // std::cout << "allocate(): " << n << std::endl;
         if ( T* p = static_cast<T*>(::operator new(n * sizeof(T))) ) // p != nullptr
         {
+            containers_blocks.insert(
+                block_cast(p)
+            );
             return p;
         }
 
@@ -102,7 +114,9 @@ struct DeclAlloc
 
     void deallocate(T* p, std::size_t /* n = 0 */) noexcept
     {
-        // std::cout << "deallocate(): " << n << std::endl;
+        containers_blocks.erase(
+            block_cast(p)
+        );
         ::operator delete(p);
     }
 
@@ -489,9 +503,8 @@ namespace DeclAPI
 
     using blocks_map = ska::flat_hash_set<obj_pointer_type>; // , FastPointerHash>;
     // using blocks_map = std::unordered_set<obj_pointer_type>;
-    static blocks_map blocks;
+    static blocks_map decl_blocks;
 
-    #define block_cast reinterpret_cast<obj_pointer_type>
 
     #ifdef DECL_CYCLE_COLLECT
     // Automatic Cleanup of the Leaked memory/pointers
@@ -563,7 +576,7 @@ namespace DeclAPI
         // std::cout << "custom_new: " << obj << std::endl;
 
 
-        blocks.insert(
+        decl_blocks.insert(
             block_cast(
                 obj
             )
@@ -577,7 +590,7 @@ namespace DeclAPI
     inline void custom_delete(T* obj) const {
         // NOTE: T* must be an instance of ObjBase*
 
-        blocks.erase(
+        decl_blocks.erase(
             block_cast(
                 obj
             )
@@ -589,9 +602,9 @@ namespace DeclAPI
 
 
         static bool is_marked(ObjBase* obj) {
-            auto it = blocks.find(block_cast(obj));
+            auto it = decl_blocks.find(block_cast(obj));
 
-            if(it == blocks.end()) { // This means it is cleaned up and released.
+            if(it == decl_blocks.end()) { // This means it is cleaned up and released.
                 return true;
             }
 
@@ -608,9 +621,9 @@ namespace DeclAPI
 
             
             std::vector<obj_pointer_type> blocks_iter;
-            blocks_iter.reserve(blocks.size());
+            blocks_iter.reserve(decl_blocks.size());
 
-            for(auto start = blocks.begin(); start != blocks.end(); start++) {
+            for(auto start = decl_blocks.begin(); start != decl_blocks.end(); start++) {
                 blocks_iter.push_back(*start);
             }
 
@@ -642,13 +655,58 @@ namespace DeclAPI
                     delete obj;
                     */
 
-                    bool is_marked = blocks.erase(*start) == 0;
+                    /*
+                    // NOT NEEED WITH NO RAII TRIGGER of delete obj;
+                    bool is_marked = decl_blocks.erase(*start) == 0;
 
                     if(is_marked) {
                         continue;
                     }
+                    */
 
-                    delete obj;
+                    // With the the objected nested 20000+, and 200000+ deep, we are facing heap and stack overflows since the destructors (~Value()) are invoked recurively based on the nested values (RAII problem of circular references).
+                    ::operator delete (obj);
+
+                    // delete obj; // This invokes the RAII cleanup and (recursion) stack overflow (~Value() function call) in the long run (deeply nested (and circular) structures): obj->~ObjBase() + ::operator delete (obj)
+
+            }
+
+            // std::cout << "blocks.size(): " << blocks.size() << std::endl;
+            // std::cout << "END: cycle_collect()" << std::endl;
+        }
+
+        static void containers_copy_and_iterate() {
+
+
+            // std::cout << "START: cycle_collect()" << std::endl;
+            // std::cout << "blocks.size(): " << blocks.size() << std::endl;
+
+            
+            std::vector<obj_pointer_type> blocks_iter;
+            blocks_iter.reserve(containers_blocks.size());
+
+            for(auto start = containers_blocks.begin(); start != containers_blocks.end(); start++) {
+                blocks_iter.push_back(*start);
+            }
+
+            // for(auto start = blocks.begin(); start != blocks.end(); start++) {
+            for(auto start = blocks_iter.begin(); start != blocks_iter.end(); start++) {
+
+                void* container = reinterpret_cast<void*>(
+                    // start.current->value
+                    *start
+                );
+
+                /*
+                // NOT NEEED WITH NO RAII TRIGGER of delete obj;
+                bool is_marked = containers_blocks.erase(*start) == 0;
+
+                if(is_marked) {
+                    continue;
+                }
+                */
+
+                ::operator delete (container);
 
             }
 
@@ -671,9 +729,9 @@ namespace DeclAPI
             // std::cout << "START: cycle_collect()" << std::endl;
             // std::cout << "blocks.size(): " << blocks.size() << std::endl;
 
-            while(blocks.size() != 0) {
+            while(decl_blocks.size() != 0) {
 
-                for(auto start = blocks.begin(); start != blocks.end(); start++) {
+                for(auto start = decl_blocks.begin(); start != decl_blocks.end(); start++) {
 
                     ObjBase* obj = reinterpret_cast<ObjBase*>(
                         *start
@@ -690,7 +748,7 @@ namespace DeclAPI
 
                     // custom_delete(obj);
 
-                    blocks.erase(*start);
+                    decl_blocks.erase(*start);
 
                     delete obj;
 
@@ -717,6 +775,7 @@ namespace DeclAPI
             start_clean_up = true;
 
             copy_and_iterate();
+            containers_copy_and_iterate();
             // erase_and_iterate();
 
 
@@ -727,7 +786,7 @@ namespace DeclAPI
 
 
             // TODO: Decision to make: Do we clean up after this?
-            // blocks.clear();
+            // decl_blocks.clear();
 
         }
 
@@ -743,8 +802,8 @@ namespace DeclAPI
             CycleCollectGuard() {
                 cycle_collect = CustomMemoryManagement::cycle_collect;
 
-                // Reserve a number of blocks to avoid (multiply) re-hashing early in the program.
-                blocks.reserve(1000);
+                // Reserve a number of decl_blocks to avoid (multiply) re-hashing early in the program.
+                decl_blocks.reserve(1000);
 
             }
 
@@ -2483,8 +2542,9 @@ namespace DeclAPI {
         }
 
 
+        /*
         #ifdef DECL_CYCLE_COLLECT
-        // Prevents Invalid Memory Access on the Dangling (freed) memory/pointer during the cycle clean-up of circular references
+        // During the C++ RAII with "delete obj", this prevents Invalid Memory Access on the Dangling (freed) memory/pointer during the cycle clean-up of circular references
         // Skipping the look-up is necessary since it is not needed (during the execution of the normal program) outside of the Garbage Cycle Collector (for now).
         // In other words, we can safely rely on the reference counting during the normal execution of the program (with no circular references).
         // start_clean_up is turned on for the clean up of the circular references :)
@@ -2493,6 +2553,7 @@ namespace DeclAPI {
         }
 
         #endif
+        */
 
         // std::cout << "ptr->ref_count(): " << ptr->ref_count() << std::endl;
 
