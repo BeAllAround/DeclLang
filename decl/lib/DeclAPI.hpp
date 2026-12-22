@@ -612,108 +612,6 @@ namespace DeclAPI
 
         }
 
-
-        static void copy_and_iterate() {
-
-
-            // std::cout << "START: cycle_collect()" << std::endl;
-            // std::cout << "blocks.size(): " << blocks.size() << std::endl;
-
-            
-            std::vector<obj_pointer_type> blocks_iter;
-            blocks_iter.reserve(decl_blocks.size());
-
-            for(auto start = decl_blocks.begin(); start != decl_blocks.end(); start++) {
-                blocks_iter.push_back(*start);
-            }
-
-            // for(auto start = blocks.begin(); start != blocks.end(); start++) {
-            for(auto start = blocks_iter.begin(); start != blocks_iter.end(); start++) {
-
-                ObjBase* obj = reinterpret_cast<ObjBase*>(
-                    // start.current->value
-                    *start
-                );
-
-                // std::cout << blocks.size() << std::endl;
-
-                    /*
-                    // Drop the ref count down to zero
-                    while(obj->ref_count() != 0) {
-                        obj->dec_ref();
-                    }
-                    */
-
-                    // custom_delete(obj);
-
-                    /*
-                    // erase already performs the look-up and it no entry was erased, returns 0.
-                    if(is_marked(obj)) {
-                        continue;
-                    }
-                    blocks.erase(*start);
-                    delete obj;
-                    */
-
-                    /*
-                    // NOT NEEED WITH NO RAII TRIGGER of delete obj;
-                    bool is_marked = decl_blocks.erase(*start) == 0;
-
-                    if(is_marked) {
-                        continue;
-                    }
-                    */
-
-                    // With the the objected nested 20000+, and 200000+ deep, we are facing heap and stack overflows since the destructors (~Value()) are invoked recurively based on the nested values (RAII problem of circular references).
-                    ::operator delete (obj);
-
-                    // delete obj; // This invokes the RAII cleanup and (recursion) stack overflow (~Value() function call) in the long run (deeply nested (and circular) structures): obj->~ObjBase() + ::operator delete (obj)
-
-            }
-
-            // std::cout << "blocks.size(): " << blocks.size() << std::endl;
-            // std::cout << "END: cycle_collect()" << std::endl;
-        }
-
-        static void containers_copy_and_iterate() {
-
-
-            // std::cout << "START: cycle_collect()" << std::endl;
-            // std::cout << "blocks.size(): " << blocks.size() << std::endl;
-
-            
-            std::vector<obj_pointer_type> blocks_iter;
-            blocks_iter.reserve(containers_blocks.size());
-
-            for(auto start = containers_blocks.begin(); start != containers_blocks.end(); start++) {
-                blocks_iter.push_back(*start);
-            }
-
-            // for(auto start = blocks.begin(); start != blocks.end(); start++) {
-            for(auto start = blocks_iter.begin(); start != blocks_iter.end(); start++) {
-
-                void* container = reinterpret_cast<void*>(
-                    // start.current->value
-                    *start
-                );
-
-                /*
-                // NOT NEEED WITH NO RAII TRIGGER of delete obj;
-                bool is_marked = containers_blocks.erase(*start) == 0;
-
-                if(is_marked) {
-                    continue;
-                }
-                */
-
-                ::operator delete (container);
-
-            }
-
-            // std::cout << "blocks.size(): " << blocks.size() << std::endl;
-            // std::cout << "END: cycle_collect()" << std::endl;
-        }
-
         static void erase_and_iterate() {
             // the return value is a type that can be converted to an iterator
             // the reason for doing this is that it's not free to find the
@@ -761,6 +659,112 @@ namespace DeclAPI
 
         }
 
+
+        static void copy_and_iterate() {
+
+
+            // std::cout << "START: cycle_collect()" << std::endl;
+            // std::cout << "blocks.size(): " << blocks.size() << std::endl;
+
+            
+            std::vector<obj_pointer_type> blocks_iter;
+            blocks_iter.reserve(decl_blocks.size());
+
+            for(auto start = decl_blocks.begin(); start != decl_blocks.end(); start++) {
+                blocks_iter.push_back(*start);
+            }
+
+            // for(auto start = blocks.begin(); start != blocks.end(); start++) {
+            for(auto start = blocks_iter.begin(); start != blocks_iter.end(); start++) {
+
+                ObjBase* obj = reinterpret_cast<ObjBase*>(
+                    // start.current->value
+                    *start
+                );
+
+                // std::cout << blocks.size() << std::endl;
+
+                    /*
+                    // Drop the ref count down to zero
+                    while(obj->ref_count() != 0) {
+                        obj->dec_ref();
+                    }
+                    */
+
+                    // custom_delete(obj);
+
+                    /*
+                    // erase already performs the look-up and it no entry was erased, returns 0.
+                    if(is_marked(obj)) {
+                        continue;
+                    }
+                    blocks.erase(*start);
+                    delete obj;
+                    */
+
+                    /*
+                    // NOT NEEED WITH NO RAII TRIGGER of delete obj; The ::clear below will do.
+                    bool is_marked = decl_blocks.erase(*start) == 0;
+
+                    if(is_marked) {
+                        continue;
+                    }
+                    */
+
+                    // With the the objected nested 20000+, and 200000+ deep, we are facing heap and stack overflows since the destructors (~Value()) are invoked recurively based on the nested values (RAII problem of circular references).
+                    ::operator delete (obj);
+
+                    // delete obj; // This invokes the RAII cleanup and (recursion) stack overflow (~Value() function call) in the long run (deeply nested (and circular) structures): obj->~ObjBase() + ::operator delete (obj)
+
+            }
+
+            decl_blocks.clear(); // Since this is a global cleanup
+
+            // std::cout << "blocks.size(): " << blocks.size() << std::endl;
+            // std::cout << "END: cycle_collect()" << std::endl;
+        }
+
+        static void containers_copy_and_iterate() {
+
+
+            // std::cout << "START: cycle_collect()" << std::endl;
+            // std::cout << "blocks.size(): " << blocks.size() << std::endl;
+
+            
+            std::vector<obj_pointer_type> blocks_iter;
+            blocks_iter.reserve(containers_blocks.size());
+
+            for(auto start = containers_blocks.begin(); start != containers_blocks.end(); start++) {
+                blocks_iter.push_back(*start);
+            }
+
+            // for(auto start = blocks.begin(); start != blocks.end(); start++) {
+            for(auto start = blocks_iter.begin(); start != blocks_iter.end(); start++) {
+
+                void* container = reinterpret_cast<void*>(
+                    // start.current->value
+                    *start
+                );
+
+                /*
+                // NOT NEEED WITH NO RAII TRIGGER of delete obj; The ::clear below will do.
+                bool is_marked = containers_blocks.erase(*start) == 0;
+
+                if(is_marked) {
+                    continue;
+                }
+                */
+
+                ::operator delete (container);
+
+            }
+
+            containers_blocks.clear(); // Since this is a global cleanup
+
+            // std::cout << "blocks.size(): " << blocks.size() << std::endl;
+            // std::cout << "END: cycle_collect()" << std::endl;
+        }
+
         // There is no (periodic or of the like) cycle collector in Decl for the time being
         // The self-reference (circular) objects are just gonna keep hanging until the program exists and clears them all up by calling this function.
         static void cycle_collect() {
@@ -776,7 +780,6 @@ namespace DeclAPI
 
             copy_and_iterate();
             containers_copy_and_iterate();
-            // erase_and_iterate();
 
 
             // std::cout << "blocks.size(): " << blocks.size() << std::endl;
@@ -808,10 +811,22 @@ namespace DeclAPI
             }
 
             ~CycleCollectGuard() {
+
+                std::cout << "Cycle_collect Starting ..." << std::endl;
+
+                std::cout << 
+                    (decl_blocks.size() + containers_blocks.size()) << " object/objects still reacheable - not cleaned up by reference counting."
+                    << std::endl;
+
                 cycle_collect();
                 std::cout << "\033[33;41m";
                 std::cout << "Warning: This program has been run with the DECL_CYCLE_COLLECT ON.";
                 std::cout << ".\033[0m\n";
+
+                assert(
+                    decl_blocks.size() == 0 &&
+                    containers_blocks.size() == 0
+                );
             }
         };
 

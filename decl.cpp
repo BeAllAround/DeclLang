@@ -22,9 +22,16 @@
 // #define DECL_ENABLE_LARGE_STACKS
 
 // #define DECL_CALL_STACK_DEPTH 1000000
+//
+
+#define DECL_CYCLE_COLLECT
 
 #include <decl/lib/ByteCodeEval.hpp>
 
+#ifdef DECL_CYCLE_COLLECT
+// Example Usage | Cycle Collector for circular references for the Reference Counting Implementation
+static CustomMemoryManagement::CycleCollectGuard collect_guard;
+#endif
 
 using namespace ByteCodeEval;
 
