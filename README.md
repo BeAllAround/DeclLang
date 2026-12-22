@@ -142,7 +142,7 @@ One of these optimizations is the **ahead-of-time** optimization where the Decl 
 decl a = 1; // Number: Either Float, Double, or Integer
 decl str = "MyDeclString"; // String
 decl boolean = true; // Boolean
-decl n = nill; // Null equiavalnt in other languages. This literal represents the intentional absence of any object value
+decl n = null; // Null equiavalnt in other languages. This literal represents the intentional absence of any object value
 decl arr = [1, 2, 3]; // Array Definition
 decl hash_table = {'a': 1, 'b': 2 }; // Hash Table (Dictionary) Definition
 ```
