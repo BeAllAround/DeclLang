@@ -97,7 +97,7 @@ struct DeclAlloc
         throw std::bad_alloc();
     }
 
-    void deallocate(T* p, std::size_t n) noexcept
+    void deallocate(T* p, std::size_t n = 0) noexcept
     {
         // std::cout << "deallocate(): " << n << std::endl;
         ::operator delete(p);
