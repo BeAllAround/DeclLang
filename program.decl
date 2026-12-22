@@ -30,7 +30,7 @@ sys.stdout(arr, array(array(1), array(2), 4))
 try {
   c = func_a(1, 3) && 4
 
-  sys.stdout(11111, c)
+  sys.stdout("func_c", c)
 } catch(e) {
   sys.stdout(666, e)
 }
@@ -125,7 +125,17 @@ while( i < letters.length() ) {
 }
 
 
-sys.stdout(combinations.pop(), combinations)
+// sys.stdout(combinations.pop(), combinations)
 
 
 
+
+sys.stdout(
+    "\t'aaaa\"\n" // OK
+)
+
+sys.stdout(
+    array(
+      "aaaa\"\n" // OK
+    )
+)
