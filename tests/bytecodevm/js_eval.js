@@ -9,14 +9,17 @@ function array(...args) {
 
 let source = `
 
-    decl i = 0
+    func boom() { throw 9 }
 
-    while (i < 100) {
-      array(1), namespace(), "a" + "b", i
-      i = i + 1
+    decl r = 0
+
+    try {
+      array(1, 2, !boom())
+    } catch(e) {
+      r = e
     }
 
-    i
+    r
 
 `;
 

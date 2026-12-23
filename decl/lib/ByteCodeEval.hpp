@@ -732,6 +732,26 @@ namespace ByteCodeEval {
 
     }
 
+
+    inline Value logicalNot(const LexAnalysis::Token& token, const Value& value) {
+        ValueType t = value.type;
+
+        switch(t) {
+            case ValueType::Number: {
+                return makeBoolean(!value.num.n);
+            }
+            case ValueType::Boolean: {
+                return makeBoolean(!value.boolean._bool);
+            }
+            default: {
+                break;
+            }
+        }
+
+        return makeBoolean(false);
+
+    }
+
   inline Value valueAsBoolean(const Value& value) {
     ValueType t = value.type;
 
@@ -1863,6 +1883,58 @@ namespace ByteCodeEval {
                         break;
                     }
 
+                   case InstructionOpCode::LoadNullConst: {
+                        assert_dbg(
+                            bytecode_instruction->ast_node != nullptr
+                        );
+
+                        /*
+                        NodeNull* node_null = node_cast<NodeNull*>(
+                            bytecode_instruction->ast_node
+                        );
+                        */
+
+                        stack_machine->push(
+                            makeNull()
+                        );
+
+                        break;
+                    }
+                   case InstructionOpCode::LoadTrueConst: {
+                        assert_dbg(
+                            bytecode_instruction->ast_node != nullptr
+                        );
+
+                        /*
+                        NodeNull* node_null = node_cast<NodeNull*>(
+                            bytecode_instruction->ast_node
+                        );
+                        */
+
+                        stack_machine->push(
+                            makeBoolean(true)
+                        );
+
+                        break;
+                    }
+
+                   case InstructionOpCode::LoadFalseConst: {
+                        assert_dbg(
+                            bytecode_instruction->ast_node != nullptr
+                        );
+
+                        /*
+                        NodeNull* node_null = node_cast<NodeNull*>(
+                            bytecode_instruction->ast_node
+                        );
+                        */
+
+                        stack_machine->push(
+                            makeBoolean(false)
+                        );
+
+                        break;
+                    }
 
                     case InstructionOpCode::LoadVar: {
                         NodeId* node_id = node_cast<NodeId *> (
@@ -2127,6 +2199,31 @@ namespace ByteCodeEval {
                         break;
                     }
                     // END: OPERATIONS
+
+
+                    // START: UNARY OPERATORS
+
+                    case InstructionOpCode::LogicalNot: {
+                        assert_dbg(
+                            bytecode_instruction->ast_node != nullptr
+                        );
+
+                        Value right = stack_machine->pop_and_ret();
+
+                        NodeLogicalNot* node_logical_not = node_cast<NodeLogicalNot*>(
+                            bytecode_instruction->ast_node
+                        );
+
+                        stack_machine->push(
+                            logicalNot(node_logical_not->token, right)
+                        );
+
+
+                        break;
+                    }
+
+                    // END: UNARY OPERATORS
+
 
                     case InstructionOpCode::Pop_Top: {
 

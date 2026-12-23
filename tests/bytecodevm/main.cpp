@@ -3585,6 +3585,18 @@ TEST_BLOCK("Function Arguments | Left To Right") {
   TEST_BLOCK("Builtin Literals Basic Tests") {
 
     TEST_DECL_PROGRAM_AND_COMPARE(R"(
+      null
+    )", makeNull(), compareValues);
+
+    TEST_DECL_PROGRAM_AND_COMPARE(R"(
+      true
+    )", makeBoolean(true), compareValues);
+
+    TEST_DECL_PROGRAM_AND_COMPARE(R"(
+      false
+    )", makeBoolean(false), compareValues);
+
+    TEST_DECL_PROGRAM_AND_COMPARE(R"(
       "a" + "b"
     )", make_str("ab"), compareValues);
 
@@ -4655,6 +4667,168 @@ TEST_BLOCK("Expression Comma | Stack Hygiene") {
 
     }
 
+
+  TEST_BLOCK("Unary Operators") {
+
+    // Logical Not
+    TEST_DECL_PROGRAM_AND_COMPARE(R"(
+      !true
+    )", makeBoolean(false), compareValues);
+TEST_BLOCK("Logical Not | Basics") {
+
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    !true
+  )", makeBoolean(false), compareValues);
+
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    !false
+  )", makeBoolean(true), compareValues);
+
+  // numbers: 0 is false, everything else is true
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    array(!1, !0, !5)
+  )", make_arr({makeBoolean(false), makeBoolean(true), makeBoolean(false)}), compareValues);
+
+  // the result is always a boolean, never the operand: !!5 is true, not 5
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    array(!!true, !!0, !!5, !!!true)
+  )", make_arr({makeBoolean(true), makeBoolean(false), makeBoolean(true), makeBoolean(false)}), compareValues);
+
+  // long chains: an even number of nots keeps the truth value, an odd number flips it
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    array(!!!!!!!!!!1, !!!!!!!!!1, !!!!!!!!!!0, !!!!!!!!!0)
+  )", make_arr({makeBoolean(true), makeBoolean(false), makeBoolean(false), makeBoolean(true)}), compareValues);
+
+  // as a function result and a toggle
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    func f(x) { return !x }
+
+    decl flag = true
+    decl i = 0
+
+    while (i < 5) {
+      flag = !flag
+      i = i + 1
+    }
+
+    array(f(0), f(1), flag)
+  )", make_arr({makeBoolean(true), makeBoolean(false), makeBoolean(false)}), compareValues);
+
+  // as a condition
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl n = 0
+    decl done = 0
+
+    while (!done) {
+      n = n + 1
+
+      if (n == 3) {
+        done = 1
+      }
+    }
+
+    n
+  )", makeNumber(3), compareValues);
+}
+
+TEST_BLOCK("Logical Not | Precedence and Right-to-Left") {
+
+  // ! binds tighter than && and ||: (!0) && 0, not !(0 && 0)
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    array(!0 && 0, !0 && 7, !1 || 5, !0 || 5)
+  )", make_arr({num(0), num(7), num(5), makeBoolean(true)}), compareValues);
+
+  // parentheses change the grouping
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    array(!(0 && 7), !(1 && 7), !(0 || 0))
+  )", make_arr({makeBoolean(true), makeBoolean(false), makeBoolean(true)}), compareValues);
+
+  // postfix operators bind tighter than !: !(arr[0]), !(obj.x), !(f()), !(make()[0])
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl arr = array(0, 1)
+    decl obj = namespace()
+    obj.x = 0
+
+    func zero() { return 0 }
+    func make() { return array(0) }
+
+    array(!arr[0], !arr[1], !!arr[1], !obj.x, !zero(), !make()[0])
+  )", make_arr({makeBoolean(true), makeBoolean(false), makeBoolean(true),
+                makeBoolean(true), makeBoolean(true), makeBoolean(true)}), compareValues);
+
+  // the operand can be an assignment or a comma expression
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl a = 5
+
+    array(!(a = 0), a, !(1, 0), !(0, 1))
+  )", make_arr({makeBoolean(true), num(0), makeBoolean(true), makeBoolean(false)}), compareValues);
+
+  // ! is not a binary operator, so a line starting with ! is a new statement
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl a = 1
+    decl b = 0
+
+    a
+    !b
+  )", makeBoolean(true), compareValues);
+
+  // operands are evaluated left to right, and || / && still short-circuit around !
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl log = array()
+
+    func t(v) {
+      log.push(v)
+      return v
+    }
+
+    !t(0) || !t(1)
+    !t(1) || !t(0)
+    t(1) && !t(2)
+
+    log
+  )", make_arr({num(0), num(1), num(0), num(1), num(2)}), compareValues);
+
+  // the skipped side must not run
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    func boom() { throw 1 }
+
+    array(!(0 && boom()), !0 || boom(), !1 && boom())
+  )", make_arr({makeBoolean(true), makeBoolean(true), makeBoolean(false)}), compareValues);
+}
+
+TEST_BLOCK("Logical Not | Stack Hygiene") {
+
+  // a discarded result is popped, repeated so a leak adds up
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl i = 0
+
+    while (i < 1000) {
+      !1
+      !!0
+      i = i + 1
+    }
+
+    i
+  )", makeNumber(1000), compareValues);
+
+  // a throw inside the operand drops what is on the stack.
+  // This is related to the #112 issue
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    func boom() { throw 9 }
+
+    decl r = 0
+
+    try {
+      array(1, 2, !boom())
+    } catch(e) {
+      r = e
+    }
+
+    r
+  )", makeNumber(9), compareValues);
+}
+
+  }
 
     /*
     // TODO: Move these somewhere else

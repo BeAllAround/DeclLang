@@ -31,11 +31,18 @@ namespace ByteCodeGenerator {
     LoadNumConst,
     LoadStrConst,
 
+    LoadTrueConst,
+    LoadFalseConst,
+    LoadNullConst,
+
     // Operants
     Add,
     Multiply,
     Divide,
     Subtract,
+
+    // Unary operators
+    LogicalNot,
 
 
     Call,
@@ -124,6 +131,18 @@ namespace ByteCodeGenerator {
       }
       case InstructionOpCode::LoadStrConst: {
         return "LoadStrConst";
+      }
+
+      case InstructionOpCode::LoadTrueConst: {
+        return "LoadTrueConst";
+      }
+
+      case InstructionOpCode::LoadFalseConst: {
+        return "LoadFalseConst";
+      }
+
+      case InstructionOpCode::LoadNullConst: {
+        return "LoadNullConst";
       }
 
       case InstructionOpCode::Add: {
@@ -263,6 +282,10 @@ namespace ByteCodeGenerator {
         return "STORE_SUBSCRIPT";
       }
 
+      case InstructionOpCode::LogicalNot: {
+        return "LogicalNot";
+      }
+
       default: {
         return ""; // nullptr
       }
@@ -325,6 +348,19 @@ namespace ByteCodeGenerator {
       if(code == InstructionOpCode::START_TRY_BLOCK) {
         return "(caught at " + std::to_string(jump_to) + ")";
       }
+
+      if(code == InstructionOpCode::LoadTrueConst) {
+        return "(true)";
+      }
+
+      if(code == InstructionOpCode::LoadFalseConst) {
+        return "(false)";
+      }
+
+      if(code == InstructionOpCode::LoadNullConst) {
+        return "(null)";
+      }
+
 
       if(code == InstructionOpCode::START_CATCH_BLOCK && node != nullptr) {
         NodeCatchBlock* catch_node = node_cast<NodeCatchBlock*> (node);
@@ -1461,6 +1497,7 @@ namespace ByteCodeGenerator {
 
           // END: Subscript Access and Store
 
+          // START: CONST VALUES AND LITERALS
           case NodeType::CONST_NUM: {
             NodeNum* node_num = node_cast<NodeNum*>(node);
             // num_type num_val = node_num->num_val;
@@ -1520,6 +1557,107 @@ namespace ByteCodeGenerator {
 
             return ByteCodeEntry();
           }
+
+          case NodeType::TRUE: {
+            NodeTrue* node_true = node_cast<NodeTrue*>(node);
+
+
+            offset_type offset = bytecode.size();
+
+            Instruction instr = Instruction(
+                                  InstructionOpCode::LoadTrueConst,
+                                  offset);
+
+
+            instr.set_ast_node(node_true);
+
+            // TODO: emplace_back
+            bytecode.push_back(std::move(instr));
+
+            IF_DISCARD_EXPR;
+
+            return ByteCodeEntry();
+          }
+
+          case NodeType::FALSE: {
+            NodeFalse* node_false = node_cast<NodeFalse*>(node);
+
+
+            offset_type offset = bytecode.size();
+
+            Instruction instr = Instruction(
+                                  InstructionOpCode::LoadFalseConst,
+                                  offset);
+
+
+            instr.set_ast_node(node_false);
+
+            // TODO: emplace_back
+            bytecode.push_back(std::move(instr));
+
+            IF_DISCARD_EXPR;
+
+            return ByteCodeEntry();
+          }
+
+          case NodeType::DECL_NULL: {
+            NodeNull* node_null = node_cast<NodeNull*>(node);
+
+
+            offset_type offset = bytecode.size();
+
+            Instruction instr = Instruction(
+                                  InstructionOpCode::LoadNullConst,
+                                  offset);
+
+
+            instr.set_ast_node(node_null);
+
+            // TODO: emplace_back
+            bytecode.push_back(std::move(instr));
+
+            IF_DISCARD_EXPR;
+
+            return ByteCodeEntry();
+          }
+
+          // END: CONST VALUES AND LITERALS
+
+
+
+          // START: UNARY OPERATIONS
+          case NodeType::OP_LOGICAL_NOT: {
+            NodeLogicalNot* node_logical_not = node_cast<NodeLogicalNot*>(node);
+
+            // Right to Left Evaluation
+            generateByteCode(
+              node_logical_not->expression.get(),
+              false
+            );
+
+
+            offset_type offset = bytecode.size();
+
+            Instruction instr = Instruction(
+                                  InstructionOpCode::LogicalNot,
+                                  offset);
+
+
+            instr.set_ast_node(node_logical_not);
+
+
+            // TODO: emplace_back
+            bytecode.push_back(std::move(instr));
+
+            IF_DISCARD_EXPR;
+
+            return ByteCodeEntry();
+
+          }
+
+
+
+          // END: UNARY OPERATIONS
 
           case NodeType::DECL: {
             NodeDecl* node_decl = node_cast<NodeDecl*>(node);

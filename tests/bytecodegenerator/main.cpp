@@ -77,6 +77,16 @@ int main() {
 
         // decl cc = a, b, c, d
 
+
+        // true
+
+        // null
+
+        // false
+
+        !true
+
+
       )";
 
       // a.b.c = c = 1
