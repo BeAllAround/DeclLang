@@ -1279,7 +1279,7 @@ namespace DeclAPI
             // END: SAFE GET - THERE IS NO SWITCH CASE OR NECESSARY CHECK
 
 
-            ~Value() {
+            void destroy_value() {
                 switch(type) {
                     // NOTE: We are leaving these any other enums out and enforcing to (default case) since it is a conditional jump (CMP + JA) and it is considered to be faster if we leave those out. Since the compiler always generates a jump table with CMP+JA before the enum JMP.
                     // For more, see: https://github.com/BeAllAround/S2S-Compilers-Blog-Series/blob/main/SWITCH_CASE.md#out-of-bounds-benchmark
@@ -1326,6 +1326,10 @@ namespace DeclAPI
                     }
                 }
                 return;
+            }
+
+            ~Value() {
+                destroy_value();
             }
 
 

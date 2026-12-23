@@ -2823,7 +2823,7 @@ namespace AstParser {
 
               const std::string& decl_id = decl_name.get_val();
 
-              SmartASTNode expr = expression();
+              SmartASTNode expr = assignment_expression();
 
               SmartASTNode decl_node = make_node<NodeDecl>(decl_name.token);
 
@@ -3068,6 +3068,7 @@ namespace AstParser {
           case TokenType::SYM_COMMA: {
             lexer.eat_peekable(sym_token);
 
+            // TODO: Maybe refactor this to be an iteractive loop, like the function arguments?
 
             SmartASTNode expr_comma = make_node<NodeExpressionComma>(sym_token.token);
 
@@ -3075,23 +3076,24 @@ namespace AstParser {
 
             raw_expr_comm->push_back(std::move(left));
 
-            while(1) {
-              Lexer::Peekable sym_token = lexer.peek_token(TokenGroup::SYMBOL);
+            // while(1) {
+              // Lexer::Peekable sym_token = lexer.peek_token(TokenGroup::SYMBOL);
 
-              SmartASTNode expr = assignment_expression();
+            SmartASTNode expr = assignment_expression();
 
-              raw_expr_comm->push_back(std::move(expr));
+            raw_expr_comm->push_back(std::move(expr));
 
+              /*
               if(sym_token.get_type() == TokenType::SYM_COMMA) {
                 lexer.eat_peekable(sym_token);
                 continue;
               } else {
                 break; // while (1)
               }
+              */
 
 
 
-            }
 
 
 

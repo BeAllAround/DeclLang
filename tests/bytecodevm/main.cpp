@@ -4597,6 +4597,47 @@ TEST_BLOCK("Expression Comma | Stack Hygiene") {
     r
   )", makeNumber(9), compareValues);
 
+  // Throws
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl r = 0
+
+    try {
+      throw 1, 2, 3
+    } catch(e) {
+      r = e
+    }
+
+    r
+  )", makeNumber(3), compareValues);
+
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl a = 0
+    decl b = 0
+    decl r = 0
+
+    try {
+      throw a = 1, b = 2, 3
+    } catch(e) {
+      r = e
+    }
+
+    array(a, b, r)
+  )", make_arr({ num(1), num(2), num(3) }), compareValues);
+
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl a = 0
+    decl b = 0
+    decl r = 0
+
+    try {
+      throw (a = 1, b = 2, 4)
+    } catch(e) {
+      r = e
+    }
+
+    array(a, b, r)
+  )", make_arr({ num(1), num(2), num(4) }), compareValues);
+
   // discarded operands that hold references
   TEST_DECL_PROGRAM_AND_COMPARE(R"(
     decl i = 0

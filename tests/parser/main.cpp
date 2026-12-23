@@ -4590,10 +4590,10 @@ Block=[
       )"
     );
 
-    // Expression Comma in the declaration
+    // (Enclosed) Expression Comma in the declaration
     BASIC_AST_TEST(
       R"(
-        decl c = 1, 2, 3
+        decl c = (1, 2, 3)
       )",
       R"(
 Block=[
