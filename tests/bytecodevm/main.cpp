@@ -4446,6 +4446,175 @@ TEST_BLOCK("Hash Table | Missing Keys") {
 
     }
 
+
+    TEST_BLOCK("Expression Comma") {
+
+      TEST_DECL_PROGRAM_AND_COMPARE(R"(
+        1, 2, 3
+      )", makeNumber(3), compareValues);
+
+      // Left to Right Evaluation
+      TEST_DECL_PROGRAM_AND_COMPARE(R"(
+        decl c = 0;
+
+        c = 11, c
+      )", makeNumber(11), compareValues);
+
+TEST_BLOCK("Expression Comma | Semantics") {
+
+  // evaluates left to right, value is the last one
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl log = array()
+
+    func t(id) {
+      log.push(id)
+      return id
+    }
+
+    t(1), t(2), t(3)
+
+    log
+  )", make_arr({num(1), num(2), num(3)}), compareValues);
+
+  // as an operand, in parentheses
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl x = (1, 2, 3)
+
+    x
+  )", makeNumber(3), compareValues);
+
+  // nesting and mixing
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    array(((1, 2), (3, 4)), (1, (2, 3), 4))
+  )", make_arr({num(4), num(4)}), compareValues);
+
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    "a", "b"
+  )", make_str("b"), compareValues);
+
+  // comma has the lowest precedence: each side is a whole assignment
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl a = 0
+    decl b = 0
+
+    a = 1, b = 2
+
+    array(a, b)
+  )", make_arr({num(1), num(2)}), compareValues);
+
+  // a = 1, 2 assigns 1 and evaluates to 2
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl a = 0
+    decl r = (a = 1, 2)
+
+    array(a, r)
+  )", make_arr({num(1), num(2)}), compareValues);
+
+  // && and || bind tighter than the comma
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    array((0 && 1, 2), (1 || 2, 3), (0, 1) && 2)
+  )", make_arr({num(2), num(3), num(2)}), compareValues);
+}
+
+TEST_BLOCK("Expression Comma | Separators vs Operator") {
+
+  // inside a call or array(), a bare comma separates; extra parentheses make it an operator
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    func f(x, y) { return x * 10 + y }
+
+    array(f(1, 2), f((1, 2), 3))
+  )", make_arr({num(12), num(23)}), compareValues);
+
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    array((1, 2), 3)
+  )", make_arr({num(2), num(3)}), compareValues);
+
+  // subscript
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl arr = array(10, 20, 30)
+
+    arr[0, 2]
+  )", makeNumber(30), compareValues);
+
+  // return
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    func f() {
+      return 1, 2
+    }
+
+    f()
+  )", makeNumber(2), compareValues);
+
+  // loop and if conditions
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl i = 0
+    decl n = 0
+
+    while (i = i + 1, i < 4) {
+      n = n + 1
+    }
+
+    array(i, n)
+  )", make_arr({num(4), num(3)}), compareValues);
+
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl r = 0
+
+    if (0, 1) {
+      r = 5
+    }
+
+    r
+  )", makeNumber(5), compareValues);
+}
+
+TEST_BLOCK("Expression Comma | Stack Hygiene") {
+
+  // every discarded left operand must be popped, repeated so a leak adds up
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl i = 0
+
+    while (i < 1000) {
+      1, 2, 3
+      i = i + 1
+    }
+
+    i
+  )", makeNumber(1000), compareValues);
+
+  // a throw in the middle drops the values already evaluated
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    func boom() { throw 9 }
+
+    decl r = 0
+
+    try {
+      1, boom(), 2
+    } catch(e) {
+      r = e
+    }
+
+    r
+  )", makeNumber(9), compareValues);
+
+  // discarded operands that hold references
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl i = 0
+
+    while (i < 100) {
+      array(1), namespace(), "a" + "b", i
+      i = i + 1
+    }
+
+    i
+  )", makeNumber(100), compareValues);
+}
+
+
+
+    }
+
+
     /*
     // TODO: Move these somewhere else
     TEST_BLOCK("Heavier Tests") {

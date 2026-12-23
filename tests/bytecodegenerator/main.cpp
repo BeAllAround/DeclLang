@@ -67,9 +67,15 @@ int main() {
 
         // a != b
 
+        // "str"
 
-        "str"
 
+
+        // decl c1 = a, b
+
+        // a, b, c
+
+        // decl cc = a, b, c, d
 
       )";
 

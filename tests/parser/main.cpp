@@ -4513,6 +4513,111 @@ BASIC_AST_TEST_STR(R"(
 
   }
 
+
+  TEST_BLOCK("Expression Comma") {
+
+      BASIC_AST_TEST(
+      R"(
+        1, 3
+      )",
+      R"(
+Block=[
+  ExpressionComma=[
+    Num(value="1"),
+    Num(value="3")
+  ]
+]
+      )"
+    );
+
+    BASIC_AST_TEST(
+      R"(
+        a = (1, 2, 3, 4)
+      )",
+      R"(
+Block=[
+  AssignmentExpression(
+    left=Id(value="a"), 
+    right=ExpressionComma=[
+      ExpressionComma=[
+        ExpressionComma=[
+          Num(value="1"),
+          Num(value="2")
+        ],
+        Num(value="3")
+      ],
+      Num(value="4")
+    ]
+  )
+]
+      )"
+    );
+
+    BASIC_AST_TEST(
+      R"(
+        1, 2, 3, 4
+      )",
+      R"(
+Block=[
+  ExpressionComma=[
+    ExpressionComma=[
+      ExpressionComma=[
+        Num(value="1"),
+        Num(value="2")
+      ],
+      Num(value="3")
+    ],
+    Num(value="4")
+  ]
+]
+      )"
+    );
+
+    BASIC_AST_TEST(
+      R"(
+        1, 2, 3
+      )",
+      R"(
+Block=[
+  ExpressionComma=[
+    ExpressionComma=[
+      Num(value="1"),
+      Num(value="2")
+    ],
+    Num(value="3")
+  ]
+]
+      )"
+    );
+
+    // Expression Comma in the declaration
+    BASIC_AST_TEST(
+      R"(
+        decl c = 1, 2, 3
+      )",
+      R"(
+Block=[
+  Decl(
+    Name="c",
+    Init=ExpressionComma=[
+      ExpressionComma=[
+        Num(value="1"),
+        Num(value="2")
+      ],
+      Num(value="3")
+    ]
+  )
+]
+      )"
+    );
+
+  }
+
+
+
+
+
+
   /*
 TEST_BLOCK("Parser | Truncation") {
 

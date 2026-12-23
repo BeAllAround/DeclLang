@@ -8,17 +8,16 @@ function array(...args) {
 */
 
 let source = `
-  decl a = array()
-  decl i = 0
 
-  while (i < 20000) {
-    a = array(a)
-    i = i + 1
-  }
+    decl i = 0
 
-  a = 0
+    while (i < 100) {
+      array(1), namespace(), "a" + "b", i
+      i = i + 1
+    }
 
-  7
+    i
+
 `;
 
 

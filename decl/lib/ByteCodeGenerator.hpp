@@ -1608,6 +1608,27 @@ namespace ByteCodeGenerator {
 
             return ByteCodeEntry();
           }
+
+          case NodeType::EXPRESSION_COMMA: {
+            NodeExpressionComma* node_expr_comma = node_cast<NodeExpressionComma*>(node);
+
+            ListType *list = node_cast<ListType *>(node_expr_comma->body.get());
+
+            generateByteCode(
+              list->at(0).get(),
+              true
+            );
+
+            generateByteCode(
+              list->at(1).get(),
+              false
+            );
+
+            IF_DISCARD_EXPR;
+
+            return ByteCodeEntry();
+
+          }
           default: {
             assert(
               "Invalid Instruction" && 0

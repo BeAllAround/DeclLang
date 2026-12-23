@@ -152,6 +152,9 @@ namespace AstParser {
     DECL_NULL,
 
 
+    EXPRESSION_COMMA,
+
+
     INVALID,
 
   };
@@ -1032,6 +1035,29 @@ namespace AstParser {
         this->symbol_ref = symbol_ref;
       }
 
+  };
+
+  class NodeExpressionComma : public ASTNode
+  {
+
+  public:
+    SharedParamNode body;
+
+
+    NodeExpressionComma(const Token& token) : ASTNode(NodeType::EXPRESSION_COMMA, token)
+    {
+        body = make_node<ListType>();
+    }
+  
+    void push_back(SmartASTNode&& ast_node) {
+
+        ListType* list = node_cast<ListType*>(body.get());
+
+        list->push_back(
+          std::move(ast_node)
+        );
+
+      }
   };
 
   class NodeParser
@@ -1989,6 +2015,20 @@ namespace AstParser {
 
         break;
       }
+
+      case NodeType::EXPRESSION_COMMA:
+      {
+        NodeExpressionComma* node_block = node_cast<NodeExpressionComma*>(node_ptr);
+
+        std::string block_result;
+
+        block_result += block_node_to_string<NodeExpressionComma*>(node_block, indent_count, "ExpressionComma");
+        
+        result += block_result;
+
+        break;
+      }
+
       default:
       {
         result += "Node(Invalid)";
@@ -2627,7 +2667,7 @@ namespace AstParser {
                   break;
                 }
 
-                SmartASTNode expr = expression(); // Keeping expression so that we can feature optional arguments such as (args = 1)
+                SmartASTNode expr = assignment_expression(); // Keeping expression so that we can feature optional arguments such as (args = 1)
 
 
                 if(expr.get()->node_type != NodeType::CONST_ID) {
@@ -3013,7 +3053,59 @@ namespace AstParser {
 
     SmartASTNode expression()
     {
-      return assignment_expression();
+      return expression_comma();
+    }
+
+    SmartASTNode expression_comma() {
+      SmartASTNode left = assignment_expression();
+
+      LOOP
+      {
+        Lexer::Peekable sym_token = lexer.peek_token(TokenGroup::SYMBOL);
+
+
+        switch(sym_token.get_type()) {
+          case TokenType::SYM_COMMA: {
+            lexer.eat_peekable(sym_token);
+
+
+            SmartASTNode expr_comma = make_node<NodeExpressionComma>(sym_token.token);
+
+            NodeExpressionComma* raw_expr_comm = node_cast<NodeExpressionComma*>(expr_comma.get());
+
+            raw_expr_comm->push_back(std::move(left));
+
+            while(1) {
+              Lexer::Peekable sym_token = lexer.peek_token(TokenGroup::SYMBOL);
+
+              SmartASTNode expr = assignment_expression();
+
+              raw_expr_comm->push_back(std::move(expr));
+
+              if(sym_token.get_type() == TokenType::SYM_COMMA) {
+                lexer.eat_peekable(sym_token);
+                continue;
+              } else {
+                break; // while (1)
+              }
+
+
+
+            }
+
+
+
+            left = std::move(expr_comma);
+
+            break;
+          }
+          default: {
+            return left;
+          }
+
+        }
+      }
+
     }
 
     SmartASTNode assignment_expression() {
@@ -3512,7 +3604,7 @@ namespace AstParser {
               break;
             }
 
-            SmartASTNode expr = expression();
+            SmartASTNode expr = assignment_expression(); // Resolve the "Expression Comma" Conflict.
 
             raw_func_call->add_arg(std::move(expr));
 
