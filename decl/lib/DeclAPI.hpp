@@ -94,7 +94,8 @@ struct DeclAlloc
     typedef T value_type;
 
     /*
-    Defaults are:
+    // Defaults are:
+    // However, due to the reference counting mechanism, the Decl objects are never moved, or copied by design - thus, there are not needed and we can rely on the defaults.
     using propagate_on_container_copy_assignment = std::false_type;
     using propagate_on_container_move_assignment = std::false_type;
     using propagate_on_container_swap            = std::false_type;
