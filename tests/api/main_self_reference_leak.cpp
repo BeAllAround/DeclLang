@@ -183,16 +183,12 @@ int main()
 
 
 
-    CustomMemoryManagement::cycle_collect();
-
-    start_clean_up = true; // MUST BE SET TO TRUE IF USED WITHIN THE SCOPE OF CONTEXT
-
     }
 
     // Can be run more than once | OK
     CustomMemoryManagement::cycle_collect();
     CustomMemoryManagement::cycle_collect();
-
+    CustomMemoryManagement::cycle_collect();
 
     return 0;
 }

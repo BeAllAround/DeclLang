@@ -746,8 +746,6 @@ void DeclAlloc<T>::deallocate(T* p, std::size_t /* n = 0 */) noexcept
 
             }
 
-            decl_blocks.clear(); // Since this is a global cleanup
-
             // std::cout << "blocks.size(): " << blocks.size() << std::endl;
             // std::cout << "END: cycle_collect()" << std::endl;
         }
@@ -776,7 +774,8 @@ void DeclAlloc<T>::deallocate(T* p, std::size_t /* n = 0 */) noexcept
 
 
             // TODO: Decision to make: Do we clean up after this?
-            // decl_blocks.clear();
+            // This is OK (for now) since this is a global cleanup
+            decl_blocks.clear();
 
         }
 
@@ -793,7 +792,7 @@ void DeclAlloc<T>::deallocate(T* p, std::size_t /* n = 0 */) noexcept
                 cycle_collect = CustomMemoryManagement::cycle_collect;
 
                 // Reserve a number of decl_blocks to avoid (multiply) re-hashing early in the program.
-                decl_blocks.reserve(1000);
+                // decl_blocks.reserve(1000);
 
             }
 
