@@ -684,7 +684,6 @@ void DeclAlloc<T>::deallocate(T* p, std::size_t /* n = 0 */) noexcept
                 blocks_iter.push_back(*start);
             }
 
-            size_t i = 0;
             // for(auto start = blocks.begin(); start != blocks.end(); start++) {
             for(auto start = blocks_iter.begin(); start != blocks_iter.end(); start++) {
 
