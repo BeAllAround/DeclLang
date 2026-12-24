@@ -2841,6 +2841,7 @@ make: *** [Makefile:11: run_api_tests] Error 1
                 arr_ptr->container_ref == nullptr
             );
 
+            // ::allocate Triggered
             arr_ptr->arr.reserve(1);
 
             assertm("Allocation happens: container ref is NOW NOT nullptr",
@@ -2867,6 +2868,26 @@ make: *** [Makefile:11: run_api_tests] Error 1
                 arr_ptr->container_ref != nullptr &&
                 container_ref_initial != arr_ptr->container_ref
             );
+
+            TEST_BLOCK("Allocation Triggers OK") {
+
+                Value arr = main_context->makeArray();
+
+                ObjArray* arr_ptr = obj_cast<ObjArray*>(arr.obj.get_ptr());
+
+
+                assertm("No allocation happens: container ref is nullptr",
+                    arr_ptr->container_ref == nullptr
+                );
+
+                // ::allocate Triggered
+                arr_ptr->push(makeNumber(1));
+
+                assertm("Allocation happens: container ref is NOW NOT nullptr",
+                    arr_ptr->container_ref != nullptr
+                );
+
+            }
 
 
         }

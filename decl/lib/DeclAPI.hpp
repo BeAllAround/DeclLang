@@ -2817,31 +2817,7 @@ namespace DeclAPI {
             return *this;
         }
 
-        switch (type) {
-            /*
-                PRIMITIVE_VALUES_SWITCH_CASE: {
-                break;
-            }
-            */
-            case ValueType::Array:
-            case ValueType::HashTable:
-            case ValueType::String:
-            case ValueType::Namespace:
-            case ValueType::AstRuntimeFuncDef:
-            {
-                obj.release_ref_and_nullify();
-                break;
-            }
-            case ValueType::FunctionBind: {
-                function_bind.~FunctionBind();
-                break;
-            }
-            default:
-            {
-                break;
-                // _BRANCH_UNREACHABLE();
-            }
-        }
+        destroy_value();
 
         type = lvalue.type;
 
@@ -2918,31 +2894,7 @@ namespace DeclAPI {
             return *this;
         }
 
-        switch(type) {
-            /*
-            PRIMITIVE_VALUES_SWITCH_CASE: {
-                break;
-            }
-            */
-            case ValueType::Array:
-            case ValueType::HashTable:
-            case ValueType::String:
-            case ValueType::Namespace:
-            case ValueType::AstRuntimeFuncDef:
-            {
-                obj.release_ref_and_nullify();
-                break;
-            }
-            case ValueType::FunctionBind: {
-                function_bind.~FunctionBind();
-                break;
-            }
-            default: {
-                break;
-                // _BRANCH_UNREACHABLE();
-            }
-
-        }
+        destroy_value();
 
         type = rvalue.type;
 
@@ -3006,25 +2958,7 @@ namespace DeclAPI {
     // NOTE: This can only be RVALUE since once you store a primitive into a Value, it is always of (class Value).
 
     Value& Value::operator=(Boolean&& _boolean) {
-        switch(type) {
-            /*
-            PRIMITIVE_VALUES_SWITCH_CASE: {
-                break;
-            }
-            */
-            case ValueType::Array: case ValueType::HashTable: case ValueType::String: {
-                obj.release_ref_and_nullify();
-                break;
-            }
-            case ValueType::FunctionBind: {
-                function_bind.~FunctionBind();
-                break;
-            }
-            default: {
-                break;
-            }
-
-        }
+        destroy_value();
 
         type = ValueType::Boolean;
 
@@ -3034,20 +2968,7 @@ namespace DeclAPI {
     }
 
     Value& Value::operator=(Number&& number) {
-        switch(type) {
-            case ValueType::Array: case ValueType::HashTable: case ValueType::String: {
-                obj.release_ref_and_nullify();
-                break;
-            }
-            case ValueType::FunctionBind: {
-                function_bind.~FunctionBind();
-                break;
-            }
-            default: {
-                break;
-            }
-
-        }
+        destroy_value();
 
         type = ValueType::Number;
 
@@ -3057,16 +2978,7 @@ namespace DeclAPI {
     }
 
     Value& Value::operator=(Array&& array) {
-        switch(type) {
-            case ValueType::Array: case ValueType::HashTable: case ValueType::String: {
-                obj.release_ref_and_nullify();
-                break;
-            }
-            default: {
-                break;
-            }
-
-        }
+        destroy_value();
 
         type = ValueType::Array;
         new(&obj) SharedPtr(std::move(array.obj));
