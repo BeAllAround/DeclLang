@@ -2862,7 +2862,7 @@ make: *** [Makefile:11: run_api_tests] Error 1
             );
 
             assertm(
-                "After reallocation, the container reference now points to the different ref",
+                "After reallocation, the container reference now points to the different ref (memory allocated at a different address - picked by the heap in this case.)",
                 container_ref_initial != nullptr &&
                 arr_ptr->container_ref != nullptr &&
                 container_ref_initial != arr_ptr->container_ref
