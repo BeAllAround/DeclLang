@@ -10,15 +10,18 @@ function array(...args) {
 let source = `
 
 
-    decl i = 0
+    decl log = array()
 
-    while (i < 1000) {
-      1 ? 2 : 3
-      0 ? array(1) : "a" + "b"
-      i = i + 1
+    func t(v) {
+      log.push(v)
+      return v
     }
 
-    i
+    t(0) ? t(1) : t(0) ? t(2) : t(0) ? t(3) : t(4)
+    t(0) ? t(1) : t(7) ? t(8) : t(9)
+
+    log
+
 
 `;
 

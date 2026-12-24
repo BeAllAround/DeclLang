@@ -4916,6 +4916,343 @@ TEST_BLOCK("Ternary | VM") {
 
     i
   )", makeNumber(1000), compareValues);
+
+TEST_BLOCK("Ternary | Order of Evaluation") {
+
+  // condition first, then only the chosen branch
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl log = array()
+
+    func t(v) {
+      log.push(v)
+      return v
+    }
+
+    t(1) ? t(2) : t(3)
+    t(0) ? t(4) : t(5)
+
+    log
+  )", make_arr({num(1), num(2), num(0), num(5)}), compareValues);
+
+  // a chain: each condition runs only if the previous one was false
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl log = array()
+
+    func t(v) {
+      log.push(v)
+      return v
+    }
+
+    t(0) ? t(1) : t(0) ? t(2) : t(0) ? t(3) : t(4)
+    t(0) ? t(1) : t(7) ? t(8) : t(9)
+
+    log
+  )", make_arr({num(0), num(0), num(0), num(4), num(0), num(7), num(8)}), compareValues);
+
+  // the whole || / && / comma expression before ? is the condition
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl log = array()
+
+    func t(v) {
+      log.push(v)
+      return v
+    }
+
+    t(1) && t(0) ? t(2) : t(3)
+    t(0) || t(1) ? t(4) : t(5)
+    decl c = (t(6), t(0)) ? t(7) : t(8)
+
+    log
+  )", make_arr({num(1), num(0), num(3), num(0), num(1), num(4), num(6), num(0), num(8)}), compareValues);
+
+  // nested ternaries: in the condition, in the middle branch, and written without parentheses
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl log = array()
+
+    func t(v) {
+      log.push(v)
+      return v
+    }
+
+    decl a = (t(1) ? t(0) : t(1)) ? t(2) : t(3)
+    t(1) ? (t(0) ? t(2) : t(3)) : t(4)
+    t(1) ? t(0) ? t(2) : t(3) : t(4)
+
+    log
+  )", make_arr({num(1), num(0), num(3), num(1), num(0), num(3), num(1), num(0), num(3)}), compareValues);
+
+  // it runs at its own position inside a bigger expression
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl log = array()
+
+    func t(v) {
+      log.push(v)
+      return v
+    }
+
+    decl r = t(1) + (t(0) ? t(2) : t(3)) + t(4)
+
+    array(r, log)
+  )", make_arr({num(8), make_arr({num(1), num(0), num(3), num(4)})}), compareValues);
+
+  // as a store target index and as a store value
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl log = array()
+    decl arr = array(0, 0, 0, 0, 0)
+
+    func t(v) {
+      log.push(v)
+      return v
+    }
+
+    func get_arr(v) {
+      log.push(v)
+      return arr
+    }
+
+    get_arr(1)[t(2) ? t(3) : t(4)] = t(5)
+    arr[t(4)] = t(0) ? t(7) : t(8)
+
+    array(log, arr[3], arr[4])
+  )", make_arr({make_arr({num(1), num(2), num(3), num(5), num(4), num(0), num(8)}), num(5), num(8)}), compareValues);
+
+  // a side effect in the condition is visible in the branches
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl x = 0
+    decl y = 0
+
+    array((x = 1) ? x : 99, (y = 0) ? 1 : y + 5)
+  )", make_arr({num(1), num(5)}), compareValues);
+
+  // a skipped branch must not run, even if it would throw
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    func boom() { throw 1 }
+
+    array(1 ? 7 : boom(), 0 ? boom() : 8)
+  )", make_arr({num(7), num(8)}), compareValues);
+
+  // a throw in the condition means neither branch runs
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl log = array()
+
+    func boom() { throw 9 }
+
+    func t(v) {
+      log.push(v)
+      return v
+    }
+
+    decl r = 0
+
+    try {
+      boom() ? t(1) : t(2)
+    } catch(e) {
+      r = e
+    }
+
+    array(r, log)
+  )", make_arr({num(9), make_arr({})}), compareValues);
+}
+
+}
+
+TEST_BLOCK("Order of Evaluation | Operators") {
+
+  // operands run left to right whatever the precedence: * runs first, but t(1) is called first
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl log = array()
+
+    func t(v) {
+      log.push(v)
+      return v
+    }
+
+    t(1) + t(2) * t(3)
+    t(1) * t(2) + t(3)
+    t(1) - t(2) - t(3)
+    t(1) < t(2)
+    t(1) == t(2)
+
+    log
+  )", make_arr({num(1), num(2), num(3), num(1), num(2), num(3), num(1), num(2), num(3),
+                num(1), num(2), num(1), num(2)}), compareValues);
+
+  // && binds tighter than ||, but evaluation is still left to right with short-circuiting
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl log = array()
+
+    func t(v) {
+      log.push(v)
+      return v
+    }
+
+    t(0) || t(0) && t(3)
+    t(0) || t(1) && t(4)
+    t(1) && t(0) || t(5)
+
+    log
+  )", make_arr({num(0), num(0), num(0), num(1), num(4), num(1), num(0), num(5)}), compareValues);
+
+  // a variable read before a later assignment in the same expression
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl x = 1
+    decl y = 1
+
+    x = x + (x = 5)
+
+    array(x, y + (y = 5) + y)
+  )", make_arr({num(6), num(11)}), compareValues);
+
+  // string concatenation chain
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl log = array()
+
+    func t(v) {
+      log.push(v)
+      return v
+    }
+
+    decl s = t("a") + t("b") + t("c")
+
+    array(s, log)
+  )", make_arr({make_str("abc"), make_arr({make_str("a"), make_str("b"), make_str("c")})}), compareValues);
+
+  // the loop condition runs before every iteration, including the last one
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl log = array()
+
+    func t(v) {
+      log.push(v)
+      return v
+    }
+
+    decl i = 0
+
+    while (t(i) < 2) {
+      i = i + 1
+    }
+
+    log
+  )", make_arr({num(0), num(1), num(2)}), compareValues);
+}
+
+
+TEST_BLOCK("Order of Evaluation | Calls, Members, Subscripts, Stores") {
+
+  // nested calls: arguments left to right, inner calls before the outer one
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl log = array()
+
+    func t(v) {
+      log.push(v)
+      return v
+    }
+
+    func f(a, b, c) { return a }
+    func g(a, b) { return a }
+
+    f(t(1), g(t(2), t(3)), t(4))
+    array(t(5), t(6), t(7))
+
+    log
+  )", make_arr({num(1), num(2), num(3), num(4), num(5), num(6), num(7)}), compareValues);
+
+  // the receiver is evaluated before the arguments of a method call
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl log = array()
+    decl obj = namespace()
+
+    func t(v) {
+      log.push(v)
+      return v
+    }
+
+    func add(a, b) { return a + b }
+
+    func get() {
+      log.push(1)
+      return obj
+    }
+
+    obj.f = add
+
+    get().f(t(2), t(3))
+
+    log
+  )", make_arr({num(1), num(2), num(3)}), compareValues);
+
+  // subscript: object, then index
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl log = array()
+    decl arr = array(10, 20, 30)
+
+    func t(v) {
+      log.push(v)
+      return v
+    }
+
+    func get() {
+      log.push(1)
+      return arr
+    }
+
+    get()[t(2)]
+
+    log
+  )", make_arr({num(1), num(2)}), compareValues);
+
+  // stores: target pieces left to right, then the value
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl log = array()
+    decl obj = namespace()
+    decl arr = array(0, 0, 0, 0, 0)
+    decl tbl = hash_table()
+
+    func t(v) {
+      log.push(v)
+      return v
+    }
+
+    func get(v) {
+      log.push(v)
+      return obj
+    }
+
+    func get_arr(v) {
+      log.push(v)
+      return arr
+    }
+
+    func get_tbl(v) {
+      log.push(v)
+      return tbl
+    }
+
+    get(1).x = t(2)
+
+    get_arr(3)[t(4)] = t(5)
+    get_tbl(6)[t(7)] = t(8)
+
+    log
+  )", make_arr({num(1), num(2), num(3), num(4), num(5), num(6), num(7), num(8)}), compareValues);
+
+  // return 0;
+
+  // chained stores
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl log = array()
+    decl a = array(0, 0, 0, 0)
+    decl b = array(0, 0, 0, 0)
+
+    func t(v) {
+      log.push(v)
+      return v
+    }
+
+    a[t(1)] = b[t(2)] = t(3)
+
+    array(log, a[1], b[2])
+  )", make_arr({make_arr({num(1), num(2), num(3)}), num(3), num(3)}), compareValues);
 }
 
     /*
