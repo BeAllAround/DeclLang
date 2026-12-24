@@ -185,7 +185,7 @@ int main()
 
     }
 
-    // Can be run more than once | OK
+    // Can be run more than once (Outside of Context and Builtins) | OK
     CustomMemoryManagement::cycle_collect();
     CustomMemoryManagement::cycle_collect();
     CustomMemoryManagement::cycle_collect();
