@@ -59,7 +59,7 @@ bool compareValues(const Value& left, const Value& right) {
         ObjString* str_a =  obj_cast<ObjString*>(left.obj.get_ptr());
         ObjString* str_b =  obj_cast<ObjString*>(right.obj.get_ptr());
 
-        return str_a->get_base_string() == str_b->get_base_string();
+        return str_a->base_string() == str_b->base_string();
     }
 
     if(left.type == ValueType::Namespace) {

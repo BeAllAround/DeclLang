@@ -105,13 +105,13 @@ namespace ByteCodeEval {
 
                 String con;
 
-                con.reserve(str_a->str.length() + str_b->str.length());
+                con.reserve(str_a->size() + str_b->size());
 
-                for(char c : str_a->str) {
+                for(char c : str_a->base_string()) {
                     con += c;
                 }
 
-                for(char c : str_b->str) {
+                for(char c : str_b->base_string()) {
                     con += c;
                 }
 
@@ -296,7 +296,7 @@ namespace ByteCodeEval {
                 Context* context = str_a->context;
 
                 return makeBoolean(
-                    str_a->str == str_b->str
+                    str_a->base_string() == str_b->base_string()
                 );
           }
           case ValueType::Array: {
@@ -522,7 +522,7 @@ namespace ByteCodeEval {
                 ObjFunction* func = value.func;
 
                 // TODO: HANDLE MESSAGE BY THROWING AN EXCEPTION and message
-                assert(func->func_ptr != nullptr);
+                assert(func->get_func_ptr() != nullptr);
 
                 return func->call(args);
             }
@@ -589,12 +589,11 @@ namespace ByteCodeEval {
                 return Null();
             }
             case ValueType::Namespace: {
-                ObjNamespace* _namespace = obj_cast<ObjNamespace*>(value.obj.get_ptr());
-                namespace_look_up_table& namespace_table = _namespace->namespace_table;
+                ObjNamespace* obj_namespace = obj_cast<ObjNamespace*>(value.obj.get_ptr());
 
-                namespace_look_up_table::iterator entry = namespace_table.find(member_offset);
+                namespace_look_up_table::iterator entry = obj_namespace->find(member_offset);
 
-                if(entry != namespace_table.end()) {
+                if(entry != obj_namespace->end()) {
                     // COPY CONSTRUCTOR INVOKED HERE
                     return entry->second;
                 }
@@ -632,7 +631,9 @@ namespace ByteCodeEval {
 
                 obj_cast<ObjString*>(
                     str.obj.get_ptr()
-                )->str += obj_string->get_base_string()[index_num];
+                )->append(
+                    obj_string->base_string()[index_num]
+                );
 
 
                 return str;
@@ -682,12 +683,10 @@ namespace ByteCodeEval {
 
         switch(t) {
             case ValueType::Namespace: {
-                ObjNamespace* _namespace = value._cast_namespace_ptr();
-                // obj_cast<ObjNamespace*>(value.obj.get_ptr());
-                namespace_look_up_table& namespace_table = _namespace->namespace_table;
+                ObjNamespace* obj_namespace = value._cast_namespace_ptr();
 
                 // namespace_table.insert({member_offset, to_store});
-                namespace_table[member_offset] = to_store;
+                obj_namespace->insert(member_offset, to_store);
 
                 // return Null();
                 return to_store;
@@ -720,7 +719,7 @@ namespace ByteCodeEval {
                     throw RuntimeException("Index RuntimeError: Array not large enough");
                 }
 
-                obj_arr->arr[index_num] = to_store;
+                obj_arr->insert(index_num, to_store);
 
                 return to_store;
             }
@@ -787,7 +786,7 @@ namespace ByteCodeEval {
         case ValueType::String: {
             ObjString* str =  obj_cast<ObjString*>(value.obj.get_ptr());
 
-            return makeBoolean(str->str.size() != 0);
+            return makeBoolean(str->size() != 0);
         }
         case ValueType::Namespace: {
             return makeBoolean(true);

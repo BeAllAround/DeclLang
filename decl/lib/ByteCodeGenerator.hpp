@@ -672,7 +672,7 @@ namespace ByteCodeGenerator {
             if(seq_list->size() != 0) {
               ASTNode* node_conditional_block = seq_list->at(0).get();
 
-              NodeType type = node_conditional_block->node_type;
+              // NodeType type = node_conditional_block->node_type;
 
               NodeIfBlock* node_if_block = node_cast<NodeIfBlock*>(node_conditional_block);
 

@@ -1356,8 +1356,14 @@ void DeclAlloc<T>::deallocate(T* p, std::size_t /* n = 0 */) noexcept
     using array_container = std::vector<Value, DeclAlloc<Value>>;
 
     class ObjArray : public ObjBase {
+
+        protected:
+            // Rule by Design
+            // All containers must be protected so that it is guareeted that we prevent any copying or moving them at compile time.
+            // This is done by design - see the deleted moves and copies below.
+            array_container arr;
+
         public:
-        array_container arr;
         /* NOTE: In the beginning, there was an idea to use global Context* in order to avoid Context* member alignment of each instance. However, this does become difficult to maintain and error and bug-prone. */
         // Context* context {nullptr};
 
@@ -1388,6 +1394,25 @@ void DeclAlloc<T>::deallocate(T* p, std::size_t /* n = 0 */) noexcept
         size_t size() {
             return arr.size();
         }
+
+        void reserve(size_t n) {
+            arr.reserve(n);
+        }
+
+        void insert(size_t index, const Value& value) {
+            arr[index] = value;
+        }
+
+        // Even though it is a copy - it is OK since it is cheap and is defined in the DeclAlloc.
+        DeclAlloc<Value> get_allocator() const {
+            return arr.get_allocator();
+        }
+
+        /*
+        const array_container* get_container() const {
+            return &arr;
+        }
+        */
 
         // Due to the reference counting mechanism, these Objects are never moved, or copied by design.
         ObjArray(const ObjArray&)            = delete;
@@ -1429,8 +1454,11 @@ void DeclAlloc<T>::deallocate(T* p, std::size_t /* n = 0 */) noexcept
     using namespace_look_up_table = obj_hash_map<size_t, Value>;
 
     class ObjNamespace : public ObjBase {
+
+        protected:
+            namespace_look_up_table namespace_table;
+
         public:
-        namespace_look_up_table namespace_table;
 
         // TODO: Add the namespace Metadata such as "struct Metadata { const char* name {nullptr}; };"
 
@@ -1438,6 +1466,19 @@ void DeclAlloc<T>::deallocate(T* p, std::size_t /* n = 0 */) noexcept
             ObjBase(),
                 namespace_table{DeclAlloc<std::pair<size_t, Value>>(this)}
         {
+        }
+
+
+        void insert(size_t key, const Value& value) {
+            namespace_table[key] = value;
+        }
+
+        namespace_look_up_table::iterator find(size_t key) {
+            return namespace_table.find(key);
+        }
+
+        namespace_look_up_table::iterator end() {
+            return namespace_table.end();
         }
 
         // Due to the reference counting mechanism, these Objects are never moved, or copied by design.
@@ -1462,9 +1503,10 @@ void DeclAlloc<T>::deallocate(T* p, std::size_t /* n = 0 */) noexcept
     using hash_table_container = obj_hash_map<Value, Value>;
 
     class ObjHashTable : public ObjBase {
-        public:
-
+        protected:
             hash_table_container hash_table;
+
+        public:
             /* NOTE: In the beginning, there was an idea to use global Context* in order to avoid Context* member alignment of each instance. However, this does become difficult to maintain and error and bug-prone. */
             // Context* context {nullptr};
 
@@ -1496,6 +1538,15 @@ void DeclAlloc<T>::deallocate(T* p, std::size_t /* n = 0 */) noexcept
                 return hash_table.size();
             }
 
+
+            hash_table_container::iterator begin() {
+                return hash_table.begin();
+            }
+
+            hash_table_container::iterator end() {
+                return hash_table.end();
+            }
+
             // Due to the reference counting mechanism, these Objects are never moved, or copied by design - only their pointers (if that's even needed).
             ObjHashTable(const ObjHashTable&)            = delete;
             ObjHashTable& operator=(const ObjHashTable&) = delete;
@@ -1509,8 +1560,10 @@ void DeclAlloc<T>::deallocate(T* p, std::size_t /* n = 0 */) noexcept
     };
 
     class ObjString : public ObjBase {
+        protected:
+            DeclString str;
+
         public:
-        DeclString str;
 
         // Context* context {nullptr};
 
@@ -1524,9 +1577,29 @@ void DeclAlloc<T>::deallocate(T* p, std::size_t /* n = 0 */) noexcept
         {}
 
 
-       const DeclString& get_base_string() const {
+       const DeclString& base_string() const {
             return str;
         }
+
+
+        size_t size() {
+            return str.size();
+        }
+
+        DeclAlloc<Value> get_allocator() const {
+            return str.get_allocator();
+        }
+
+
+        void append(const DeclString& s) {
+            str.append(s);
+        }
+
+        void append(const char c) {
+            str.push_back(c);
+        }
+
+
 
         // Due to the reference counting mechanism, these Objects are never moved, or copied by design.
         ObjString(const ObjString&)            = delete;
@@ -1853,13 +1926,21 @@ void DeclAlloc<T>::deallocate(T* p, std::size_t /* n = 0 */) noexcept
     // NOTE: It is optimal that all objects inherit ObjBase as it is much more flexible to wrap them into Value whether as a direct pointer or SharedPtr
     class ObjFunction : public ObjBase {
 
+        protected:
+            global_function_type func_ptr { nullptr };
+
         public:
 
-        global_function_type func_ptr { nullptr };
         // Context* context { nullptr };
 
         ObjFunction(global_function_type func_ptr) : ObjBase(), func_ptr{func_ptr} {
 
+        }
+
+
+        // COPY HERE IS NATURAL - It is a primitive (trivial type)
+        global_function_type get_func_ptr() {
+            return func_ptr;
         }
 
         ObjFunction(const ObjFunction&)            = delete;
@@ -2193,9 +2274,7 @@ make: *** [Makefile:22: run_api_tests] Error 1
             ObjArray* raw_entries = obj_cast<ObjArray*>(entries.obj.get_ptr());
             ObjHashTable* obj_hash_table = obj_cast<ObjHashTable*>(obj_base);
 
-            const hash_table_container& hash_table = obj_hash_table->hash_table;
-
-            for(auto start = hash_table.begin(); start != hash_table.end(); start++) {
+            for(auto start = obj_hash_table->begin(); start != obj_hash_table->end(); start++) {
                 Value entry = obj_base->context->makeArray();
                 ObjArray* raw_entry = obj_cast<ObjArray*>(entry.obj.get_ptr());
 
@@ -2228,9 +2307,9 @@ make: *** [Makefile:22: run_api_tests] Error 1
             ObjString* str = obj_cast<ObjString*>(obj_base);
 
 
-            str->str.append(item._cast_string_ptr()->str);
+            str->append(item._cast_string_ptr()->base_string());
 
-            // std::cout << "string_append HIT: " << str->str << std::endl;
+            // std::cout << "string_append HIT: " << str->base_string() << std::endl;
 
             return makeNull();
 
@@ -2245,7 +2324,7 @@ make: *** [Makefile:22: run_api_tests] Error 1
             ObjString* str = obj_cast<ObjString*>(obj_base);
 
 
-            const DeclString& _str = str->str;
+            const DeclString& _str = str->base_string();
 
             String upper_str;
 
@@ -2270,7 +2349,7 @@ make: *** [Makefile:22: run_api_tests] Error 1
 
             ObjString* str = obj_cast<ObjString*>(obj_base);
 
-            const DeclString& _str = str->str;
+            const DeclString& _str = str->base_string();
 
             return makeNumber(_str.length());
         }
@@ -2680,7 +2759,7 @@ namespace DeclAPI {
             case ValueType::String: {
                 ObjString* l_str_obj = lvalue._cast_string_ptr();
                 ObjString* str_obj = l_str_obj->context->custom_new<ObjString>(
-                    l_str_obj->str
+                    l_str_obj->base_string()
                 );
                 // NOTE: RE-ATTACH THE CONTEXT SINCE WE NEED TO CREATE A NEW STRING OBJECT
                 str_obj->attach_context(l_str_obj->context);
@@ -2799,7 +2878,7 @@ namespace DeclAPI {
             case ValueType::String: {
                 ObjString* l_str_obj = lvalue._cast_string_ptr();
                 ObjString* str_obj = l_str_obj->context->custom_new<ObjString>(
-                    l_str_obj->str
+                    l_str_obj->base_string()
                 );
                 // NOTE: RE-ATTACH THE CONTEXT SINCE WE NEED TO CREATE A NEW STRING OBJECT
                 str_obj->attach_context(l_str_obj->context);
@@ -2963,7 +3042,7 @@ namespace DeclAPI {
             ObjString* str_a = obj_cast<ObjString*>(this->obj.get_ptr());
             ObjString* str_b = obj_cast<ObjString*>(value.obj.get_ptr());
 
-            return str_a->str == str_b->str;
+            return str_a->base_string() == str_b->base_string();
         }
 
         if(this->type == value.type) {
@@ -3058,7 +3137,7 @@ namespace DeclAPI {
   inline Value callFunc(const char* message, ObjFunction* func_obj, func_args args) {
         // TODO: HANDLE MESSAGE BY THROWING AN EXCEPTION and message
 
-        assert(func_obj->func_ptr != nullptr);
+        assert(func_obj->get_func_ptr() != nullptr);
 
         return func_obj->call(args);
     }
@@ -3173,7 +3252,7 @@ namespace DeclAPI {
                     throw RuntimeException("Index RuntimeError: Array not large enough");
                 }
 
-                obj_arr->arr[index_num] = to_store;
+                obj_arr->insert(index_num, to_store);
 
                 return to_store;
             }
@@ -3192,11 +3271,8 @@ namespace DeclAPI {
         switch(t) {
             case ValueType::Namespace: {
                 ObjNamespace* _namespace = value._cast_namespace_ptr();
-                // obj_cast<ObjNamespace*>(value.obj.get_ptr());
-                namespace_look_up_table& namespace_table = _namespace->namespace_table;
 
-                // namespace_table.insert({member_offset, to_store});
-                namespace_table[member_offset] = to_store;
+                _namespace->insert(member_offset, to_store);
 
                 // return Null();
                 return to_store;
@@ -3212,34 +3288,6 @@ namespace DeclAPI {
     }
 
 
-    /*
-    inline Value storeMember(const char*, const Value& value, size_t member_offset, Value&& to_store) {
-        ValueType t = value.type;
-
-        switch(t) {
-            case ValueType::Namespace: {
-                ObjNamespace* _namespace = value._cast_namespace_ptr();
-                // obj_cast<ObjNamespace*>(value.obj.get_ptr());
-                namespace_look_up_table& namespace_table = _namespace->namespace_table;
-
-                // namespace_table.insert({member_offset, to_store});
-                return namespace_table[member_offset] = std::move(to_store);
-
-                // return Null();
-
-            }
-            default: {
-                // TODO: throw exception or assert?
-                break;
-            }
-        }
-
-        return Null();
-
-    }
-    */
-
-    
     inline Value getMember(const char* message, const Value& value, size_t member_offset) {
 
         ValueType t = value.type;
@@ -3282,11 +3330,10 @@ namespace DeclAPI {
             }
             case ValueType::Namespace: {
                 ObjNamespace* _namespace = obj_cast<ObjNamespace*>(value.obj.get_ptr());
-                namespace_look_up_table& namespace_table = _namespace->namespace_table;
 
-                namespace_look_up_table::iterator entry = namespace_table.find(member_offset);
+                namespace_look_up_table::iterator entry = _namespace->find(member_offset);
 
-                if(entry != namespace_table.end()) {
+                if(entry != _namespace->end()) {
                     // COPY CONSTRUCTOR INVOKED HERE
                     return entry->second;
                 }
@@ -3323,10 +3370,10 @@ namespace DeclAPI {
                 ObjString* obj_str = obj_cast<ObjString*>(value.obj.get_ptr());
 
                 if(is_escaped) {
-                    O << escaped(obj_str->str);
+                    O << escaped(obj_str->base_string());
 
                 } else {
-                    O << obj_str->str;
+                    O << obj_str->base_string();
                 }
 
                 break;
@@ -3334,12 +3381,10 @@ namespace DeclAPI {
             case ValueType::Array: {
                 ObjArray* obj_arr = obj_cast<ObjArray*>(value.obj.get_ptr());
 
-                const array_container& arr = obj_arr->arr;
-
                 O << '[';
-                for(size_t i = 0; i < arr.size(); i++) {
-                    printValue(O, arr.at(i), true);
-                    if(i < arr.size() - 1) {
+                for(size_t i = 0; i < obj_arr->size(); i++) {
+                    printValue(O, obj_arr->at(i), true);
+                    if(i < (obj_arr->size() - 1) ) {
                         O << ", ";
                     }
                 }
@@ -3351,18 +3396,16 @@ namespace DeclAPI {
             case ValueType::HashTable: {
                 ObjHashTable* obj_hash_table = obj_cast<ObjHashTable*>(value.obj.get_ptr());
 
-                const hash_table_container& hash_table = obj_hash_table->hash_table;
-
                 size_t i = 0;
                 O << '{';
 
-                for(auto start = hash_table.begin(); start != hash_table.end(); start++) {
+                for(auto start = obj_hash_table->begin(); start != obj_hash_table->end(); start++) {
 
                     printValue(O, start->first, true);
                     O << ": ";
                     printValue(O, start->second, true);
 
-                    if(i < hash_table.size() - 1) {
+                    if(i < (obj_hash_table->size() - 1) ) {
                         O << ", ";
                     }
 
@@ -3466,7 +3509,7 @@ inline std::size_t std::hash<DeclAPI::Value>::operator()(const DeclAPI::Value& v
             // template< class A >
             // struct hash<std::basic_string<char, std::char_traits<char>, A>>;
             // For more, see https://en.cppreference.com/cpp/string/basic_string/hash
-            return std::hash<DeclString>{}(str->str);
+            return std::hash<DeclString>{}(str->base_string());
         }
         default: {
             break;

@@ -228,12 +228,12 @@ make: *** [Makefile:11: run_api_tests] Error 1
             // TODO: WRITE THE TEST FOR SUBSCRIPT_GET AND SUBSCRIPT_STORE
             assertm("Return from Global Function Sanity Check", 
                 v.type == ValueType::Array &&
-                v._cast_array_ptr()->arr.at(0).get_num().n == n
+                v._cast_array_ptr()->at(0).get_num().n == n
             );
 
             assertm("Return from Global Function Sanity Check", 
                 v.type == ValueType::Array &&
-                v._cast_array_ptr()->arr.at(0).get_num().n == 13
+                v._cast_array_ptr()->at(0).get_num().n == 13
             );
 
             
@@ -246,14 +246,14 @@ make: *** [Makefile:11: run_api_tests] Error 1
 
             assertm("Return from Global Function Sanity Check", 
                 vv.type == ValueType::Array &&
-                vv._cast_array_ptr()->arr.at(0).get_num().n == 13
+                vv._cast_array_ptr()->at(0).get_num().n == 13
             );
 
             // NOTE: MAKING SURE THERE IS NOT COMPILE-TIME ERRORS HERE
             Value vvv = vv;
             assertm("Array Value(const Value&)",
                 vvv.type == ValueType::Array &&
-                vvv._cast_array_ptr()->arr.at(0).get_num().n == 13
+                vvv._cast_array_ptr()->at(0).get_num().n == 13
             );
 
         }
@@ -380,7 +380,7 @@ make: *** [Makefile:11: run_api_tests] Error 1
             );
 
             ObjArray* arr_ptr = obj_cast<ObjArray*>(arr.get_ptr());
-            arr_ptr->arr.push_back(makeNumber(221));
+            arr_ptr->push(makeNumber(221));
 
             arr = arr;
 
@@ -389,7 +389,7 @@ make: *** [Makefile:11: run_api_tests] Error 1
                 arr.get_ptr()->ref_count() == 1
             );
 
-            assertm("Array::at Sanity Check", arr_ptr->arr.at(size_t(0)).get_num().n == 221);
+            assertm("Array::at Sanity Check", arr_ptr->at(size_t(0)).get_num().n == 221);
 
             /*
             TEST_BLOCK("SharedPtr | Self Referencing Move") {
@@ -413,7 +413,7 @@ make: *** [Makefile:11: run_api_tests] Error 1
                 );
 
                 ObjArray* arr_ptr = obj_cast<ObjArray*>(arr.get_ptr());
-                arr_ptr->arr.push_back(makeNumber(221));
+                arr_ptr->push(makeNumber(221));
 
 
                 // NOTE: STOPPED BY THE COMPILER ANYWAY
@@ -426,7 +426,7 @@ make: *** [Makefile:11: run_api_tests] Error 1
                     arr.get_ptr()->ref_count() == 1
                 );
 
-                assertm("Array::at Sanity Check", arr_ptr->arr.at(size_t(0)).get_num().n == 221);
+                assertm("Array::at Sanity Check", arr_ptr->at(size_t(0)).get_num().n == 221);
             }
             */
 
@@ -447,14 +447,14 @@ make: *** [Makefile:11: run_api_tests] Error 1
 
                 assertm("SharedArray Same Pointer Reference OK", arr.get_ptr() == arr_scoped.get_ptr());
 
-                assertm("Array::at Sanity Check", arr_ptr->arr.at(size_t(0)).get_num().n == 221);
-                assertm("Array SIZE MUST BE 1", arr_ptr->arr.size() == 1);
+                assertm("Array::at Sanity Check", arr_ptr->at(size_t(0)).get_num().n == 221);
+                assertm("Array SIZE MUST BE 1", arr_ptr->size() == 1);
 
             }
             
             ObjArray* arr_ptr = obj_cast<ObjArray*>(arr.get_ptr());
-            assertm("Array::at Sanity Check", arr_ptr->arr.at(size_t(0)).get_num().n == 221);
-            assertm("Array SIZE MUST BE 1", arr_ptr->arr.size() == 1);
+            assertm("Array::at Sanity Check", arr_ptr->at(size_t(0)).get_num().n == 221);
+            assertm("Array SIZE MUST BE 1", arr_ptr->size() == 1);
 
 
         }
@@ -484,11 +484,11 @@ make: *** [Makefile:11: run_api_tests] Error 1
                 SharedPtr my_arr = main_context->makeSharedArray();
                 arr = my_arr;
                 ObjArray* arr_ptr = obj_cast<ObjArray*>(arr.get_ptr());
-                arr_ptr->arr.push_back(makeNumber(221));
+                arr_ptr->push(makeNumber(221));
             }
 
             ObjArray* arr_ptr = obj_cast<ObjArray*>(arr.get_ptr());
-            assertm("Array::at Sanity Check", arr_ptr->arr.at(size_t(0)).get_num().n == 221);
+            assertm("Array::at Sanity Check", arr_ptr->at(size_t(0)).get_num().n == 221);
 
         }
 
@@ -501,11 +501,11 @@ make: *** [Makefile:11: run_api_tests] Error 1
             arr = std::move(my_arr);
 
             ObjArray* arr_ptr = obj_cast<ObjArray*>(arr.get_ptr());
-            arr_ptr->arr.push_back(makeNumber(221));
+            arr_ptr->push(makeNumber(221));
 
             assertm("MOVED SharedPtr NULL Check", my_arr.get_ptr() == nullptr);
 
-            assertm("Array::at Sanity Check", arr_ptr->arr.at(size_t(0)).get_num().n == 221);
+            assertm("Array::at Sanity Check", arr_ptr->at(size_t(0)).get_num().n == 221);
 
         }
 
@@ -519,14 +519,14 @@ make: *** [Makefile:11: run_api_tests] Error 1
                 ObjArray* arr_ptr = obj_cast<ObjArray*>(arr.get_ptr());
 
                 for(num_type i = 0; i < 10; i++) {
-                    arr_ptr->arr.push_back(makeNumber(i));
+                    arr_ptr->push(makeNumber(i));
                 }
 
-                assertm("Array::size Sanity Check", arr_ptr->arr.size() == 10);
+                assertm("Array::size Sanity Check", arr_ptr->size() == 10);
 
                 for(num_type i = 0; i < 10; i++) {
                     // std::cout << arr_ptr->at(size_t(i)).get_num().n  << std::endl;
-                    assertm("Array::at Sanity Check", arr_ptr->arr.at(size_t(i)).get_num().n == i);
+                    assertm("Array::at Sanity Check", arr_ptr->at(size_t(i)).get_num().n == i);
                 }
 
             }
@@ -547,14 +547,14 @@ make: *** [Makefile:11: run_api_tests] Error 1
                 assertm("Value Array::Context ATTACHED", arr_ptr->context != nullptr);
 
                 for(num_type i = 0; i < 10; i++) {
-                    arr_ptr->arr.push_back(makeNumber(i));
+                    arr_ptr->push(makeNumber(i));
                 }
 
-                assertm("Array::size Sanity Check", arr_ptr->arr.size() == 10);
+                assertm("Array::size Sanity Check", arr_ptr->size() == 10);
 
                 for(num_type i = 0; i < 10; i++) {
                     // std::cout << arr_ptr->at(size_t(i)).get_num().n  << std::endl;
-                    assertm("Array::at Sanity Check", arr_ptr->arr.at(size_t(i)).get_num().n == i);
+                    assertm("Array::at Sanity Check", arr_ptr->at(size_t(i)).get_num().n == i);
                 }
 
             }
@@ -778,14 +778,14 @@ make: *** [Makefile:11: run_api_tests] Error 1
 
                     assertm("Value::SharedArray Same Pointer Reference OK", arr.obj.get_ptr() == arr_scoped.obj.get_ptr());
 
-                    arr_ptr->arr.push_back(makeNumber(221));
-                    assertm("Array::at Sanity Check", arr_ptr->arr.at(0).get_num().n == 221);
+                    arr_ptr->push(makeNumber(221));
+                    assertm("Array::at Sanity Check", arr_ptr->at(0).get_num().n == 221);
                 }
 
                 assertm("Value SharedArray COPED Check", arr.obj.get_ptr() != nullptr);
 
                 ObjArray *arr_ptr = obj_cast<ObjArray *>(arr.obj.get_ptr());
-                assertm("Array::at Sanity Check", arr_ptr->arr.at(0).get_num().n == 221);
+                assertm("Array::at Sanity Check", arr_ptr->at(0).get_num().n == 221);
             }
 
             TEST_BLOCK("DeclAPI::Value Basic Test | Move Constructor OK | Value(Value&&)")
@@ -798,12 +798,12 @@ make: *** [Makefile:11: run_api_tests] Error 1
                 assertm("ValueType::Array Check OK", arr_m.type == ValueType::Array);
 
                 ObjArray *arr_ptr = obj_cast<ObjArray *>(arr_m.obj.get_ptr());
-                arr_ptr->arr.push_back(makeNumber(221));
+                arr_ptr->push(makeNumber(221));
 
                 assertm("MOVED Value TYPE NULL Check", arr.type == ValueType::Null);
                 assertm("Value SharedArray MOVED Check", arr.obj.get_ptr() == nullptr);
 
-                assertm("Array::at Sanity Check", arr_ptr->arr.at(0).get_num().n == 221);
+                assertm("Array::at Sanity Check", arr_ptr->at(0).get_num().n == 221);
             }
 
             TEST_BLOCK("DeclAPI::Value Basic Test | Move Assignment OK | Value& operator=(Array&&)")
@@ -815,11 +815,11 @@ make: *** [Makefile:11: run_api_tests] Error 1
                 {
                     arr = main_context->makeArray();
                     ObjArray *arr_ptr = obj_cast<ObjArray *>(arr.obj.get_ptr());
-                    arr_ptr->arr.push_back(makeNumber(221));
+                    arr_ptr->push(makeNumber(221));
                 }
 
                 ObjArray *arr_ptr = obj_cast<ObjArray *>(arr.obj.get_ptr());
-                assertm("Array::at Sanity Check", arr_ptr->arr.at(size_t(0)).get_num().n == 221);
+                assertm("Array::at Sanity Check", arr_ptr->at(size_t(0)).get_num().n == 221);
             }
 
             TEST_BLOCK("DeclAPI::Value Basic Test | Move Assignment LEAVES ValueType::Null | Value& operator=(Value&&)")
@@ -836,11 +836,11 @@ make: *** [Makefile:11: run_api_tests] Error 1
                     assertm("Array arr02 MOVED CHECK | ValueType::Null", arr02.type == ValueType::Null);
 
                     ObjArray *arr_ptr = obj_cast<ObjArray *>(arr.obj.get_ptr());
-                    arr_ptr->arr.push_back(makeNumber(221));
+                    arr_ptr->push(makeNumber(221));
                 }
 
                 ObjArray *arr_ptr = obj_cast<ObjArray *>(arr.obj.get_ptr());
-                assertm("Array::at Sanity Check", arr_ptr->arr.at(size_t(0)).get_num().n == 221);
+                assertm("Array::at Sanity Check", arr_ptr->at(size_t(0)).get_num().n == 221);
             }
 
             TEST_BLOCK("DeclAPI::Value Basic Test | Copy Assignment OK | Value& operator=(const Value&)")
@@ -854,11 +854,11 @@ make: *** [Makefile:11: run_api_tests] Error 1
                     arr = my_arr;
                     assertm("Value Object: Same Reference CHECK", arr.obj.get_ptr() == my_arr.obj.get_ptr());
                     ObjArray *arr_ptr = obj_cast<ObjArray *>(arr.obj.get_ptr());
-                    arr_ptr->arr.push_back(makeNumber(221));
+                    arr_ptr->push(makeNumber(221));
                 }
 
                 ObjArray *arr_ptr = obj_cast<ObjArray *>(arr.obj.get_ptr());
-                assertm("Array::at Sanity Check", arr_ptr->arr.at(size_t(0)).get_num().n == 221);
+                assertm("Array::at Sanity Check", arr_ptr->at(size_t(0)).get_num().n == 221);
             }
 
             TEST_BLOCK("DeclAPI::Value Basic Test | Self Referencing OK")
@@ -871,11 +871,11 @@ make: *** [Makefile:11: run_api_tests] Error 1
                 {
                     arr = arr;
                     ObjArray *arr_ptr = obj_cast<ObjArray *>(arr.obj.get_ptr());
-                    arr_ptr->arr.push_back(makeNumber(221));
+                    arr_ptr->push(makeNumber(221));
                 }
 
-                assertm("Array SIZE MUST BE 5", arr_ptr->arr.size() == 5);
-                assertm("Array::at Sanity Check", arr_ptr->arr.at(size_t(0)).get_num().n == 221);
+                assertm("Array SIZE MUST BE 5", arr_ptr->size() == 5);
+                assertm("Array::at Sanity Check", arr_ptr->at(size_t(0)).get_num().n == 221);
             }
 
             TEST_BLOCK("DeclAPI::Value Basic Test | Value MOVE to Primitive, Number | Value& operator=(Number&&)")
@@ -887,8 +887,8 @@ make: *** [Makefile:11: run_api_tests] Error 1
                 {
                     arr = main_context->makeArray();
                     ObjArray *arr_ptr = obj_cast<ObjArray *>(arr.obj.get_ptr());
-                    arr_ptr->arr.push_back(makeNumber(221));
-                    assertm("Array::at Sanity Check", arr_ptr->arr.at(size_t(0)).get_num().n == 221);
+                    arr_ptr->push(makeNumber(221));
+                    assertm("Array::at Sanity Check", arr_ptr->at(size_t(0)).get_num().n == 221);
 
                     arr = makeNumber(11);
 
@@ -898,8 +898,8 @@ make: *** [Makefile:11: run_api_tests] Error 1
                 // Back to Array
                 arr = main_context->makeArray();
                 ObjArray *arr_ptr = obj_cast<ObjArray *>(arr.obj.get_ptr());
-                arr_ptr->arr.push_back(makeNumber(221));
-                assertm("Array::at Sanity Check", arr_ptr->arr.at(size_t(0)).get_num().n == 221);
+                arr_ptr->push(makeNumber(221));
+                assertm("Array::at Sanity Check", arr_ptr->at(size_t(0)).get_num().n == 221);
             }
 
             TEST_BLOCK("DeclAPI::Value | Value MOVE to VALUE Primitive, Number | Value& operator=(Value&&)")
@@ -911,20 +911,20 @@ make: *** [Makefile:11: run_api_tests] Error 1
                 {
                     arr = main_context->makeArray();
                     ObjArray *arr_ptr = obj_cast<ObjArray *>(arr.obj.get_ptr());
-                    arr_ptr->arr.push_back(makeNumber(221));
-                    assertm("Array::at Sanity Check", arr_ptr->arr.at(size_t(0)).get_num().n == 221);
+                    arr_ptr->push(makeNumber(221));
+                    assertm("Array::at Sanity Check", arr_ptr->at(size_t(0)).get_num().n == 221);
 
                     Value n_value = makeNumber(11);
                     arr = std::move(n_value);
 
-                    assertm("Value holds the number", arr.get_num().n == 11);
+                    assertm("Value holds the number now", arr.get_num().n == 11);
                 }
 
                 // Back to Array
                 arr = main_context->makeArray();
                 ObjArray *arr_ptr = obj_cast<ObjArray *>(arr.obj.get_ptr());
-                arr_ptr->arr.push_back(makeNumber(221));
-                assertm("Array::at Sanity Check", arr_ptr->arr.at(size_t(0)).get_num().n == 221);
+                arr_ptr->push(makeNumber(221));
+                assertm("Array::at Sanity Check", arr_ptr->at(size_t(0)).get_num().n == 221);
             }
 
             TEST_BLOCK("DeclAPI::Value Basic Test | MOVE assignment Array to Value | Value& operator=(Array&&), Value& operator=(Number&&)")
@@ -938,8 +938,8 @@ make: *** [Makefile:11: run_api_tests] Error 1
 
                 ObjArray *arr_ptr = obj_cast<ObjArray *>(arr.obj.get_ptr());
 
-                arr_ptr->arr.push_back(makeNumber(221));
-                assertm("Array::at Sanity Check", arr_ptr->arr.at(size_t(0)).get_num().n == 221);
+                arr_ptr->push(makeNumber(221));
+                assertm("Array::at Sanity Check", arr_ptr->at(size_t(0)).get_num().n == 221);
 
                 arr = makeNumber(11);
 
@@ -951,8 +951,8 @@ make: *** [Makefile:11: run_api_tests] Error 1
                 assertm("ValueType::Array Check OK", arr.type == ValueType::Array);
 
                 arr_ptr = obj_cast<ObjArray *>(arr.obj.get_ptr());
-                arr_ptr->arr.push_back(makeNumber(221));
-                assertm("Array::at Sanity Check", arr_ptr->arr.at(size_t(0)).get_num().n == 221);
+                arr_ptr->push(makeNumber(221));
+                assertm("Array::at Sanity Check", arr_ptr->at(size_t(0)).get_num().n == 221);
             }
         }
 
@@ -978,7 +978,7 @@ make: *** [Makefile:11: run_api_tests] Error 1
 
             assertm(
                 "Array::size Empty Check",
-                arr_ptr->arr.size() == 0
+                arr_ptr->size() == 0
             );
 
             // Logger::info(function_binding.obj.get_ptr());
@@ -1010,7 +1010,7 @@ make: *** [Makefile:11: run_api_tests] Error 1
 
             assertm(
                 "Array::size NOW 1 Check",
-                arr_ptr->arr.size() == 1
+                arr_ptr->size() == 1
             );
 
             // DECL SOURCE: arr.push(23);
@@ -1033,12 +1033,12 @@ make: *** [Makefile:11: run_api_tests] Error 1
 
             assertm(
                 "Array::size NOW 2 Check",
-                arr_ptr->arr.size() == 3
+                arr_ptr->size() == 3
             );
 
-            assertm("Array::at Sanity Check", arr_ptr->arr.at(size_t(0)).get_num().n == 22);
-            assertm("Array::at Sanity Check", arr_ptr->arr.at(size_t(1)).get_num().n == 23);
-            assertm("Array::at Sanity Check", arr_ptr->arr.at(size_t(2)).get_num().n == 24);
+            assertm("Array::at Sanity Check", arr_ptr->at(size_t(0)).get_num().n == 22);
+            assertm("Array::at Sanity Check", arr_ptr->at(size_t(1)).get_num().n == 23);
+            assertm("Array::at Sanity Check", arr_ptr->at(size_t(2)).get_num().n == 24);
 
             TEST_BLOCK("SWAPPING DECL VALUES OK")
             {
@@ -1263,13 +1263,13 @@ make: *** [Makefile:11: run_api_tests] Error 1
                 assertm(
                     "Value String ASSIGNED",
                     str.type == ValueType::String &&
-                    _cast_to_obj_str(str)->str == "1234"
+                    _cast_to_obj_str(str)->base_string() == "1234"
                 );
 
                 assertm(
                     "Value String ASSIGNED",
                     str1.type == ValueType::String &&
-                    _cast_to_obj_str(str1)->str == "12345"
+                    _cast_to_obj_str(str1)->base_string() == "12345"
                 );
 
                 str = str1;
@@ -1280,7 +1280,7 @@ make: *** [Makefile:11: run_api_tests] Error 1
                 );
                 assertm(
                     "Value String Copy Assigment=",
-                    _cast_to_obj_str(str)->str == "12345"
+                    _cast_to_obj_str(str)->base_string() == "12345"
                 );
 
                 Value str_2 = main_context->makeString(String("123"));
@@ -1304,7 +1304,7 @@ make: *** [Makefile:11: run_api_tests] Error 1
                 );
                 assertm(
                     "Value Strings Content MATCHES",
-                    _cast_to_obj_str(str_2)->str == _cast_to_obj_str(str_3)->str
+                    _cast_to_obj_str(str_2)->base_string() == _cast_to_obj_str(str_3)->base_string()
                 );
 
             }
@@ -1331,13 +1331,13 @@ make: *** [Makefile:11: run_api_tests] Error 1
                 assertm(
                     "Value String ASSIGNED",
                     str.type == ValueType::String &&
-                    _cast_to_obj_str(str)->str == "12345"
+                    _cast_to_obj_str(str)->base_string() == "12345"
                 );
 
                 assertm(
                     "Value String ASSIGNED",
                     arr.type == ValueType::String &&
-                    _cast_to_obj_str(arr)->str == "12345"
+                    _cast_to_obj_str(arr)->base_string() == "12345"
                 );
 
                 assertm(
@@ -1373,7 +1373,7 @@ make: *** [Makefile:11: run_api_tests] Error 1
 
                 assertm("Value Array ASSIGNED OK", 
                     str.type == ValueType::Array &&
-                    (obj_cast<ObjArray *>(str.obj.get_ptr()))->arr.size() == 0
+                    (obj_cast<ObjArray *>(str.obj.get_ptr()))->size() == 0
                 );
             }
 
@@ -1395,7 +1395,7 @@ make: *** [Makefile:11: run_api_tests] Error 1
                     assertm("MOVED Value TYPE NULL Check", str.type == ValueType::Null);
 
                     assertm("ValueType::String Check OK", str_m.type == ValueType::String);
-                    assertm("Value String Sanity Check", _cast_to_obj_str(str_m)->str == "12345");
+                    assertm("Value String Sanity Check", _cast_to_obj_str(str_m)->base_string() == "12345");
                 }
 
                 TEST_BLOCK("DeclAPI::Value Basic Test | Move Assignment OK | Value& operator=(Value&&)")
@@ -1414,7 +1414,7 @@ make: *** [Makefile:11: run_api_tests] Error 1
                     assertm("MOVED Value TYPE NULL Check", str_m.type == ValueType::Null);
 
                     assertm("ValueType::String Check OK", str.type == ValueType::String);
-                    assertm("Value String Sanity Check", _cast_to_obj_str(str)->str == "1234");
+                    assertm("Value String Sanity Check", _cast_to_obj_str(str)->base_string() == "1234");
                 }
 
                 TEST_BLOCK("DeclAPI::Value Basic Test | Move Assignment XVALUE OK | Value& operator=(Value&&)")
@@ -1431,7 +1431,7 @@ make: *** [Makefile:11: run_api_tests] Error 1
 
 
                     assertm("ValueType::String Check OK", str.type == ValueType::String);
-                    assertm("Value String Sanity Check", _cast_to_obj_str(str)->str == "1234");
+                    assertm("Value String Sanity Check", _cast_to_obj_str(str)->base_string() == "1234");
                 }
 
             }
@@ -1501,7 +1501,7 @@ make: *** [Makefile:11: run_api_tests] Error 1
                 assertm(
                     "Value String ASSIGNED",
                     str.type == ValueType::String &&
-                    _cast_to_obj_str(str)->str == "12345123"
+                    _cast_to_obj_str(str)->base_string() == "12345123"
                 );
 
                 callFunc("LINE 1088", 
@@ -1517,13 +1517,13 @@ make: *** [Makefile:11: run_api_tests] Error 1
                 assertm(
                     "Value String ASSIGNED",
                     str.type == ValueType::String &&
-                    _cast_to_obj_str(str)->str == "12345123_1"
+                    _cast_to_obj_str(str)->base_string() == "12345123_1"
                 );
 
                 assertm(
                     "Value String ASSIGNED",
                     str1.type == ValueType::String &&
-                    _cast_to_obj_str(str1)->str == "12345_1"
+                    _cast_to_obj_str(str1)->base_string() == "12345_1"
                 );
 
                 TEST_BLOCK("REFERENCE STILL ACTIVE") {
@@ -1557,7 +1557,7 @@ make: *** [Makefile:11: run_api_tests] Error 1
                     assertm(
                         "Value String ASSIGNED",
                         str.type == ValueType::String &&
-                        _cast_to_obj_str(str)->str == "1234" &&
+                        _cast_to_obj_str(str)->base_string() == "1234" &&
                         _cast_to_obj_str(str)->ref_count() == 1
                     );
 
@@ -1574,7 +1574,7 @@ make: *** [Makefile:11: run_api_tests] Error 1
                     assertm(
                         "Value String PERSISTS",
                         str_ptr->ref_count() == 1 &&
-                        str_ptr->str == "12345123"
+                        str_ptr->base_string() == "12345123"
                     );
 
                 }
@@ -1657,7 +1657,7 @@ make: *** [Makefile:11: run_api_tests] Error 1
             assertm(
                 "IS FUNCTION BINDING ASSSIGNED",
                 foo_sys_value.type == ValueType::Function &&
-                foo_sys_value.func->func_ptr == foo_sys
+                foo_sys_value.func->get_func_ptr() == foo_sys
             );
 
             Value v = callFunc("Line 1435",
@@ -1677,7 +1677,7 @@ make: *** [Makefile:11: run_api_tests] Error 1
             assertm(
                 "IS FUNCTION BINDING ASSSIGNED",
                 foo_sys_value1.type == ValueType::Function &&
-                foo_sys_value1.func->func_ptr == foo_sys
+                foo_sys_value1.func->get_func_ptr() == foo_sys
             );
 
             v = callFunc("Line 1435",
@@ -1697,7 +1697,7 @@ make: *** [Makefile:11: run_api_tests] Error 1
             assertm(
                 "IS FUNCTION BINDING ASSSIGNED",
                 foo_sys_value2.type == ValueType::Function &&
-                foo_sys_value2.func->func_ptr == foo_sys
+                foo_sys_value2.func->get_func_ptr() == foo_sys
             );
 
             assertm(
@@ -1724,7 +1724,7 @@ make: *** [Makefile:11: run_api_tests] Error 1
             assertm(
                 "IS FUNCTION BINDING ASSSIGNED",
                 foo_sys_value4.type == ValueType::Function &&
-                foo_sys_value4.func->func_ptr == foo_sys
+                foo_sys_value4.func->get_func_ptr() == foo_sys
             );
 
             v = callFunc("Line 1435",
@@ -1747,7 +1747,7 @@ make: *** [Makefile:11: run_api_tests] Error 1
             assertm(
                 "IS FUNCTION BINDING ASSSIGNED",
                 foo_sys_value5.type == ValueType::Function &&
-                foo_sys_value5.func->func_ptr == foo_sys
+                foo_sys_value5.func->get_func_ptr() == foo_sys
             );
 
             assertm(
@@ -2134,7 +2134,7 @@ make: *** [Makefile:11: run_api_tests] Error 1
             assertm(
                 "Function Returned",
                 sys_stdout.type == ValueType::Function &&
-                sys_stdout.func->func_ptr == NamespaceFunctions::_sys_stdout
+                sys_stdout.func->get_func_ptr() == NamespaceFunctions::_sys_stdout
             );
 
             Value v = callFunc(
@@ -2155,7 +2155,7 @@ make: *** [Makefile:11: run_api_tests] Error 1
             assertm(
                 "Namespace Function OK",
                 _namespace.type == ValueType::Function &&
-                _namespace.func->func_ptr == NamespaceFunctions::create_namespace
+                _namespace.func->get_func_ptr() == NamespaceFunctions::create_namespace
             );
 
             Value my_namespace = callFunc(
@@ -2194,7 +2194,7 @@ make: *** [Makefile:11: run_api_tests] Error 1
             assertm(
                 "Namespace Function OK",
                 zoo_zoo_func.type == ValueType::Function &&
-                zoo_zoo_func.func->func_ptr == NamespaceFunctions::zoo
+                zoo_zoo_func.func->get_func_ptr() == NamespaceFunctions::zoo
             );
 
 
@@ -2326,7 +2326,7 @@ make: *** [Makefile:11: run_api_tests] Error 1
 
 
             for(num_type i = 0; i < 10; i++) {
-                arr_ptr->arr.push_back(makeNumber(i));
+                arr_ptr->push(makeNumber(i));
             }
 
             std::stringstream ss;
@@ -2354,25 +2354,25 @@ make: *** [Makefile:11: run_api_tests] Error 1
                 Value nested_arr = main_context->makeArray();
 
                 ObjArray* nested_arr_ptr = obj_cast<ObjArray*>(nested_arr.obj.get_ptr());
-                nested_arr_ptr->arr.push_back(makeNumber(i));
+                nested_arr_ptr->push(makeNumber(i));
 
-                arr_ptr->arr.push_back(nested_arr);
+                arr_ptr->push(nested_arr);
             }
 
             Value nested_arr = main_context->makeArray();
-            arr_ptr->arr.push_back(nested_arr);
+            arr_ptr->push(nested_arr);
 
             // Escaped Strings
 
-            arr_ptr->arr.push_back(
+            arr_ptr->push(
                 main_context->makeString(String("stringvalue"))
             );
 
-            arr_ptr->arr.push_back(
+            arr_ptr->push(
                 main_context->makeString(String("stringvalue\n"))
             );
 
-            arr_ptr->arr.push_back(
+            arr_ptr->push(
                 makeBoolean(false)
             );
 
@@ -2665,7 +2665,7 @@ make: *** [Makefile:11: run_api_tests] Error 1
 
             // Get around the Small String Optimmization to hit and test the DeclAllocate
             for(size_t i = 0; i < 10; i++) {
-                obj_cast<ObjString*>(str.obj.get_ptr())->str += "aaaaa";
+                obj_cast<ObjString*>(str.obj.get_ptr())->append("aaaaa");
             }
         }
 
@@ -2686,14 +2686,14 @@ make: *** [Makefile:11: run_api_tests] Error 1
 
             // Get around the Small String Optimmization to hit and test the DeclAllocate
             for(size_t i = 0; i < 10; i++) {
-                str_ptr->str += "aaaaa";
+                str_ptr->append("aaaaa");
             }
 
             ObjString* str_ptr_1 = obj_cast<ObjString*>(str.obj.get_ptr());
 
             assertm(
                 "The allocator Obj still points to the same ObjBase*",
-                str_ptr_1->str.get_allocator().obj == str_ptr
+                str_ptr_1->get_allocator().obj == str_ptr
             );
 
 
@@ -2732,7 +2732,7 @@ make: *** [Makefile:11: run_api_tests] Error 1
             );
 
             // ::allocate Triggered
-            arr_ptr->arr.reserve(1);
+            arr_ptr->reserve(1);
 
             assertm("Allocation happens: container ref is NOW NOT nullptr",
                 arr_ptr->container_ref != nullptr
@@ -2742,14 +2742,14 @@ make: *** [Makefile:11: run_api_tests] Error 1
 
 
             for(size_t i = 0; i < 20; i++) {
-                arr_ptr->arr.push_back(makeNumber(i));
+                arr_ptr->push(makeNumber(i));
             }
 
             ObjArray* arr_ptr_1 = obj_cast<ObjArray*>(arr.obj.get_ptr());
 
             assertm(
                 "After reallocation, the allocator Obj still points to the same ObjBase*",
-                arr_ptr_1->arr.get_allocator().obj == arr_ptr
+                arr_ptr_1->get_allocator().obj == arr_ptr
             );
 
             assertm(
