@@ -71,17 +71,19 @@ namespace ByteCodeGenerator {
 }
 
 
+namespace DeclAPI
+{
+    class Value;
+    class ObjBase;
+}
+
+
 namespace DeclAPI {
 
 // There is the blocks_map for heap-allocated Decl (Obj*) objects
 // and there is the blocks_map for external std::vector, flat_hash_map, std::string, etc.
 
 using obj_pointer_type = std::uintptr_t;
-
-using containers_blocks_map = ska::flat_hash_set<obj_pointer_type>;
-
-// using containers_blocks_map = std::unordered_set<obj_pointer_type>;
-static containers_blocks_map container_blocks;
 
 #define block_cast reinterpret_cast<obj_pointer_type>
 
@@ -90,35 +92,29 @@ struct DeclAlloc
 {
     typedef T value_type;
 
+    ObjBase* obj {nullptr};
+
     DeclAlloc() = default;
+
+    explicit DeclAlloc(ObjBase* obj) noexcept : obj{obj} {}
 
     // Used for rebind to AllocatorTraits
     template<class U>
-    constexpr DeclAlloc(const DeclAlloc<U>&) noexcept {}
+    DeclAlloc(const DeclAlloc<U>& other) noexcept : obj{other.obj} {}
 
-    /*[[nodiscard]]*/ T* allocate(std::size_t n)
-    {
-        if (n > std::numeric_limits<std::size_t>::max() / sizeof(T))
-            throw std::bad_array_new_length();
 
-        if ( T* p = static_cast<T*>(::operator new(n * sizeof(T))) ) // p != nullptr
-        {
-            container_blocks.insert(
-                block_cast(p)
-            );
-            return p;
-        }
-
-        throw std::bad_alloc();
+    /*
+    // Not there.
+    template<class U>
+    DeclAlloc& operator=(const DeclAlloc<T> other) {
+        obj = other.obj;
+        return *this;
     }
+    */
 
-    void deallocate(T* p, std::size_t /* n = 0 */) noexcept
-    {
-        container_blocks.erase(
-            block_cast(p)
-        );
-        ::operator delete(p);
-    }
+    /*[[nodiscard]]*/ T* allocate(std::size_t);
+
+    void deallocate(T*, std::size_t) noexcept;
 
     void deallocate(T* p) {
         assert("DeclAlloc::deallocate Unused" && 0);
@@ -134,11 +130,10 @@ struct DeclAlloc
 
 
 
-
 using DeclString = std::basic_string<char, std::char_traits<char>, DeclAlloc<char>>;
 
-DeclString escaped(const DeclString& s) {
-  DeclString out = "\"";
+std::string escaped(const DeclString& s) {
+  std::string out = "\"";
   for (unsigned char c : s) {
     switch (c) {
       case '\n': out += "\\n";  break;
@@ -159,21 +154,7 @@ DeclString escaped(const DeclString& s) {
   return out + "\"";
 }
 
-DeclString StdStrToDeclString(const std::string& s) {
-    DeclString ds;
-
-    ds.reserve(s.length());
-
-    for(char c : s) {
-        ds += c;
-    }
-
-    return ds;
 }
-
-
-}
-
 
 namespace DeclExceptions {
 
@@ -181,11 +162,11 @@ namespace DeclExceptions {
     class Exception : public std::exception {
         public:
 
-        DeclAPI::DeclString message;
+        std::string message;
 
         Exception() {}
 
-        Exception(const std::string& message) : message{DeclAPI::StdStrToDeclString(message)} {
+        Exception(const std::string& message) : message{message} {
         }
 
         virtual ~Exception() noexcept {}
@@ -262,10 +243,7 @@ namespace DeclExceptions {
 
 }
 
-namespace DeclAPI
-{
-    class Value;
-}
+
 
 // Hash Table Utilities Requirements | Declarations
 template<>
@@ -349,6 +327,8 @@ namespace DeclAPI
         public:
 
         Context* context {nullptr};
+
+        void* container_ref {nullptr};
 
         ObjBase() = default;
 
@@ -469,6 +449,37 @@ namespace DeclAPI
 
     }
 
+template<class T>
+T* DeclAlloc<T>::allocate(std::size_t n)
+{
+    if (n > std::numeric_limits<std::size_t>::max() / sizeof(T)) {
+        throw std::bad_array_new_length();
+
+    }
+
+    if ( T* p = static_cast<T*>(::operator new(n * sizeof(T))) ) // p != nullptr
+    {
+
+        assert(obj != nullptr);
+
+        obj->container_ref = p;
+
+        return p;
+    }
+
+    throw std::bad_alloc();
+
+}
+
+template<class T>
+void DeclAlloc<T>::deallocate(T* p, std::size_t /* n = 0 */) noexcept
+{
+    assert(obj != nullptr);
+
+    ::operator delete(p);
+}
+
+
     /*
     struct MemoryBlock {
         ObjBase* obj { nullptr };
@@ -497,7 +508,6 @@ namespace DeclAPI
 
     };
    */
-    // using blocks_map = ska::flat_hash_map<std::uint64_t, MemoryBlock>;
 
     // By default, these containers natively support 64-bit indexing.
 
@@ -674,6 +684,7 @@ namespace DeclAPI
                 blocks_iter.push_back(*start);
             }
 
+            size_t i = 0;
             // for(auto start = blocks.begin(); start != blocks.end(); start++) {
             for(auto start = blocks_iter.begin(); start != blocks_iter.end(); start++) {
 
@@ -711,6 +722,23 @@ namespace DeclAPI
                     }
                     */
 
+                    void* container_ref = obj->container_ref;
+
+                    /*
+                    assert(
+                        container_ref != nullptr
+                    );
+                    */
+                    // NOTE: WILL BE NULL FOR OBJ_FUNCTION and empty objects like namespace() since there is no allocation, no container_ref will be assigned. Only upon a DeclAllocate::allocate allocation.
+                    if(
+                        container_ref != nullptr
+                    ) {
+                        // Clean up the Object Container Reference first if available.
+                        ::operator delete (container_ref);
+
+                    }
+
+
                     // With the the objected nested 20000+, and 200000+ deep, we are facing heap and stack overflows since the destructors (~Value()) are invoked recurively based on the nested values (RAII problem of circular references).
                     ::operator delete (obj);
 
@@ -724,46 +752,6 @@ namespace DeclAPI
             // std::cout << "END: cycle_collect()" << std::endl;
         }
 
-        static void containers_copy_and_iterate() {
-
-
-            // std::cout << "START: cycle_collect()" << std::endl;
-            // std::cout << "blocks.size(): " << blocks.size() << std::endl;
-
-            
-            std::vector<obj_pointer_type> blocks_iter;
-            blocks_iter.reserve(container_blocks.size());
-
-            for(auto start = container_blocks.begin(); start != container_blocks.end(); start++) {
-                blocks_iter.push_back(*start);
-            }
-
-            // for(auto start = blocks.begin(); start != blocks.end(); start++) {
-            for(auto start = blocks_iter.begin(); start != blocks_iter.end(); start++) {
-
-                void* container = reinterpret_cast<void*>(
-                    // start.current->value
-                    *start
-                );
-
-                /*
-                // NOT NEEED WITH NO RAII TRIGGER of delete obj; The ::clear below will do.
-                bool is_marked = container_blocks.erase(*start) == 0;
-
-                if(is_marked) {
-                    continue;
-                }
-                */
-
-                ::operator delete (container);
-
-            }
-
-            container_blocks.clear(); // Since this is a global cleanup
-
-            // std::cout << "blocks.size(): " << blocks.size() << std::endl;
-            // std::cout << "END: cycle_collect()" << std::endl;
-        }
 
         // There is no (periodic or of the like) cycle collector in Decl for the time being
         // The self-reference (circular) objects are just gonna keep hanging until the program exists and clears them all up by calling this function.
@@ -779,7 +767,6 @@ namespace DeclAPI
             start_clean_up = true;
 
             copy_and_iterate();
-            containers_copy_and_iterate();
 
 
             // std::cout << "blocks.size(): " << blocks.size() << std::endl;
@@ -815,7 +802,7 @@ namespace DeclAPI
                 std::cout << "Cycle_collect Starting ..." << std::endl;
 
                 std::cout << 
-                    (decl_blocks.size() + container_blocks.size()) << " object/objects still reacheable - not cleaned up by reference counting."
+                    (decl_blocks.size()) << " object/objects still reacheable - not cleaned up by reference counting."
                     << std::endl;
 
                 cycle_collect();
@@ -824,8 +811,7 @@ namespace DeclAPI
                 std::cout << "\033[0m\n";
 
                 assert(
-                    decl_blocks.size() == 0 &&
-                    container_blocks.size() == 0
+                    decl_blocks.size() == 0
                 );
             }
         };
@@ -849,8 +835,9 @@ namespace DeclAPI
     // END: Ast AstRuntime nodes
 
 
+    using String = std::string;
+
     class Number;
-    class String;
     class Value;
 
 
@@ -934,9 +921,11 @@ namespace DeclAPI
 
     };
 
-    class String {
 
-        public:
+        /*
+    class String : public DeclString {
+
+        // public:
         DeclString _str;
 
         String() = default;
@@ -947,10 +936,12 @@ namespace DeclAPI
         String(const DeclString& str) : _str{str} {};
 
         const DeclString& get_base_string() const {
-            return _str;
+            return *this;
         }
 
     };
+
+    */
 
     /*
         // Naming Convention Rules:
@@ -1345,7 +1336,7 @@ namespace DeclAPI
 
     Value printValueLn(OsStream&, const Value&);
 
-    DeclString ValueToStdString(const Value&);
+    String ValueToStdString(const Value&);
 
 
 
@@ -1374,7 +1365,9 @@ namespace DeclAPI
         /* NOTE: In the beginning, there was an idea to use global Context* in order to avoid Context* member alignment of each instance. However, this does become difficult to maintain and error and bug-prone. */
         // Context* context {nullptr};
 
-        ObjArray() : ObjBase() {}
+        ObjArray() : ObjBase(), arr {DeclAlloc<Value>(this)}
+        {
+        }
 
 
         Value push(const Value& item) {
@@ -1415,11 +1408,15 @@ namespace DeclAPI
     };
 
     template<class K, class V>
+    using hash_map = ska::flat_hash_map<K, V>;
+
+    template<class K, class V>
     // With No skarupke, THERE IS NO "MAY BE UNINITIALIZED" : (sherwood_v3_entry)->value
     // TODO: Look for other hash_table, set implementations?
     // using hash_map = std::unordered_map<K, V>;
     // using hash_map = ska::flat_hash_map<K, V>;
-    using hash_map = ska::flat_hash_map<
+
+    using obj_hash_map = ska::flat_hash_map<
         K,
         V,
         std::hash<K>,
@@ -1427,17 +1424,18 @@ namespace DeclAPI
         DeclAlloc< std::pair<K, V> >
         >;
 
-    using namespace_look_up_table = hash_map<size_t, Value>;
+    using namespace_look_up_table = obj_hash_map<size_t, Value>;
 
     class ObjNamespace : public ObjBase {
         public:
         namespace_look_up_table namespace_table;
-        // Context* context { nullptr };
 
         // TODO: Add the namespace Metadata such as "struct Metadata { const char* name {nullptr}; };"
 
-        ObjNamespace() : ObjBase() {
-            namespace_table = namespace_look_up_table();
+        ObjNamespace() : 
+            ObjBase(),
+                namespace_table{DeclAlloc<std::pair<size_t, Value>>(this)}
+        {
         }
 
 
@@ -1453,8 +1451,8 @@ namespace DeclAPI
     };
 
 
-    // using hash_table_container = hash_map<DeclString, Value>;
-    using hash_table_container = hash_map<Value, Value>;
+    // using hash_table_container = obj_hash_map<DeclString, Value>;
+    using hash_table_container = obj_hash_map<Value, Value>;
 
     class ObjHashTable : public ObjBase {
         public:
@@ -1463,7 +1461,11 @@ namespace DeclAPI
             /* NOTE: In the beginning, there was an idea to use global Context* in order to avoid Context* member alignment of each instance. However, this does become difficult to maintain and error and bug-prone. */
             // Context* context {nullptr};
 
-            ObjHashTable() : ObjBase() {}
+            ObjHashTable() : 
+                ObjBase(),
+                    hash_table {DeclAlloc<std::pair<Value, Value>>(this)}
+            {
+            }
 
 
             Value& insert(const Value& key, const Value& value) {
@@ -1496,18 +1498,22 @@ namespace DeclAPI
 
     class ObjString : public ObjBase {
         public:
-        String str;
+        DeclString str;
 
         // Context* context {nullptr};
 
-        ObjString() : ObjBase() {}
+        ObjString() : ObjBase(), str(DeclAlloc<char>(this))
+        {}
 
-        ObjString(const String& _str) : str{_str} {}
-        ObjString(String&& _str) : str{std::move(_str)} {}
+        ObjString(const String& _str) : str(_str.data(), _str.size(), DeclAlloc<char>(this))
+        {}
+
+        ObjString(const DeclString& _str) : str(_str.data(), _str.size(), DeclAlloc<char>(this))
+        {}
 
 
        const DeclString& get_base_string() const {
-            return str.get_base_string();
+            return str;
         }
 
 
@@ -1609,6 +1615,9 @@ namespace DeclAPI
 
     };
 
+    template<class K, class V>
+    using offset_hash_map = hash_map<K, V>;
+
     // SYMBOL LOOKUP TABLE IN ORDER TO REPLACE THE READ-ONLY STRINGS DATA SEGMENT
     // USING THIS METHOD, WE CAN USE INCREMENTAL REFERENCE COUNTING FOR ALL THE CONST_IDS AND MEMBER ATTRIBUTES AND CONSTANT LOOKUP WITHOUT CALCULTING ANY HASH VALUES
     // THE LOGIC IS AS FOLLOWS AT COMPILE TIME - WHETHER THAT IS THE BYTE COMPILER OR DURING THE PARSING, OR ANY OTHER CODE OPTIMIZATION PROCESS
@@ -1619,8 +1628,8 @@ namespace DeclAPI
     // This doesn't cause ANY conflicts because IDs and members, even though are of the same hash reference, have different lookup points in memory:
     // - Ids: the hash table of a scope (variable lookup)
     // - Members: the hash table within an object instance or the attached context
-    using offset_symbol_lookup_table = hash_map<std::string, size_t>;
-    using offset_symbol_to_str_lookup_table = hash_map<size_t, std::string>;
+    using offset_symbol_lookup_table = offset_hash_map<std::string, size_t>;
+    using offset_symbol_to_str_lookup_table = offset_hash_map<size_t, std::string>;
     // using offset_symbol_lookup_table = std::unordered_map<std::string, size_t>;
 
     template<class _CustomMemoryManagement = CustomMemoryManagement>
@@ -2142,9 +2151,7 @@ make: *** [Makefile:22: run_api_tests] Error 1
 
             if(value.type == ValueType::Number) {
                 return _this->context->makeString(String(
-                    StdStrToDeclString(
-                        std::to_string(value.num.n)
-                    )
+                    std::to_string(value.num.n)
                 ));
             }
 
@@ -2245,9 +2252,9 @@ make: *** [Makefile:22: run_api_tests] Error 1
             ObjString* str = obj_cast<ObjString*>(obj_base);
 
 
-            str->str._str.append(item._cast_string_ptr()->str._str);
+            str->str.append(item._cast_string_ptr()->str);
 
-            // std::cout << "string_append HIT: " << str->str.get_base_string() << std::endl;
+            // std::cout << "string_append HIT: " << str->str << std::endl;
 
             return makeNull();
 
@@ -2262,9 +2269,9 @@ make: *** [Makefile:22: run_api_tests] Error 1
             ObjString* str = obj_cast<ObjString*>(obj_base);
 
 
-            const DeclString& _str = str->str._str;
+            const DeclString& _str = str->str;
 
-            DeclString upper_str;
+            String upper_str;
 
             upper_str.reserve(_str.length());
 
@@ -2287,7 +2294,7 @@ make: *** [Makefile:22: run_api_tests] Error 1
 
             ObjString* str = obj_cast<ObjString*>(obj_base);
 
-            const DeclString& _str = str->str._str;
+            const DeclString& _str = str->str;
 
             return makeNumber(_str.length());
         }
@@ -3091,7 +3098,7 @@ namespace DeclAPI {
             ObjString* str_a = obj_cast<ObjString*>(this->obj.get_ptr());
             ObjString* str_b = obj_cast<ObjString*>(value.obj.get_ptr());
 
-            return str_a->str.get_base_string() == str_b->str.get_base_string();
+            return str_a->str == str_b->str;
         }
 
         if(this->type == value.type) {
@@ -3459,10 +3466,10 @@ namespace DeclAPI {
                 ObjString* obj_str = obj_cast<ObjString*>(value.obj.get_ptr());
 
                 if(is_escaped) {
-                    O << escaped(obj_str->str.get_base_string());
+                    O << escaped(obj_str->str);
 
                 } else {
-                    O << obj_str->str.get_base_string();
+                    O << obj_str->str;
                 }
 
                 break;
@@ -3572,12 +3579,12 @@ namespace DeclAPI {
     }
 
 
-    DeclString ValueToStdString(const Value& value) {
+    String ValueToStdString(const Value& value) {
         std::stringstream ss;
 
         printValue(ss, value);
 
-        return StdStrToDeclString(ss.str());
+        return ss.str();
     }
 
 }
@@ -3602,7 +3609,7 @@ inline std::size_t std::hash<DeclAPI::Value>::operator()(const DeclAPI::Value& v
             // template< class A >
             // struct hash<std::basic_string<char, std::char_traits<char>, A>>;
             // For more, see https://en.cppreference.com/cpp/string/basic_string/hash
-            return std::hash<DeclString>{}(str->str.get_base_string());
+            return std::hash<DeclString>{}(str->str);
         }
         default: {
             break;
@@ -3614,5 +3621,6 @@ inline std::size_t std::hash<DeclAPI::Value>::operator()(const DeclAPI::Value& v
 
     return 0;
 }
+
 
 #endif

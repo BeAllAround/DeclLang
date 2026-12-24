@@ -98,15 +98,25 @@ namespace ByteCodeEval {
                   );
                 }
 
-                ObjString* str_a =  obj_cast<ObjString*>(left.obj.get_ptr());
-                ObjString* str_b =  obj_cast<ObjString*>(right.obj.get_ptr());
+                ObjString* str_a = obj_cast<ObjString*>(left.obj.get_ptr());
+                ObjString* str_b = obj_cast<ObjString*>(right.obj.get_ptr());
 
                 Context* context = str_a->context;
 
+                String con;
+
+                con.reserve(str_a->str.length() + str_b->str.length());
+
+                for(char c : str_a->str) {
+                    con += c;
+                }
+
+                for(char c : str_b->str) {
+                    con += c;
+                }
+
                 return context->makeString(
-                    String(
-                        str_a->str.get_base_string() + str_b->str.get_base_string()
-                    )
+                    std::move(con)
                 );
           }
           case ValueType::Array: {
@@ -286,7 +296,7 @@ namespace ByteCodeEval {
                 Context* context = str_a->context;
 
                 return makeBoolean(
-                    str_a->str.get_base_string() == str_b->str.get_base_string()
+                    str_a->str == str_b->str
                 );
           }
           case ValueType::Array: {
@@ -616,9 +626,17 @@ namespace ByteCodeEval {
 
                 ObjString* obj_string = obj_cast<ObjString*>(value.obj.get_ptr());
 
-                return obj_string->context->makeString(
-                    String(obj_string->get_base_string()[index_num])
+                Value str = obj_string->context->makeString(
+                    String()
                 );
+
+                obj_cast<ObjString*>(
+                    str.obj.get_ptr()
+                )->str += obj_string->get_base_string()[index_num];
+
+
+                return str;
+
             }
             case ValueType::Array: {
                 ObjArray* obj_arr = obj_cast<ObjArray*>(value.obj.get_ptr());
@@ -769,7 +787,7 @@ namespace ByteCodeEval {
         case ValueType::String: {
             ObjString* str =  obj_cast<ObjString*>(value.obj.get_ptr());
 
-            return makeBoolean(str->str.get_base_string().size() != 0);
+            return makeBoolean(str->str.size() != 0);
         }
         case ValueType::Namespace: {
             return makeBoolean(true);
@@ -1871,9 +1889,7 @@ namespace ByteCodeEval {
 
 
                         Value value_str = context->makeString(String(
-                            StdStrToDeclString(
-                                node_str->str_val
-                            )
+                            node_str->str_val
                         ));
 
                         stack_machine->push(

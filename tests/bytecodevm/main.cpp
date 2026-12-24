@@ -12,7 +12,7 @@
 #define DECL_BYTE_CODE_EVAL_DEBUGGING_ENABLED_
 
 
-// #define DECL_CYCLE_COLLECT
+#define DECL_CYCLE_COLLECT
 
 #include <decl/lib/ByteCodeEval.hpp>
 
@@ -102,24 +102,23 @@ static int tests_passed = 0;
 
 #define TEST_DECL_PROGRAM_AND_COMPARE(SOURCE_CODE, VALUE, COMPARE_EXPR) ({ \
   /* All blocks must be released at the start of the standard Decl Program */ \
-  assertm("Decl and Container Blocks must equal to 0", \
-              decl_blocks.size() == 0 && container_blocks.size() == 0 \
+  assertm("Decl Blocks must equal to 0", \
+              decl_blocks.size() == 0 \
   );    \
   TEST_STANDARD_DECL_PROGRAM_AND_COMPARE(SOURCE_CODE, VALUE, COMPARE_EXPR); \
   /* All blocks must be released following the execution of the standard Decl Program with no circular references */ \
   /* This means Context with its built-ins is already freed too - at this point. */ \
-  assertm("Decl and Container Blocks must equal to 0", \
-              decl_blocks.size() == 0 && container_blocks.size() == 0 \
+  assertm("Decl Blocks must equal to 0", \
+              decl_blocks.size() == 0  \
   );    \
 }) \
 
 #define TEST_DECL_CIRCULAR_PROGRAM_AND_COMPARE(SOURCE_CODE, VALUE, COMPARE_EXPR) ({ \
   TEST_STANDARD_DECL_PROGRAM_AND_COMPARE(SOURCE_CODE, VALUE, COMPARE_EXPR); \
-  assertm("Decl and Containers Blocks won't be empty in this case",  \
-    /* NOTE: Any Decl Obj* being ObjString, ObjArray, ObjNamespace, ObjHashTable when not cleaned up by reference counting - leaves the respective container unreleased.  */                \
+  assertm("Decl Blocks won't be empty in this case",  \
+    /* NOTE: Any Decl Obj* being ObjString, ObjArray, ObjNamespace, ObjHashTable when not cleaned up by reference counting - leaves the respective container unreleased (ObjBase::container_ref).  */                \
     /* So these will exist at the same time. */ \
-    decl_blocks.size() != 0 &&  \
-    container_blocks.size() != 0 \
+    decl_blocks.size() != 0  \
   );    \
 }) \
 

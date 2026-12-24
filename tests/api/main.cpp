@@ -1263,13 +1263,13 @@ make: *** [Makefile:11: run_api_tests] Error 1
                 assertm(
                     "Value String ASSIGNED",
                     str.type == ValueType::String &&
-                    _cast_to_obj_str(str)->str._str == "1234"
+                    _cast_to_obj_str(str)->str == "1234"
                 );
 
                 assertm(
                     "Value String ASSIGNED",
                     str1.type == ValueType::String &&
-                    _cast_to_obj_str(str1)->str._str == "12345"
+                    _cast_to_obj_str(str1)->str == "12345"
                 );
 
                 str = str1;
@@ -1280,10 +1280,10 @@ make: *** [Makefile:11: run_api_tests] Error 1
                 );
                 assertm(
                     "Value String Copy Assigment=",
-                    _cast_to_obj_str(str)->str._str == "12345"
+                    _cast_to_obj_str(str)->str == "12345"
                 );
 
-                Value str_2 = main_context->makeString(DeclString("123"));
+                Value str_2 = main_context->makeString(String("123"));
                 Value str_3 = str_2;
 
                 assertm(
@@ -1304,7 +1304,7 @@ make: *** [Makefile:11: run_api_tests] Error 1
                 );
                 assertm(
                     "Value Strings Content MATCHES",
-                    _cast_to_obj_str(str_2)->str._str == _cast_to_obj_str(str_3)->str._str
+                    _cast_to_obj_str(str_2)->str == _cast_to_obj_str(str_3)->str
                 );
 
             }
@@ -1331,13 +1331,13 @@ make: *** [Makefile:11: run_api_tests] Error 1
                 assertm(
                     "Value String ASSIGNED",
                     str.type == ValueType::String &&
-                    _cast_to_obj_str(str)->str._str == "12345"
+                    _cast_to_obj_str(str)->str == "12345"
                 );
 
                 assertm(
                     "Value String ASSIGNED",
                     arr.type == ValueType::String &&
-                    _cast_to_obj_str(arr)->str._str == "12345"
+                    _cast_to_obj_str(arr)->str == "12345"
                 );
 
                 assertm(
@@ -1395,7 +1395,7 @@ make: *** [Makefile:11: run_api_tests] Error 1
                     assertm("MOVED Value TYPE NULL Check", str.type == ValueType::Null);
 
                     assertm("ValueType::String Check OK", str_m.type == ValueType::String);
-                    assertm("Value String Sanity Check", _cast_to_obj_str(str_m)->str._str == "12345");
+                    assertm("Value String Sanity Check", _cast_to_obj_str(str_m)->str == "12345");
                 }
 
                 TEST_BLOCK("DeclAPI::Value Basic Test | Move Assignment OK | Value& operator=(Value&&)")
@@ -1414,7 +1414,7 @@ make: *** [Makefile:11: run_api_tests] Error 1
                     assertm("MOVED Value TYPE NULL Check", str_m.type == ValueType::Null);
 
                     assertm("ValueType::String Check OK", str.type == ValueType::String);
-                    assertm("Value String Sanity Check", _cast_to_obj_str(str)->str._str == "1234");
+                    assertm("Value String Sanity Check", _cast_to_obj_str(str)->str == "1234");
                 }
 
                 TEST_BLOCK("DeclAPI::Value Basic Test | Move Assignment XVALUE OK | Value& operator=(Value&&)")
@@ -1431,7 +1431,7 @@ make: *** [Makefile:11: run_api_tests] Error 1
 
 
                     assertm("ValueType::String Check OK", str.type == ValueType::String);
-                    assertm("Value String Sanity Check", _cast_to_obj_str(str)->str._str == "1234");
+                    assertm("Value String Sanity Check", _cast_to_obj_str(str)->str == "1234");
                 }
 
             }
@@ -1501,7 +1501,7 @@ make: *** [Makefile:11: run_api_tests] Error 1
                 assertm(
                     "Value String ASSIGNED",
                     str.type == ValueType::String &&
-                    _cast_to_obj_str(str)->str._str == "12345123"
+                    _cast_to_obj_str(str)->str == "12345123"
                 );
 
                 callFunc("LINE 1088", 
@@ -1517,13 +1517,13 @@ make: *** [Makefile:11: run_api_tests] Error 1
                 assertm(
                     "Value String ASSIGNED",
                     str.type == ValueType::String &&
-                    _cast_to_obj_str(str)->str._str == "12345123_1"
+                    _cast_to_obj_str(str)->str == "12345123_1"
                 );
 
                 assertm(
                     "Value String ASSIGNED",
                     str1.type == ValueType::String &&
-                    _cast_to_obj_str(str1)->str._str == "12345_1"
+                    _cast_to_obj_str(str1)->str == "12345_1"
                 );
 
                 TEST_BLOCK("REFERENCE STILL ACTIVE") {
@@ -1557,7 +1557,7 @@ make: *** [Makefile:11: run_api_tests] Error 1
                     assertm(
                         "Value String ASSIGNED",
                         str.type == ValueType::String &&
-                        _cast_to_obj_str(str)->str._str == "1234" &&
+                        _cast_to_obj_str(str)->str == "1234" &&
                         _cast_to_obj_str(str)->ref_count() == 1
                     );
 
@@ -1574,7 +1574,7 @@ make: *** [Makefile:11: run_api_tests] Error 1
                     assertm(
                         "Value String PERSISTS",
                         str_ptr->ref_count() == 1 &&
-                        str_ptr->str._str == "12345123"
+                        str_ptr->str == "12345123"
                     );
 
                 }
@@ -2331,7 +2331,7 @@ make: *** [Makefile:11: run_api_tests] Error 1
     TEST_BLOCK("Decl Exceptions OK") {
 
         {
-            DeclString exp_message;
+            std::string exp_message;
 
             try {
                 throw Exception("123");
@@ -2352,7 +2352,7 @@ make: *** [Makefile:11: run_api_tests] Error 1
         }
 
         {
-            DeclString exp_message;
+            std::string exp_message;
 
             try {
                 throw RuntimeException("1234");
@@ -2603,7 +2603,7 @@ make: *** [Makefile:11: run_api_tests] Error 1
 
                 table_ptr->insert(makeNumber(11), makeNumber(12));
 
-                DeclString table_as_str = ValueToStdString(table);
+                String table_as_str = ValueToStdString(table);
 
                 assertm("Hash Table Matches", 
                     table_as_str == "{10: 1, 11: 12}"
@@ -2761,6 +2761,115 @@ make: *** [Makefile:11: run_api_tests] Error 1
         // arr: c: 1, and then 2 again!
         // See SharedPtr&operator=(const SharedPtr&).
         arr = arr1;
+
+    }
+
+    TEST_BLOCK("DeclAllocate State Persists") {
+
+        TEST_BLOCK("String DeclAllocate OK") {
+
+
+            Value str = main_context->makeString(
+                String()
+            );
+
+            // Get around the Small String Optimmization to hit and test the DeclAllocate
+            for(size_t i = 0; i < 10; i++) {
+                obj_cast<ObjString*>(str.obj.get_ptr())->str += "aaaaa";
+            }
+        }
+
+        TEST_BLOCK("String Copy OK") {
+
+
+            String _str = "AAAA";
+            for(size_t i = 0; i < 10; i++) {
+                _str += "aaaaaaaaaa";
+            }
+
+            Value str = main_context->makeString(
+                std::move(_str)
+            );
+
+            ObjString* str_ptr = obj_cast<ObjString*>(str.obj.get_ptr());
+
+
+            // Get around the Small String Optimmization to hit and test the DeclAllocate
+            for(size_t i = 0; i < 10; i++) {
+                str_ptr->str += "aaaaa";
+            }
+
+            ObjString* str_ptr_1 = obj_cast<ObjString*>(str.obj.get_ptr());
+
+            assertm(
+                "The allocator Obj still points to the same ObjBase*",
+                str_ptr_1->str.get_allocator().obj == str_ptr
+            );
+
+
+            Value str1 = str;
+
+            Value str2;
+
+            str2 = str1;
+
+            Value arr1 = main_context->makeArray({
+                str1,
+                str2,
+            });
+
+            Value str3 = std::move(str2);
+
+            Value arr2 = arr1;
+
+            std::stringstream ss;
+
+            printValueLn(ss, arr1);
+
+            assert(ss.str().length() != 0);
+
+        }
+
+        TEST_BLOCK("Array keeps the same DeclAllocator object and the container reference after reallocation") {
+
+            Value arr = main_context->makeArray();
+
+            ObjArray* arr_ptr = obj_cast<ObjArray*>(arr.obj.get_ptr());
+
+
+            assertm("No allocation happens: container ref is nullptr",
+                arr_ptr->container_ref == nullptr
+            );
+
+            arr_ptr->arr.reserve(1);
+
+            assertm("Allocation happens: container ref is NOW NOT nullptr",
+                arr_ptr->container_ref != nullptr
+            );
+
+            void* container_ref_initial = arr_ptr->container_ref;
+
+
+            for(size_t i = 0; i < 20; i++) {
+                arr_ptr->arr.push_back(makeNumber(i));
+            }
+
+            ObjArray* arr_ptr_1 = obj_cast<ObjArray*>(arr.obj.get_ptr());
+
+            assertm(
+                "After reallocation, the allocator Obj still points to the same ObjBase*",
+                arr_ptr_1->arr.get_allocator().obj == arr_ptr
+            );
+
+            assertm(
+                "After reallocation, the container reference now points to the different ref",
+                container_ref_initial != nullptr &&
+                arr_ptr->container_ref != nullptr &&
+                container_ref_initial != arr_ptr->container_ref
+            );
+
+
+        }
 
     }
 
