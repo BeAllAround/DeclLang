@@ -155,6 +155,9 @@ namespace AstParser {
     EXPRESSION_COMMA,
 
 
+    TERNARY_CONDITIONAL,
+
+
     INVALID,
 
   };
@@ -1059,6 +1062,48 @@ namespace AstParser {
 
       }
   };
+
+  class NodeTernary : public ASTNode
+  {
+
+  public:
+    // Parameter Nodes is essentially supposed to represent a Binary Tree with left and right but it is more flexible as we can insert more than two nodes on one level
+    // It also represents the function arguments from left-to-right for the given expression
+    // SharedParamNode param_nodes;
+    SmartASTNode condition;
+    SmartASTNode left;
+    SmartASTNode right;
+
+    NodeTernary(const Token& token) : ASTNode(NodeType::TERNARY_CONDITIONAL, token)
+    {
+    }
+
+    void insert_left(SmartASTNode && ast_node)
+    {
+      left = std::move(ast_node);
+      // ListType* p_param_nodes = param_nodes.get();
+
+      // TODO: Write a macro
+      // p_param_nodes->push_front(ast_node);
+    }
+
+    void insert_right(SmartASTNode &&ast_node)
+    {
+      right = std::move(ast_node);
+      /*
+      ListType *p_param_nodes = param_nodes.get();
+
+      p_param_nodes->push_back(ast_node);
+      */
+    }
+
+    void set_condition(SmartASTNode&& ast_node) {
+      condition = std::move(ast_node);
+    }
+
+
+  };
+
 
   class NodeParser
   {
@@ -2028,7 +2073,34 @@ namespace AstParser {
 
         break;
       }
+      case NodeType::TERNARY_CONDITIONAL:
+      {
+        NodeTernary *node_ternary = node_cast<NodeTernary *>(node_ptr);
 
+        std::string indent_string = repeat_string(" ", indent_count);
+
+        std::string _result = "TernaryExpression(";
+
+        _result += "\n" + indent_string;
+        _result += "condition=";
+        _result += _node_to_string(node_ternary->condition.get(), indent_count + indent_level);
+
+        _result += ", \n" + indent_string;
+        _result += "left=";
+        _result += _node_to_string(node_ternary->left.get(), indent_count + indent_level);
+
+        _result += ", \n" + indent_string;
+        _result += "right=";
+        _result += _node_to_string(node_ternary->right.get(), indent_count + indent_level);
+
+        // Closing backwards indent_count - indent_level
+        _result += "\n" + repeat_string(" ", indent_count - indent_level);
+        _result += ")";
+
+        result += _result;
+
+        break;
+      }
       default:
       {
         result += "Node(Invalid)";
@@ -3111,7 +3183,7 @@ namespace AstParser {
     }
 
     SmartASTNode assignment_expression() {
-      SmartASTNode left = logical_or_expression();
+      SmartASTNode left = conditional_expression();
 
       LOOP
       {
@@ -3202,6 +3274,52 @@ namespace AstParser {
           }
           default: {
             return left;
+          }
+
+        }
+      }
+
+    }
+
+    SmartASTNode conditional_expression() {
+      SmartASTNode condition = logical_or_expression();
+
+      LOOP
+      {
+        Lexer::Peekable op_token = lexer.peek_token(TokenGroup::SYMBOL);
+
+
+        switch(op_token.get_type()) {
+          case TokenType::QUESTION_MARK: {
+            lexer.eat_peekable(op_token);
+
+            SmartASTNode ternary_expr = make_node<NodeTernary>(op_token.token);
+
+            NodeTernary* raw_ternary_expr = node_cast<NodeTernary*>(ternary_expr.get());
+
+            raw_ternary_expr->set_condition(std::move(condition));
+
+            SmartASTNode left = assignment_expression();
+
+
+            Lexer::Peekable sym_token = lexer.peek_token(TokenGroup::SYMBOL);
+
+            if(sym_token.get_type() == TokenType::COLON) {
+              lexer.eat_peekable(sym_token);
+
+              SmartASTNode right = assignment_expression();
+              raw_ternary_expr->insert_left(std::move(left));
+              raw_ternary_expr->insert_right(std::move(right));
+
+            } else {
+              error_queue.push_back(SyntaxError("Error #COLON #1"));
+            }
+
+            condition = std::move(ternary_expr);
+            break;
+          }
+          default: {
+            return condition;
           }
 
         }

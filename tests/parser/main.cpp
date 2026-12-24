@@ -4614,6 +4614,92 @@ Block=[
   }
 
 
+  TEST_BLOCK("Ternary Conditional Expression") {
+
+    BASIC_AST_TEST(
+      R"(
+        1 ? 2 : 3
+      )",
+      R"(
+Block=[
+  TernaryExpression(
+    condition=Num(value="1"),
+    left=Num(value="2"), 
+    right=Num(value="3")
+  )
+]
+      )"
+    );
+
+    // NESTED OK
+    BASIC_AST_TEST(
+      R"(
+        1 ? 2 : 3 ? 3 : 2
+      )",
+      R"(
+Block=[
+  TernaryExpression( 
+    condition=Num(value="1"),
+    left=Num(value="2"), 
+    right=TernaryExpression( 
+      condition=Num(value="3"),
+      left=Num(value="3"), 
+      right=Num(value="2")
+    )
+  )
+]
+      )"
+    );
+
+    TEST_BLOCK("Double quotes String Parsing | Failing Tests")
+    {
+      const std::string source_arr[][1] = {
+          // SyntaxError: Invalid left-hand side in assignment
+          {
+            R"(
+              (1 ? c : b) = 2
+            )",
+          },
+
+      };
+
+
+      // IT IS OK FOR CONTEXT TO BE REUSED IN THIS CASE
+      UniquePtr<Context> shrd_context = makeUniqueContext();
+      Context *main_context = obj_cast<Context *>(shrd_context.get());
+      setUpContext(main_context);
+
+      for (size_t i = 0; i < get_arr_size(source_arr); i++)
+      {
+        AstGenerator ast_generator;
+        NodeParser node_parser;
+
+        const std::string &source_code = source_arr[i][0];
+
+        ast_generator.attach_context(main_context);
+        ast_generator.set_source(source_code.c_str());
+
+        SmartASTNode ast_root = ast_generator.parse();
+
+        const auto &errors = ast_generator.get_syntax_errors();
+
+        for (size_t i = 0; i < errors.size(); i++)
+        {
+          const SyntaxError &syntax_error = errors[i];
+          Logger::info(syntax_error.get_error());
+        }
+
+        std::string result = node_parser.node_to_string(ast_root);
+
+        Logger::info(result);
+
+        assertm("Must Contain Errors", errors.size() != 0);
+      }
+    }
+
+
+  }
+
 
 
 

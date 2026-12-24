@@ -173,6 +173,16 @@ namespace LexAnalysis
     return *s == ';';
   }
 
+  inline bool is_colon(const char *s)
+  {
+    return *s == ':';
+  }
+
+  inline bool is_question_mark(const char *s)
+  {
+    return *s == '?';
+  }
+
   inline bool is_logical_and(const char *s)
   {
     return *s == '&' && *(s + 1) == '&';
@@ -255,6 +265,9 @@ namespace LexAnalysis
     SYM_OPEN_SQ_B,
     SYM_CLOSE_SQ_B,
     SYM_COMMA,
+
+    COLON,
+    QUESTION_MARK,
 
     SEMI_COLON,
 
@@ -859,18 +872,24 @@ namespace LexAnalysis
         if (is_semicolon(stream.read_as_pointer())){
           return constructToken(";", TokenType::SEMI_COLON);
         }
-        else if (is_openingparenthesis(stream.read_as_pointer()))
+        if (is_colon(stream.read_as_pointer())){
+          return constructToken(":", TokenType::COLON);
+        }
+        if (is_question_mark(stream.read_as_pointer())){
+          return constructToken("?", TokenType::QUESTION_MARK);
+        }
+        if (is_openingparenthesis(stream.read_as_pointer()))
         {
           return constructToken("(", TokenType::SYM_OPEN_P);
         }
-        else if (is_closingparenthesis(stream.read_as_pointer()))
+        if (is_closingparenthesis(stream.read_as_pointer()))
         {
           return constructToken(")", TokenType::SYM_CLOS_P);
         }
-        else if(is_openingbrackets(stream.read_as_pointer())) {
+        if(is_openingbrackets(stream.read_as_pointer())) {
           return constructToken("{", TokenType::SYM_OPEN_B);
         }
-        else if(is_closingbrackets(stream.read_as_pointer())) {
+        if(is_closingbrackets(stream.read_as_pointer())) {
           return constructToken("}", TokenType::SYM_CLOSE_B);
         }
         
@@ -945,6 +964,8 @@ TODO: Only the case for TokenGroup::ANY
         case TokenType::SYM_CLOSE_SQ_B:
         case TokenType::SYM_COMMA:
         case TokenType::OP_LOGICAL_NOT:
+        case TokenType::COLON:
+        case TokenType::QUESTION_MARK:
         {
           stream.advance(1);
           break;
