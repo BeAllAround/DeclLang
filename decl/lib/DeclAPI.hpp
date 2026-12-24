@@ -60,7 +60,6 @@ TRIGGER_COLLECT_ERROR()
 
 namespace AstParser {
 
-  // ASTNode declaration of the AstParser namespace for the "ObjAstRuntimeFuncDef::ast_node" and objects of the like
   class ASTNode;
 
 }
@@ -87,10 +86,19 @@ using obj_pointer_type = std::uintptr_t;
 
 #define block_cast reinterpret_cast<obj_pointer_type>
 
+// Stateful Allocator
 template<class T>
 struct DeclAlloc
 {
+
     typedef T value_type;
+
+    /*
+    Defaults are:
+    using propagate_on_container_copy_assignment = std::false_type;
+    using propagate_on_container_move_assignment = std::false_type;
+    using propagate_on_container_swap            = std::false_type;
+    */
 
     ObjBase* obj {nullptr};
 
@@ -121,10 +129,14 @@ struct DeclAlloc
     }
 
     template<class U>
-    bool operator==(const DeclAlloc<U>&) const noexcept { return true; }
+    bool operator==(const DeclAlloc<U>& other) const noexcept {
+        return obj == other.obj;
+    }
 
     template<class U>
-    bool operator!=(const DeclAlloc <U>&) const noexcept { return false; }
+    bool operator!=(const DeclAlloc <U>& other) const noexcept {
+        return obj != other.obj;
+    }
 
 };
 
@@ -271,8 +283,6 @@ namespace DeclAPI
         Array,
         HashTable,
         Namespace,
-
-        AstRuntimeFuncDef,
 
         ByteCodeSectionFunc,
     };
@@ -828,11 +838,6 @@ void DeclAlloc<T>::deallocate(T* p, std::size_t /* n = 0 */) noexcept
     class ObjNamespace;
 
 
-    // START: Ast AstRuntime nodes
-    class ObjAstRuntimeFuncDef;
-    // END: Ast AstRuntime nodes
-
-
     using String = std::string;
 
     class Number;
@@ -1203,11 +1208,6 @@ void DeclAlloc<T>::deallocate(T* p, std::size_t /* n = 0 */) noexcept
 
             inline Value(Namespace&&);
 
-            // NOTE: More of an auxiliary constructor for AstNodes for the AstVirtualMachine
-            // inline Value(ValueType, void*);
-            // ObjAstRuntimeFuncDef doesn't need its respective OBJ_WRAPPER AS THIS IS SOLELY USED BY THE AstVirtualMachine so there will be no pointers hanging or memory leaking
-            inline Value(ObjAstRuntimeFuncDef*);
-
             inline Value(ByteCodeGenerator::ByteCodeSection*);
 
 
@@ -1248,8 +1248,6 @@ void DeclAlloc<T>::deallocate(T* p, std::size_t /* n = 0 */) noexcept
 
 
             // START: SAFE GET - THERE IS NO SWITCH CASE OR NECESSARY CHECK
-            inline ObjAstRuntimeFuncDef* get_astruntime_func_def() const;
-
             inline Boolean get_boolean() const {
                 // NOTE: THIS CHECK (ASSERTION OR THROW) IS REQUIRED. OTHERWISE, WE GET COMPILE TIME ERROR THAT THE ANONYMOUS UNION MAY BE UNINITIALIZED
                 // TODO: MAYBE throw?
@@ -1287,7 +1285,6 @@ void DeclAlloc<T>::deallocate(T* p, std::size_t /* n = 0 */) noexcept
                     case ValueType::HashTable:
                     case ValueType::String:
                     case ValueType::Namespace:
-                    case ValueType::AstRuntimeFuncDef:
                     {
 
                         obj.release_ref_and_nullify();
@@ -1391,6 +1388,12 @@ void DeclAlloc<T>::deallocate(T* p, std::size_t /* n = 0 */) noexcept
             return arr.size();
         }
 
+        // Due to the reference counting mechanism, these Objects are never moved, or copied by design.
+        ObjArray(const ObjArray&)            = delete;
+        ObjArray& operator=(const ObjArray&) = delete;
+        ObjArray(ObjArray&&)                 = delete;
+        ObjArray& operator=(ObjArray&&)      = delete;
+
 
         ~ObjArray() {
 
@@ -1436,6 +1439,11 @@ void DeclAlloc<T>::deallocate(T* p, std::size_t /* n = 0 */) noexcept
         {
         }
 
+        // Due to the reference counting mechanism, these Objects are never moved, or copied by design.
+        ObjNamespace(const ObjNamespace&)            = delete;
+        ObjNamespace& operator=(const ObjNamespace&) = delete;
+        ObjNamespace(ObjNamespace&&)                 = delete;
+        ObjNamespace& operator=(ObjNamespace&&)      = delete;
 
         ~ObjNamespace() {
             /*
@@ -1487,6 +1495,11 @@ void DeclAlloc<T>::deallocate(T* p, std::size_t /* n = 0 */) noexcept
                 return hash_table.size();
             }
 
+            // Due to the reference counting mechanism, these Objects are never moved, or copied by design - only their pointers (if that's even needed).
+            ObjHashTable(const ObjHashTable&)            = delete;
+            ObjHashTable& operator=(const ObjHashTable&) = delete;
+            ObjHashTable(ObjHashTable&&)                 = delete;
+            ObjHashTable& operator=(ObjHashTable&&)      = delete;
 
             ~ObjHashTable() {
 
@@ -1514,42 +1527,17 @@ void DeclAlloc<T>::deallocate(T* p, std::size_t /* n = 0 */) noexcept
             return str;
         }
 
+        // Due to the reference counting mechanism, these Objects are never moved, or copied by design.
+        ObjString(const ObjString&)            = delete;
+        ObjString& operator=(const ObjString&) = delete;
+        ObjString(ObjString&&)                 = delete;
+        ObjString& operator=(ObjString&&)      = delete;
 
         ~ObjString() {
 
         }
 
     };
-
-
-
-    // START: ObjAstRuntimeFuncDef
-    class ObjAstRuntimeFuncDef : public ObjBase {
-        public:
-        ASTNode* ast_node { nullptr };
-        /* NOTE: In the beginning, there was an idea to use global Context* in order to avoid Context* member alignment of each instance. However, this does become difficult to maintain and error and bug-prone. */
-        // Context* context { nullptr };
-
-        ObjAstRuntimeFuncDef() : ObjBase() {}
-
-
-        void set_node(ASTNode* ast_node) {
-            this->ast_node = ast_node;
-        }
-
-        ~ObjAstRuntimeFuncDef() {
-
-        }
-
-
-    };
-
-    inline ObjAstRuntimeFuncDef* Value::get_astruntime_func_def() const {
-        assert(type == ValueType::AstRuntimeFuncDef);
-        return obj_cast<ObjAstRuntimeFuncDef*>(obj.get_ptr());
-    }
-
-    // END: ObjAstRuntimeFuncDef
 
 
 
@@ -1769,25 +1757,10 @@ void DeclAlloc<T>::deallocate(T* p, std::size_t /* n = 0 */) noexcept
         Namespace makeNamespace();
 
 
-        ObjAstRuntimeFuncDef* makeObjAstRuntimeFuncDef(ASTNode*);
-
     };
 
 
     // TODO: template<class T> _Context<T> ?
-    template<>
-    ObjAstRuntimeFuncDef* Context::makeObjAstRuntimeFuncDef(ASTNode* ast_node) {
-        Context* current_context = this;
-        ObjAstRuntimeFuncDef* obj_ast_runtime_func_def = 
-                            this->custom_new<ObjAstRuntimeFuncDef>();
-
-        obj_ast_runtime_func_def->set_node(ast_node);
-
-        obj_ast_runtime_func_def->attach_context(current_context);
-
-        return obj_ast_runtime_func_def;
-    }
-
 
     // START: NAMESPACE DEF
 
@@ -1888,6 +1861,10 @@ void DeclAlloc<T>::deallocate(T* p, std::size_t /* n = 0 */) noexcept
 
         }
 
+        ObjFunction(const ObjFunction&)            = delete;
+        ObjFunction& operator=(const ObjFunction&) = delete;
+        ObjFunction(ObjFunction&&)                 = delete;
+        ObjFunction& operator=(ObjFunction&&)      = delete;
 
         // Invoker, essentially in other words
         // NOTE: always_inline is needed and safe to use here since the function is a one-liner essentially and plus it inlines for -O0 optimizations
@@ -2671,13 +2648,6 @@ namespace DeclAPI {
         type = ValueType::Function;
     }
 
-    inline Value::Value(ObjAstRuntimeFuncDef* ast_runtime_func_def) {
-        type = ValueType::AstRuntimeFuncDef;
-        new(&obj) SharedPtr(
-            ast_runtime_func_def
-        );
-    }
-
      inline Value::Value(ByteCodeGenerator::ByteCodeSection* func_bytecode_section) {
         type = ValueType::ByteCodeSectionFunc;
 
@@ -2735,10 +2705,6 @@ namespace DeclAPI {
                 this->func = lvalue.func;
                 break;
             }
-            case ValueType::AstRuntimeFuncDef: { // HAVING THE separate/standalone ASTRuntime branch
-               new(&obj) SharedPtr(lvalue.obj);
-               break;
-            }
             case ValueType::ByteCodeSectionFunc: {
                 this->func_section = lvalue.func_section;
                 break;
@@ -2785,10 +2751,6 @@ namespace DeclAPI {
                 // Assignment OK with Primitives if within a union
                 this->func = rvalue.func;
                 break;
-            }
-            case ValueType::AstRuntimeFuncDef: { // HAVING THE separate/standalone ASTRuntime branch
-               new(&obj) SharedPtr(std::move(rvalue.obj));
-               break;
             }
             case ValueType::ByteCodeSectionFunc: {
                 this->func_section = rvalue.func_section;
@@ -2864,10 +2826,6 @@ namespace DeclAPI {
                 this->func = lvalue.func;
                 break;
             }
-            case ValueType::AstRuntimeFuncDef: { // HAVING THE separate/standalone ASTRuntime branch
-               new(&obj) SharedPtr(lvalue.obj);
-               break;
-            }
             case ValueType::ByteCodeSectionFunc: {
                 this->func_section = lvalue.func_section;
                 break;
@@ -2926,10 +2884,6 @@ namespace DeclAPI {
                 // Assignment OK with Primitives if within a union
                 this->func = rvalue.func;
                 break;
-            }
-            case ValueType::AstRuntimeFuncDef: { // HAVING THE separate/standalone ASTRuntime branch
-               new(&obj) SharedPtr(std::move(rvalue.obj));
-               break;
             }
             case ValueType::ByteCodeSectionFunc: {
                 // Assignment OK with Primitives if within a union
@@ -3063,14 +3017,6 @@ namespace DeclAPI {
                 v_c.func = lvalue.func;
                 break;
             }
-            /*
-            // Not needed for the VM
-            // TODO: Remove it from the Value class altogether
-            case ValueType::AstRuntimeFuncDef: { // HAVING THE separate/standalone ASTRuntime branch
-               new(&obj) SharedPtr(lvalue.obj);
-               break;
-            }
-            */
             case ValueType::ByteCodeSectionFunc: {
                 v_c.func_section =  lvalue.func_section;
                 break;
