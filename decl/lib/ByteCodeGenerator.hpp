@@ -69,6 +69,8 @@ namespace ByteCodeGenerator {
     GreaterThan,
     GreaterThanEqualTo,
 
+    JUMP, // General/Any purpose JUMP Instruction when needed - given all the items are popped off the stack leading up to this jump.
+
     JUMP_IF_FALSE,
 
     START_IF_BLOCK,
@@ -116,6 +118,7 @@ namespace ByteCodeGenerator {
     POP_JUMP_IF_TRUE, // Logical OR 
     POP_JUMP_IF_FALSE, // Logical AND
 
+    TERNARY_JUMP_IF_FALSE, // logical_or ? assignment_expr : assignment_expr
 
     Invalid,
   };
@@ -286,6 +289,15 @@ namespace ByteCodeGenerator {
         return "LogicalNot";
       }
 
+      case InstructionOpCode::TERNARY_JUMP_IF_FALSE: {
+        return "TERNARY_JUMP_IF_FALSE";
+      }
+
+
+      case InstructionOpCode::JUMP: {
+        return "JUMP";
+      }
+
       default: {
         return ""; // nullptr
       }
@@ -327,7 +339,9 @@ namespace ByteCodeGenerator {
         code == InstructionOpCode::POP_JUMP_IF_FALSE ||
         code == InstructionOpCode::JUMP_BACKWARDS  ||
         code == InstructionOpCode::JUMP_WHILE_IF_FALSE ||
-        code == InstructionOpCode::TRY_NO_THROW_JUMP
+        code == InstructionOpCode::TRY_NO_THROW_JUMP   ||
+        code == InstructionOpCode::TERNARY_JUMP_IF_FALSE ||
+        code == InstructionOpCode::JUMP
       ) {
         return "(jump to " + std::to_string(jump_to) + ")";
 
@@ -416,7 +430,7 @@ namespace ByteCodeGenerator {
     }
 
     std::string to_string_readable() {
-      const size_t max_width = 40; // Note: It must be an even number
+      const size_t max_width = 60; // Note: It must be an even number
       std::string offset_string = std::to_string(offset);
 
 
@@ -1766,6 +1780,57 @@ namespace ByteCodeGenerator {
 
             return ByteCodeEntry();
 
+          }
+
+          case NodeType::TERNARY_CONDITIONAL: {
+            NodeTernary* node_ternary = node_cast<NodeTernary*>(node);
+
+            generateByteCode(
+              node_ternary->condition.get(),
+              false
+            );
+
+            bytecode.push_back(Instruction(
+              InstructionOpCode::TERNARY_JUMP_IF_FALSE,
+              bytecode.size()
+            ));
+
+            // The reason why we cannot grab the instr pointer is due to the bytecode buffer reallocation and resulting in UB.
+            // MUST USE the size_t instruction index
+            size_t ternary_jump_if_false_instr_index = bytecode.size() - 1; // Just pushed back
+
+            generateByteCode(
+              node_ternary->left.get(),
+              false
+            );
+
+            bytecode.push_back(Instruction(
+              InstructionOpCode::JUMP,
+              bytecode.size()
+            ));
+
+            size_t jump_to_the_end_of_ternary = bytecode.size() - 1; // Just pushed back
+
+            // Jump to the beginning of the "right" expression of the ternary
+            bytecode.at(
+              ternary_jump_if_false_instr_index
+            ).jump_to = bytecode.size();
+
+            generateByteCode(
+              node_ternary->right.get(),
+              false
+            );
+
+
+
+            bytecode.at(
+              jump_to_the_end_of_ternary
+            ).jump_to = bytecode.size();
+
+
+            IF_DISCARD_EXPR;
+
+            return ByteCodeEntry();
           }
           default: {
             assert(

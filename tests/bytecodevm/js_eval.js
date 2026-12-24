@@ -9,19 +9,19 @@ function array(...args) {
 
 let source = `
 
-    func boom() { throw 9 }
 
-    decl r = 0
+    decl i = 0
 
-    try {
-      array(1, 2, !boom())
-    } catch(e) {
-      r = e
+    while (i < 1000) {
+      1 ? 2 : 3
+      0 ? array(1) : "a" + "b"
+      i = i + 1
     }
 
-    r
+    i
 
 `;
+
 
 
 

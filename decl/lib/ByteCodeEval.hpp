@@ -1858,6 +1858,36 @@ namespace ByteCodeEval {
 
                    }
 
+
+                   case InstructionOpCode::TERNARY_JUMP_IF_FALSE: {
+                    size_t jump_to = current_vmframe->current_bytecode_pos->jump_to;
+
+                    assert_dbg(jump_to != 0);
+
+                    Value evaluated = stack_machine->pop_and_ret();
+
+                    if(!valueAsPrimitiveBoolean(evaluated)) {
+                        current_vmframe->current_bytecode_pos = current_vmframe->get_start_of_bytecode() + jump_to;
+                        // Prevent further current_bytecode_pos advancing
+                        goto RESUME;
+
+                    } 
+
+                    break;
+                   }
+
+                   case InstructionOpCode::JUMP: {
+                    size_t jump_to = current_vmframe->current_bytecode_pos->jump_to;
+
+                    assert_dbg(jump_to != 0);
+
+                    current_vmframe->current_bytecode_pos = current_vmframe->get_start_of_bytecode() + jump_to;
+
+                    // Prevent further current_bytecode_pos advancing
+                    goto RESUME;
+
+                   }
+
                    case InstructionOpCode::LoadNumConst: {
                         assert_dbg(
                             bytecode_instruction->ast_node != nullptr

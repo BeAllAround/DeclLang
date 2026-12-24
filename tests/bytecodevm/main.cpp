@@ -4829,6 +4829,95 @@ TEST_BLOCK("Logical Not | Stack Hygiene") {
 
   }
 
+TEST_BLOCK("Ternary | VM") {
+
+  // either branch, as a value
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    array(1 ? 2 : 3, 0 ? 2 : 3)
+  )", make_arr({num(2), num(3)}), compareValues);
+
+  // temporaries waiting on the stack on both sides of the ternary
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl c = 0
+
+    array(10, c ? 20 : 30, 40, c || 1 ? 50 : 60)
+  )", make_arr({num(10), num(30), num(40), num(50)}), compareValues);
+
+  // only the chosen branch and the condition run, in this order
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl log = array()
+
+    func t(v) {
+      log.push(v)
+      return v
+    }
+
+    t(0) ? t(1) : (t(0) ? t(2) : t(3))
+    t(1) ? t(4) : t(5)
+
+    log
+  )", make_arr({num(0), num(0), num(3), num(1), num(4)}), compareValues);
+
+  // right-associative grouping changes the result
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    array(1 ? 2 : 3 ? 4 : 5, 0 ? 2 : 0 ? 4 : 5, 0 ? 1 : 1 ? 2 : 3)
+  )", make_arr({num(2), num(5), num(2)}), compareValues);
+
+  // assignment in either branch
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl a = 0
+    decl b = 0
+
+    0 ? a = 1 : b = 2
+    1 ? a = a + 10 : b = 99
+
+    array(a, b)
+  )", make_arr({num(10), num(2)}), compareValues);
+
+  // the ternary as a callee, an index and an operand
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    func inc(x) { return x + 1 }
+    func dec(x) { return x - 1 }
+
+    decl arr = array(10, 20, 30)
+
+    array((1 ? inc : dec)(5), (0 ? inc : dec)(5), arr[1 ? 2 : 0], (1 ? 3 : 4) * 2)
+  )", make_arr({num(6), num(4), num(30), num(6)}), compareValues);
+
+  // nested in the middle branch
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    array(1 ? 0 ? 1 : 2 : 3, 0 ? 0 ? 1 : 2 : 3)
+  )", make_arr({num(2), num(3)}), compareValues);
+
+  // The #112 Issue: a throw in a branch drops the temporaries already pushed
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    func boom() { throw 9 }
+
+    decl r = 0
+
+    try {
+      array(1, 2, 1 ? boom() : 0)
+    } catch(e) {
+      r = e
+    }
+
+    r
+  )", makeNumber(9), compareValues);
+
+  // discarded results, repeated so a leaked value adds up
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl i = 0
+
+    while (i < 1000) {
+      1 ? 2 : 3
+      0 ? array(1) : "a" + "b"
+      i = i + 1
+    }
+
+    i
+  )", makeNumber(1000), compareValues);
+}
+
     /*
     // TODO: Move these somewhere else
     TEST_BLOCK("Heavier Tests") {
