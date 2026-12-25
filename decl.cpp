@@ -106,6 +106,10 @@ void runProgram(const std::string& source_code, int argc, char **argv) {
     Generator bytecode_generator = Generator();
     std::string err_message;
 
+    bytecode_generator.attach_context(context);
+
+
+
     assertm("Program Segment MUST be main",
             bytecode_generator.current_program_segment == "main");
 
@@ -126,7 +130,7 @@ void runProgram(const std::string& source_code, int argc, char **argv) {
 
     virtual_machine.set_up_main_section(&program_segment["main"]);
 
-    virtual_machine.set_up_function_sections(program_segment);
+    virtual_machine.set_up_other_sections(program_segment);
 
     assertm("Program VM Stack MUST be 1 - main_section",
             virtual_machine.vm_stack.size() == 1);

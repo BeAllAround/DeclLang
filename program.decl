@@ -139,3 +139,11 @@ sys.stdout(
       "aaaa\"\n" // OK
     )
 )
+
+
+decl d = lambda(a, b) {
+  return a + b
+}
+
+sys.stdout(d, d(5, 4))
+
