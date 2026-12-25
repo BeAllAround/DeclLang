@@ -4122,7 +4122,7 @@ namespace AstParser {
 
             if(
                !node_lambda->is_scoped(l_raw_node_id->symbol_ref) && 
-               !node_lambda->is_captured(l_raw_node_id->symbol_ref) // Prevent Duplicates
+               !node_lambda->is_captured(l_raw_node_id->symbol_ref) // Prevent Duplicates and DO NOT CAPTURE THE SCOPED VARIABLE
             ) {
               node_lambda->add_captured(std::move(l_node_id));
             }
