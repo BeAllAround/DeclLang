@@ -94,12 +94,16 @@ std::string strip_white_space(const std::string& str) {
   return result;
 }
 
-std::string repeat_string(const std::string& str, size_t r) {
+std::string repeat_string(const std::string& str, long signed int r) {
   std::string result;
+
+  if(r <= 0) {
+    return result;
+  }
 
   result.reserve(str.length() * r);
 
-  for(size_t i = 0; i < r; i++) {
+  for(long signed int i = 0; i < r; i++) {
     result += str;
   }
 
