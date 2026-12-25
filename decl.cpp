@@ -51,8 +51,8 @@ TRIGGER_ERROR();
 void displayByteCode(ProgramSegment& program_segment) {
 
   for(auto start = program_segment.begin(); start != program_segment.end(); start++) {
-    const std::string& section_name = start->section_name;
-    ByteCodeBuffer& bytecode = start->bytecode;
+    const std::string& section_name = start->first;
+    ByteCodeBuffer& bytecode = start->second.bytecode;
 
     std::cout << "section ." << section_name << std::endl;
     for(auto instruction = bytecode.begin(); instruction != bytecode.end(); instruction++) {
@@ -106,13 +106,13 @@ void runProgram(const std::string& source_code, int argc, char **argv) {
     Generator bytecode_generator = Generator();
     std::string err_message;
 
-    assertm("Program Segment MUST be zero",
-            bytecode_generator.current_program_segment == 0);
+    assertm("Program Segment MUST be main",
+            bytecode_generator.current_program_segment == "main");
 
     bytecode_generator.generateProgram(ast_root);
 
-    assertm("Following bytecode generation, program Segment MUST be zero",
-            bytecode_generator.current_program_segment == 0);
+    assertm("Following bytecode generation, program Segment MUST be main",
+            bytecode_generator.current_program_segment == "main");
 
     ProgramSegment& program_segment = bytecode_generator.program_segment;
     displayByteCode(program_segment);
@@ -124,7 +124,7 @@ void runProgram(const std::string& source_code, int argc, char **argv) {
     assertm("Program_segment MUST NOT BE EMPTY",
             program_segment.size() != 0);
 
-    virtual_machine.set_up_main_section(&program_segment[0]);
+    virtual_machine.set_up_main_section(&program_segment["main"]);
 
     virtual_machine.set_up_function_sections(program_segment);
 

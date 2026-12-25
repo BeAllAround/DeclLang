@@ -1049,10 +1049,14 @@ namespace ByteCodeEval {
     }
 
     void set_up_function_sections(ProgramSegment& program_segment) {
-        // Function Sections of a Program_Segment start from 1
-        for(size_t i = 1; i < program_segment.size(); i++) {
-            this->define_function_section(&program_segment[i]);
+        // Function Sections and skipping the main section since it is set up by set_up_main_section
+        for(auto start = program_segment.begin(); start != program_segment.end(); start++) {
+            if(start->first == "main") {
+                continue;
+            }
+            this->define_function_section(&start->second);
         }
+
     }
 
     void define_function_section(ByteCodeSection* func_section) {

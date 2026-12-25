@@ -503,7 +503,7 @@ namespace ByteCodeGenerator {
   struct ByteCodeSection;
 
   using ByteCodeBuffer = std::vector<Instruction>;
-  using ProgramSegment = std::vector<ByteCodeSection>;
+  using ProgramSegment = std::unordered_map<std::string, ByteCodeSection>;
 
   enum class ByteCodeSectionType{
     MAIN,
@@ -520,6 +520,8 @@ namespace ByteCodeGenerator {
     ByteCodeSectionType type;
 
     ASTNode* ast_node {nullptr}; // TODO: REFACTOR? Instruction also declares ASTNode* ast_node - the only refactor I can think of is pushing a dummy instruction onto the top of the ByteCodeBuffer instance
+
+    ByteCodeSection() = default;
 
     ByteCodeSection(const std::string& section_name, ByteCodeBuffer&& bytecode, ByteCodeSectionType type) 
       : section_name{section_name}, bytecode{std::move(bytecode)}, type {type} {}
@@ -541,7 +543,7 @@ namespace ByteCodeGenerator {
   class Generator {
     public:
       ProgramSegment program_segment;
-      size_t current_program_segment {0}; // Because the cannot have push and pop for the program_segment as it needs to be persistent we keep track of it via this count
+      std::string current_program_segment {"main"};
 
       Context* context { nullptr };
 
@@ -557,18 +559,21 @@ namespace ByteCodeGenerator {
       // evaluateProgramNode means that we are evaluting the entire program - not a single expression or similar
       ByteCodeEntry generateProgram(const SmartASTNode& node) {
         // Main Program Segment
-        program_segment.push_back(ByteCodeSection(
+
+        current_program_segment = "main";
+
+        program_segment[current_program_segment] = ByteCodeSection(
           "main",
           ByteCodeBuffer(),
           ByteCodeSectionType::MAIN
-        ));
-        current_program_segment = 0;
+        );
+
         return generateByteCode(node.get(), true);
       }
 
       ByteCodeEntry generateByteCode(ASTNode* node, bool discard_expr) {
 
-        ByteCodeBuffer& bytecode = program_segment.at(current_program_segment).bytecode;
+        ByteCodeBuffer& bytecode = program_segment[current_program_segment].bytecode;
 
         NodeType t = node->node_type;
 
@@ -586,13 +591,14 @@ namespace ByteCodeGenerator {
 
             bytecodesection.set_ast_node(node_func);
 
-            program_segment.push_back(
-              std::move(bytecodesection)
-            );
+            program_segment[node_func->function_name] = std::move(bytecodesection);
 
-            // TODO: This MIGHT be a problem once we introduce lambdas or similar "higher-order" functions
-            // This is OK since functions can only be defined at the TOP LEVEL and this is validated at compile time
-            current_program_segment = program_segment.size() - 1; // Set it to the current function segment
+
+            // Save the previous segment as a tmp so that we can reset it back to the current section of the bytecode generation.
+            // This solution is built as to to work recursively so that we can implement lambdas :)
+            std::string previous_segment = current_program_segment;
+
+            current_program_segment = node_func->function_name;
 
             ListType* body = node_cast<ListType*>(node_func->body.get());
 
@@ -601,7 +607,7 @@ namespace ByteCodeGenerator {
               generateByteCode(start->get(), true);
             }
 
-            current_program_segment = 0; // Back to main segment
+            current_program_segment = previous_segment; // Reset to the previous segment
 
             return ByteCodeEntry();
           }

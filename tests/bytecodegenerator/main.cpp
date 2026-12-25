@@ -93,9 +93,25 @@ int main() {
 
         // 1 && 2
 
-        1 || 2
+        // 1 || 2
 
 
+        1 + 1
+
+
+        func a() {
+          1 + 3 + 3
+          return 0
+        }
+
+
+        func b() {
+          4 + 5 + 6
+          return 0;
+        }
+
+
+        2 + 2
       )";
 
       // a.b.c = c = 1
@@ -140,9 +156,10 @@ int main() {
       std::string err_message;
 
 
-      assertm("Program Segment MUST be zero", bytecode_generator.current_program_segment == 0);
+      assertm("Program Segment MUST be main", bytecode_generator.current_program_segment == "main");
       ByteCodeEntry output = bytecode_generator.generateProgram(ast_root);
-      assertm("Following the bytecode generation, the program Segment MUST assert to zero", bytecode_generator.current_program_segment == 0);
+      assertm("Following the bytecode generation, the program Segment MUST assert to main upon the generation",
+           bytecode_generator.current_program_segment == "main");
 
       // std::vector<Instruction>& bytecode = bytecode_generator.bytecode;
 
@@ -151,8 +168,8 @@ int main() {
       ProgramSegment& program_segment = bytecode_generator.program_segment;
 
       for(auto start = program_segment.begin(); start != program_segment.end(); start++) {
-        const std::string& section_name = start->section_name;
-        ByteCodeBuffer& bytecode = start->bytecode;
+        const std::string& section_name = start->first;
+        ByteCodeBuffer& bytecode = start->second.bytecode;
 
         std::cout << "section ." << section_name << std::endl;
 
