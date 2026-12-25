@@ -442,9 +442,11 @@ namespace ByteCodeGenerator {
 
       std::string op_code = opCodeToReadable(code);
 
+      int center_padding_width = (max_width/2) - op_code.size();
+
       std::string center_padding = repeat_string(
         " ",
-        (max_width/2) - op_code.size() //  + val.size()
+        center_padding_width < 0 ? 10 : center_padding_width
       );
 
       std::string node_str = stringify_op(ast_node);
