@@ -165,7 +165,8 @@ static int tests_passed = 0;
                                                                               \
     /* SETTING UP BYTECODE GENERATOR */                                       \
     Generator bytecode_generator = Generator();                               \
-    std::string err_message;                                                  \
+    std::string err_message;                                                  \ 
+    bytecode_generator.attach_context(context);                               \
                                                                               \
     Value value_to_cmp = (VALUE);                                             \
                                                                               \
@@ -189,7 +190,7 @@ static int tests_passed = 0;
                                                                               \
     virtual_machine.set_up_main_section(&program_segment["main"]);                 \
                                                                               \
-    virtual_machine.set_up_function_sections(program_segment);                \
+    virtual_machine.set_up_other_sections(program_segment);                \
                                                                               \
     assertm("Program VM Stack MUST be 1 - main_section",                      \
             virtual_machine.vm_stack.size() == 1);                            \
@@ -277,6 +278,7 @@ static int tests_passed = 0;
     /* SETTING UP BYTECODE GENERATOR */                                       \
     Generator bytecode_generator = Generator();                               \
     std::string err_message;                                                  \
+    bytecode_generator.attach_context(context);                               \
                                                                               \
     Value value_to_cmp = (VALUE);                                             \
                                                                               \
@@ -300,7 +302,7 @@ static int tests_passed = 0;
                                                                               \
     virtual_machine.set_up_main_section(&program_segment["main"]);                 \
                                                                               \
-    virtual_machine.set_up_function_sections(program_segment);                \
+    virtual_machine.set_up_other_sections(program_segment);                \
                                                                               \
     assertm("Program VM Stack MUST be 1 - main_section",                      \
             virtual_machine.vm_stack.size() == 1);                            \
@@ -361,10 +363,24 @@ int main() {
         i
 
       )", makeNumber(1), compareValues);
-
-      return 0;
-
       */
+
+      /*
+      TEST_DECL_PROGRAM_AND_COMPARE(R"(
+
+        decl d = 1
+
+        decl c = lambda(a, b) {
+            return a + b + d
+        }
+
+
+        c(1, 2)
+
+      )", makeNumber(4), compareValues);
+      */
+
+
 
     }
 
@@ -5255,6 +5271,265 @@ TEST_BLOCK("Order of Evaluation | Calls, Members, Subscripts, Stores") {
   )", make_arr({make_arr({num(1), num(2), num(3)}), num(3), num(3)}), compareValues);
 }
 
+TEST_BLOCK("Lambda | VM") {
+
+  // 1. captures a top level variable and uses its own parameters
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl d = 1
+
+    decl c = lambda(a, b) {
+      return a + b + d
+    }
+
+    c(1, 2)
+  )", makeNumber(4), compareValues);
+
+  // 2. a factory captures its parameter; two instances stay independent
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    func adder(n) {
+      return lambda(x) {
+        return x + n
+      }
+    }
+
+    decl add3 = adder(3)
+    decl add10 = adder(10)
+
+    array(add3(1), add10(1), add3(add10(0)))
+  )", make_arr({num(4), num(11), num(13)}), compareValues);
+
+  // 3. calling the result of a call directly
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    func adder(n) {
+      return lambda(x) {
+        return x + n
+      }
+    }
+
+    adder(3)(4)
+  )", makeNumber(7), compareValues);
+
+  // 4. an outer function's local and a top level variable, through a middle lambda
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl d = 5
+
+    decl f = lambda(x) {
+      decl m = x * 2
+      return lambda(y) {
+        return m + d + y
+      }
+    }
+
+    decl g = f(3)
+    decl h = f(10)
+
+    array(g(1), h(1), g(100))
+  )", make_arr({num(12), num(26), num(111)}), compareValues);
+
+  // 5. the middle lambda only carries "d" for the inner one
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl d = 5
+
+    decl f = lambda(x) {
+      return lambda(y) {
+        return y + d
+      }
+    }
+
+    decl g = f(0)
+    g(10)
+  )", makeNumber(15), compareValues);
+
+  // 6. shared state through a captured array, seen by two lambdas
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl c = array(0)
+
+    decl inc = lambda() {
+      c[0] = c[0] + 1
+      return c[0]
+    }
+
+    decl get = lambda() {
+      return c[0]
+    }
+
+    array(inc(), inc(), get(), inc(), get())
+  )", make_arr({num(1), num(2), num(2), num(3), num(3)}), compareValues);
+
+  // 7. every factory call makes its own array
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    func make_counter() {
+      decl c = array(0)
+      return lambda() {
+        c[0] = c[0] + 1
+        return c[0]
+      }
+    }
+
+    decl a = make_counter()
+    decl b = make_counter()
+
+    array(a(), a(), b(), b(), a())
+  )", make_arr({num(1), num(2), num(1), num(2), num(3)}), compareValues);
+
+  // 8. the captured array outlives the function that created it
+  //    and the outside code sees the lambda's writes
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl a = array()
+
+    decl push = lambda(v) {
+      a.push(v)
+    }
+
+    push(1)
+    push(2)
+    push(3)
+    a
+  )", make_arr({num(1), num(2), num(3)}), compareValues);
+
+  // 9. a lambda passed to and returned from another lambda
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl twice = lambda(f) {
+      return lambda(x) {
+        return f(f(x))
+      }
+    }
+
+    decl inc = lambda(x) {
+      return x + 1
+    }
+
+    decl g = twice(inc)
+    decl h = twice(g)
+
+    array(g(5), h(5))
+  )", make_arr({num(7), num(9)}), compareValues);
+
+  // 10. lambdas created in a loop each keep their own value
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl fs = array()
+    decl i = 0
+
+    while (i < 3) {
+      decl j = i * 10
+      fs.push(lambda() {
+        return j
+      })
+      i = i + 1
+    }
+
+    array(fs[0](), fs[1](), fs[2]())
+  )", make_arr({num(0), num(10), num(20)}), compareValues);
+
+  // 11. a lambda that returns nothing gives null
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl f = lambda() {
+    }
+
+    f()
+  )", makeNull(), compareValues);
+
+  // 12. a lambda that never captures anything
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl sq = lambda(x) {
+      return x * x
+    }
+
+    array(sq(3), sq(sq(2)))
+  )", make_arr({num(9), num(16)}), compareValues);
+
+  // 13. a throw inside a lambda unwinds to the caller's catch
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl boom = lambda(v) {
+      throw v
+    }
+
+    decl r = 0
+
+    try {
+      boom("bang")
+    } catch (e) {
+      r = e
+    }
+
+    r
+  )", make_str("bang"), compareValues);
+
+  // 14. temporaries on the stack while a lambda throws through them
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl boom = lambda() {
+      throw 7
+    }
+
+    decl r = 0
+
+    try {
+      r = array(1, 2, boom(), 3)
+    } catch (e) {
+      r = e
+    }
+
+    r
+  )", makeNumber(7), compareValues);
+
+  // 15. arguments are evaluated left to right when the callee is a lambda
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl log = array()
+
+    decl t = lambda(v) {
+      log.push(v)
+      return v
+    }
+
+    decl f = lambda(a, b, c) {
+      return a + b + c
+    }
+
+    f(t(1), t(2), t(3))
+    log
+  )", make_arr({num(1), num(2), num(3)}), compareValues);
+
+TEST_BLOCK("Lambda | Recursion") {
+
+  // 1. the lambda receives itself as a parameter
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl fact = lambda(self, n) {
+      if (n < 2) {
+        return 1
+      }
+      return n * self(self, n - 1)
+    }
+
+    array(fact(fact, 0), fact(fact, 1), fact(fact, 5), fact(fact, 10))
+  )", make_arr({num(1), num(1), num(120), num(3628800)}), compareValues);
+
+
+
+
+
+
+  // 10. a recursive lambda calling a func that calls the lambda back
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl h = array(0)
+
+    func step(n) {
+      return h[0](n - 1)
+    }
+
+    h[0] = lambda(n) {
+      if (n < 1) {
+        return 0
+      }
+      return n + step(n)
+    }
+
+    h[0](5)
+  )", makeNumber(15), compareValues);
+
+}
+
+}
+
     /*
     // TODO: Move these somewhere else
     TEST_BLOCK("Heavier Tests") {
@@ -5506,6 +5781,7 @@ TEST_DECL_CIRCULAR_PROGRAM_AND_COMPARE(R"(
   7
 )", makeNumber(7), compareValues);
 
+
 /*
 // RAII Stress (Heavy) tests OK
 // With the the objected nested 20000+, and 200000+ deep, we are facing heap and stack overflows since the destructors (~Value()) are invoked recurively based on the nested values (RAII clean up) problem.
@@ -5547,6 +5823,221 @@ TEST_DECL_CIRCULAR_PROGRAM_AND_COMPARE(R"(
 )", makeNumber(7), compareValues);
 */
 
+TEST_BLOCK("Lambdas | Circular") {
+
+  // A reference cycle through a lambda: o -> lambda -> o (collector test)
+  TEST_DECL_CIRCULAR_PROGRAM_AND_COMPARE(R"(
+    decl o = array()
+
+    o.push(lambda() {
+      return o
+    })
+
+    1
+  )", makeNumber(1), compareValues);
+
+  // The cycle is real: the lambda hands back the array that holds it
+  TEST_DECL_CIRCULAR_PROGRAM_AND_COMPARE(R"(
+    decl o = array(10)
+
+    o.push(lambda() {
+      return o
+    })
+
+    o[1]()[0]
+  )", makeNumber(10), compareValues);
+
+  // 2. the lambda reaches itself through a captured array holder
+  TEST_DECL_CIRCULAR_PROGRAM_AND_COMPARE(R"(
+    decl h = array(0)
+
+    h[0] = lambda(n) {
+      if (n < 2) {
+        return n
+      }
+      return h[0](n - 1) + h[0](n - 2)
+    }
+
+    decl fib = h[0]
+
+    array(fib(0), fib(1), fib(2), fib(10), h[0](12))
+  )", make_arr({num(0), num(1), num(1), num(55), num(144)}), compareValues);
+
+
+  // 3. mutual recursion through a shared holder
+  TEST_DECL_CIRCULAR_PROGRAM_AND_COMPARE(R"(
+    decl h = array(0, 0)
+
+    h[0] = lambda(n) {
+      if (n < 1) {
+        return 1
+      }
+      return h[1](n - 1)
+    }
+
+    h[1] = lambda(n) {
+      if (n < 1) {
+        return 0
+      }
+      return h[0](n - 1)
+    }
+
+    array(h[0](0), h[0](1), h[0](10), h[0](7), h[1](7))
+  )", make_arr({num(1), num(0), num(1), num(0), num(1)}), compareValues);
+
+
+  // 4. a recursive lambda that returns nothing and fills an outer array
+  // The Edge Case that a lambda loads the captured variable in order
+  TEST_DECL_CIRCULAR_PROGRAM_AND_COMPARE(R"(
+    decl out = array()
+    decl h = array(0)
+
+    h[0] = lambda(n) {
+      if (n < 5) {
+        out.push(n)
+        h[0](n + 1)
+      }
+    }
+
+
+    decl r = h[0](0)
+
+    sys.stdout("AAAA")
+
+    array(r, out)
+  )", make_arr({makeNull(), make_arr({num(0), num(1), num(2), num(3), num(4)})}), compareValues);
+
+
+  // 5. recursion with the work done after the call returns
+  TEST_DECL_CIRCULAR_PROGRAM_AND_COMPARE(R"(
+    decl out = array()
+    decl h = array(0)
+
+    h[0] = lambda(n) {
+      if (n < 4) {
+        h[0](n + 1)
+        out.push(n)
+      }
+    }
+
+    h[0](0)
+    out
+  )", make_arr({num(3), num(2), num(1), num(0)}), compareValues);
+
+
+  // 6. a throw several frames deep unwinds all of them
+  TEST_DECL_CIRCULAR_PROGRAM_AND_COMPARE(R"(
+    decl h = array(0)
+
+    h[0] = lambda(n) {
+      if (n == 3) {
+        throw n
+      }
+      return h[0](n + 1)
+    }
+
+    decl r = 0
+
+    try {
+      r = h[0](0)
+    } catch (e) {
+      r = e
+    }
+
+    r
+  )", makeNumber(3), compareValues);
+
+
+  // 7. the same lambda is usable again after a throw went through it
+  TEST_DECL_CIRCULAR_PROGRAM_AND_COMPARE(R"(
+    decl h = array(0)
+
+    h[0] = lambda(n) {
+      if (n == 3) {
+        throw n
+      }
+      if (n > 3) {
+        return n
+      }
+      return h[0](n + 1)
+    }
+
+    decl r = array()
+
+    try {
+      h[0](0)
+    } catch (e) {
+      r.push(e)
+    }
+
+    r.push(h[0](4))
+    r.push(h[0](10))
+    r
+  )", make_arr({num(3), num(4), num(10)}), compareValues);
+
+
+  // 8. each factory call builds its own recursive lambda (a real cycle: holder -> lambda -> holder)
+  TEST_DECL_CIRCULAR_PROGRAM_AND_COMPARE(R"(
+    func make(k) {
+      decl h = array(0)
+      h[0] = lambda(n) {
+        if (n < 1) {
+          return k
+        }
+        return n + h[0](n - 1)
+      }
+      return h[0]
+    }
+
+    decl a = make(0)
+    decl b = make(100)
+
+    array(a(3), b(3), a(4), b(0))
+  )", make_arr({num(6), num(106), num(10), num(100)}), compareValues);
+
+
+
+  // 9. many recursive lambdas created and dropped (collector, no leaks)
+  TEST_DECL_CIRCULAR_PROGRAM_AND_COMPARE(R"(
+    func make(k) {
+      decl h = array(0)
+      h[0] = lambda(n) {
+        if (n < 1) {
+          return k
+        }
+        return h[0](n - 1)
+      }
+      return h[0]
+    }
+
+    decl total = 0
+    decl i = 0
+
+    while (i < 200) {
+      decl f = make(i)
+      total = total + f(5)
+      i = i + 1
+    }
+
+    total
+  )", makeNumber(19900), compareValues);
+
+
+
+  // 11. deeper recursion (raise or lower this to match your frame limit)
+  TEST_DECL_CIRCULAR_PROGRAM_AND_COMPARE(R"(
+    decl h = array(0)
+
+    h[0] = lambda(n) {
+      if (n < 1) {
+        return 0
+      }
+      return n + h[0](n - 1)
+    }
+
+    h[0](1000)
+  )", makeNumber(500500), compareValues);
+}
 
 }
 

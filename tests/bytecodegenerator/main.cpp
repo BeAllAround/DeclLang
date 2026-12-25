@@ -55,6 +55,25 @@ int main() {
         1 + 1
       }
 */
+/*
+        1 + 1
+
+
+        func a() {
+          1 + 3 + 3
+          return 0
+        }
+
+
+        func b() {
+          4 + 5 + 6
+          return 0;
+        }
+
+
+        2 + 2
+*/
+
       // const std::string &source_code = R"(1 * 2 + 3 * 6 + d)";
       const std::string &source_code = R"(
 
@@ -96,22 +115,25 @@ int main() {
         // 1 || 2
 
 
+
+        2 + 2
+
+        decl dd = 1
+
+        decl dd1 = 2
+
+        decl dd2 = 2
+
+        lambda (a, b) {
+          lambda(b, d) {
+            b + d + dd + dd1 + dd2
+          }
+          return a + b
+        }
+        
         1 + 1
 
 
-        func a() {
-          1 + 3 + 3
-          return 0
-        }
-
-
-        func b() {
-          4 + 5 + 6
-          return 0;
-        }
-
-
-        2 + 2
 
 
       )";
@@ -152,6 +174,8 @@ int main() {
 
       // START: SETTING UP ByteCodeGenerator
       Generator bytecode_generator = Generator();
+
+      bytecode_generator.attach_context(context);
 
       // END: SETTING UP ByteCodeGenerartor
 

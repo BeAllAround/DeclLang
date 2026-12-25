@@ -1109,6 +1109,10 @@ namespace AstParser {
   class NodeLambdaExpression : public ASTNode
   {
     public:
+      std::string name; // Used by ByteCodeGenerator
+
+      size_t symbol_ref {0}; // Used by ByteCodeGenerator
+
       SharedParamNode params;
       SharedParamNode body;
 

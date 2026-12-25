@@ -649,6 +649,9 @@ namespace ByteCodeEval {
                 // TODO: CAST TO SIZE_T ?
                 num_type index_num = index.num.n;
 
+                if(index_num >= obj_arr->size()) {
+                    throw RuntimeException("Index not within the Array Range");
+                }
 
                 return obj_arr->at(index_num);
 
@@ -1048,18 +1051,18 @@ namespace ByteCodeEval {
 
     }
 
-    void set_up_function_sections(ProgramSegment& program_segment) {
+    void set_up_other_sections(ProgramSegment& program_segment) {
         // Function Sections and skipping the main section since it is set up by set_up_main_section
         for(auto start = program_segment.begin(); start != program_segment.end(); start++) {
             if(start->first == "main") {
                 continue;
             }
-            this->define_function_section(&start->second);
+            this->define_function_or_lambda_section(&start->second);
         }
 
     }
 
-    void define_function_section(ByteCodeSection* func_section) {
+    void define_function_or_lambda_section(ByteCodeSection* section) {
         assert_dbg(
             vm_stack.size() == 1 && // Main program MUST BE SET UP since this is where the function definitions and built-in definitions reside
             scope_stack.size() == 1 // Definitions reside in the scope_back item
@@ -1069,16 +1072,36 @@ namespace ByteCodeEval {
 
         assert_dbg(
             runtime_scope.scope_whence == RuntimeScopeWhence::TOP_LEVEL &&
-            func_section->type == ByteCodeSectionType::FUNC &&
-            func_section->ast_node != nullptr
+            (
+                section->type == ByteCodeSectionType::FUNC || 
+                section->type == ByteCodeSectionType::LAMBDA
+            ) 
+            &&
+            section->ast_node != nullptr
         ); // Ensure it is a Function Section
 
-        NodeFunction* node_func = node_cast<NodeFunction* >(func_section->ast_node);
+        if(section->type == ByteCodeSectionType::FUNC) {
 
-        runtime_scope.insert_def_entry(
-            node_func->symbol_ref,
-            Value(func_section)
-        );
+            NodeFunction* node_func = node_cast<NodeFunction* >(section->ast_node);
+
+            runtime_scope.insert_def_entry(
+                node_func->symbol_ref,
+                Value(section)
+            );
+        }
+
+        if(section->type == ByteCodeSectionType::LAMBDA) {
+            NodeLambdaExpression* node_lambda = node_cast<NodeLambdaExpression* >(section->ast_node);
+
+            assert(
+                node_lambda->symbol_ref != 0
+            );
+
+            runtime_scope.insert_def_entry(
+                node_lambda->symbol_ref,
+                Value(section)
+            );
+        }
 
 
     }
@@ -1102,7 +1125,7 @@ namespace ByteCodeEval {
         // Might not be needed since the Return is NOT POSSIBLE outside of a function at compile at. Just always better to have more asserts
         assert_dbg(
             vm_stack.size() != 0 &&
-            vm_stack.back().byte_code_section->type == ByteCodeSectionType::FUNC
+            is_function_frame(vm_stack.back())
         );
 
         // Clean up the VMFrame of the function section
@@ -1117,7 +1140,7 @@ namespace ByteCodeEval {
 
             // First function scope found wins!
             if(runtime_scope.scope_whence == RuntimeScopeWhence::FUNCTION) {
-                number_of_scopes_to_clear++; // Including the function scope itself
+                number_of_scopes_to_clear++; // Clean up the function scope itself
                 break;
             } else {
                 number_of_scopes_to_clear++; // Clean up other scopes
@@ -1262,7 +1285,96 @@ namespace ByteCodeEval {
 
                         goto RESUME;
 
-                    } else { // Built-in function or function bind, or any Function defined at the API Level.
+                    } 
+                    else if(callee.type == ValueType::Lambda) {
+                        ObjLambda* obj_lambda = obj_cast<ObjLambda*>(callee.obj.get_ptr());
+
+
+                        assert_dbg(
+                            obj_lambda->get_lambda_section() != nullptr
+                        );
+
+                        ByteCodeSection* lambda_section = obj_lambda->get_lambda_section();
+
+                        NodeLambdaExpression* node_func = node_cast<NodeLambdaExpression*>(
+                            lambda_section->ast_node
+                        );
+
+                        ListType *params_list = node_cast<ListType *>(
+                            node_func->params.get()
+                        );
+
+                        // Making sure that the number of arguments provided match with the callee
+                        // TODO: THROW
+                        assert_dbg(
+                            args.size() == params_list->size()
+                        );
+
+                        auto args_start = args.begin();
+
+                        // Building up the scope for the function called so that the function can look up its local variable
+                        // e.g. func func1(arg1, arg2)
+
+                        // Treat lambdas as regular function calls at runtime.
+                        RuntimeScopeFrame runtime_scope_frame = RuntimeScopeFrame(RuntimeScopeWhence::FUNCTION);
+
+                        runtime_scope_frame.set_bytecode_instruction(
+                            bytecode_instruction // CALL
+                        );
+
+                        for(auto start = params_list->begin(); start != params_list->end(); start++) {
+                            NodeId* node_id = node_cast<NodeId*>(start->get());
+
+                            assert_dbg(node_id->symbol_ref != 0);
+
+                            // TODO: At some point, we must address the performance issue of "args + scope" double copying - vector insert + hash table insert
+                            runtime_scope_frame.insert_def_entry(
+                                node_id->symbol_ref,
+                                *args_start // Evaluated Argument
+                            );
+
+                            args_start++;
+
+                        }
+
+                        // START: Lambda Scope CAPTURE INSERTION
+                        // Copy and captured into the current lambda (function runtime) scope
+                        for(auto start = obj_lambda->begin(); start != obj_lambda->end(); start++) {
+                            runtime_scope_frame.insert_def_entry(
+                                start->first,
+                                start->second
+                            );
+                        }
+                        // END: Lambda Scope CAPTURE INSERTION
+
+
+
+                        // Building the vmframe for the function CALL execution
+                        VMFrame vmframe;
+
+                        vmframe.byte_code_section = lambda_section;
+                        vmframe.current_bytecode_pos = lambda_section->get_start_of_bytecode();
+
+
+                        // vmframe.stack_machine = StackMachine();
+                        // vmframe.stack_machine.stack = StackContainer();
+
+                        current_vmframe->current_bytecode_pos++; // Advance the CALL instruction before any mutation of the vm_stack since it triggers the reallocation
+
+                        vm_stack.push_back(
+                            std::move(vmframe)
+                        );
+
+                        scope_stack.push_back(
+                            std::move(runtime_scope_frame)
+                        );
+
+                        // PROVES THE CAUTION ABOVE
+                        // stack_machine = &vm_stack.at(0).stack_machine;
+
+                        goto RESUME;
+                    }
+                    else { // Built-in function or function bind, or any Function defined at the API Level.
 
                         try {
 
@@ -1285,6 +1397,60 @@ namespace ByteCodeEval {
                         }
 
                     }
+
+
+                    break;
+                   }
+
+                   case InstructionOpCode::MAKE_LAMBDA: {
+                        assert_dbg(
+                            bytecode_instruction->ast_node != nullptr
+                        );
+
+                        NodeLambdaExpression* node_lambda = node_cast<NodeLambdaExpression*> (bytecode_instruction->ast_node);
+
+                        // Simulate loading the lambda section
+                        load_var(node_lambda->symbol_ref, node_lambda->token); // push
+
+                        Value lambda_section = stack_machine->pop_and_ret(); // pop the simulated load_var
+
+                        assert_dbg(
+                            lambda_section.type == ValueType::ByteCodeSectionFunc &&
+                            lambda_section.func_section != nullptr
+                        );
+
+                        ByteCodeSection* lambda_section_ptr = lambda_section.func_section;
+
+                        Value lambda_val = context->makeLambda(lambda_section_ptr);
+
+                        ObjLambda* obj_lambda = obj_cast<ObjLambda*>(lambda_val.obj.get_ptr());
+
+                        // START: LOAD CAPTURES OFF THE STACK | VARIABLE CAPTURES
+
+                        ListType* captured = node_lambda->captured.get();
+                        for(auto it = captured->rbegin(); it != captured->rend(); it++) {
+                            Value captured_var = stack_machine->pop_and_ret();
+
+                            assert_dbg(
+                                it->get()->node_type == NodeType::CONST_ID
+                            );
+
+                            NodeId* node_id = node_cast<NodeId*>(it->get());
+
+                            assert_dbg(
+                                node_id->symbol_ref != 0
+                            );
+
+                            // std::cout << "NODEID::: " << node_id->token.get_val() << std::endl;
+                            obj_lambda->insert(node_id->symbol_ref, captured_var);
+                        }
+
+                        // END: LOAD CAPTURES OFF THE STACK | VARIABLE CAPTURES
+
+
+                        stack_machine->push(
+                            lambda_val
+                        );
 
 
                     break;
@@ -1990,51 +2156,17 @@ namespace ByteCodeEval {
                             bytecode_instruction->ast_node
                         );
 
-                        /*
-                        {
-                            let a;
-                            {
-                                // Look up one level up in reverse
-                                {
-                                    a; // Look up one level up in reverse
-                                }
-                            }
-                        }
-                        */
+                        load_var(node_id->symbol_ref, node_id->token);
 
-                        bool var_found = false;
-                        // TODO: WRITE THIS LOOP AS POINTER INCREMENT AND DECREMENT FOR BETTER/EXTRA PERFORMANCE - CONFIRM THAT THIS IS THE CASE FOR RBEGIN() SO THAT THERE IS A PERFORMANCE IMPROVEMENT
-                        // See: https://en.cppreference.com/cpp/container/vector/rbegin
-                        for(size_t i = scope_stack.size(); i > 0; i--) {
-                            RuntimeScopeFrame& runtime_scope = scope_stack[i - 1];
-                            scope_table::iterator def_entry = runtime_scope.find(node_id->symbol_ref);
+                        break;
+                    }
 
-                            // The first variable found wins.
-                            if(def_entry != runtime_scope.out_of_reach()) {
+                    case InstructionOpCode::CaptureVar: {
+                        NodeId* node_id = node_cast<NodeId *> (
+                            bytecode_instruction->ast_node
+                        );
 
-                                var_found = true;
-
-                                stack_machine->push(
-                                    // Preserve the object pointer/state by reference-counting it
-                                    // This is an optimization for Strings
-                                    copyAsReference(
-                                        def_entry->second
-                                    )
-                                );
-                                break;
-                            }
-                        }
-
-                        // NOTE: Throwing "NOT DEFINED" at runtime. However, we are looking to move the variable lookup to happen during the static compilation stage (at compile-time).
-                        if(!var_found) {
-                            // TODO: Use node_id to construct this message
-                            std::string message = "Variable Not defined at " + node_id->token.get_loc();
-                            std::cout << message << std::endl;
-                            throw RuntimeException(
-                                std::move(message)
-                            );
-                        }
-
+                        load_var(node_id->symbol_ref, node_id->token);
 
                         break;
                     }
@@ -2340,8 +2472,8 @@ namespace ByteCodeEval {
 
             } // while(current_bytecode_pos != end())
 
-            // Function with no return
-            if(current_vmframe->byte_code_section->type == ByteCodeSectionType::FUNC) {
+            // Function/Lambda with no return
+            if(is_function_frame(*current_vmframe)) {
                     Value val = makeNull(); // No return function returns null
 
                     // It is critical that the stack_machine of the current section must be empty after the final RET pops
@@ -2371,6 +2503,61 @@ namespace ByteCodeEval {
 
     }
 
+    void load_var(size_t sym_ref, const LexAnalysis::Token token)
+    {
+        /*
+        {
+            let a;
+            {
+                // Look up one level up in reverse
+                {
+                    a; // Look up one level up in reverse
+                }
+            }
+        }
+        */
+
+        bool var_found = false;
+        // TODO: WRITE THIS LOOP AS POINTER INCREMENT AND DECREMENT FOR BETTER/EXTRA PERFORMANCE - CONFIRM THAT THIS IS THE CASE FOR RBEGIN() SO THAT THERE IS A PERFORMANCE IMPROVEMENT
+        // See: https://en.cppreference.com/cpp/container/vector/rbegin
+        for (size_t i = scope_stack.size(); i > 0; i--)
+        {
+            RuntimeScopeFrame &runtime_scope = scope_stack[i - 1];
+            scope_table::iterator def_entry = runtime_scope.find(sym_ref);
+
+            // The first variable found wins.
+            if (def_entry != runtime_scope.out_of_reach())
+            {
+
+                var_found = true;
+
+                stack_machine->push(
+                    // Preserve the object pointer/state by reference-counting it
+                    // This is an optimization for Strings
+                    copyAsReference(
+                        def_entry->second));
+                break;
+            }
+        }
+
+        // NOTE: Throwing "NOT DEFINED" at runtime. However, we are looking to move the variable lookup to happen during the static compilation stage (at compile-time).
+        if (!var_found)
+        {
+            // TODO: Use node_id to construct this message
+            std::string message = "Variable Not defined at " + token.get_loc();
+            std::cout << message << std::endl;
+            throw RuntimeException(
+                std::move(message));
+        }
+    }
+
+    bool is_function_frame(const VMFrame& vm_frame) {
+            // Lambdas are also treated as functions since they share the same section vm_frame capabilities and requirements.
+        return vm_frame.byte_code_section->type == ByteCodeSectionType::FUNC ||
+               vm_frame.byte_code_section->type == ByteCodeSectionType::LAMBDA;
+
+    }
+
     void simulate_throw_and_unwind(const Value& value_thr) {
         // NOTE: NEVER USE current_vmframe since we are consistently mutating vm_stack with "vm_stack.pop_back()" so MAKE SURE TO USE (vm_stack.size() != 0 && vm_stack.back())
 
@@ -2396,7 +2583,7 @@ namespace ByteCodeEval {
                 VMFrame& func_vm_frame = vm_stack.back();
                 // Scope unwinding MUST MATCH with the VM Frame unwinding
                 assert_dbg(
-                    func_vm_frame.byte_code_section->type == ByteCodeSectionType::FUNC &&
+                    is_function_frame(func_vm_frame) &&
                     runtime_scope.instruction != nullptr &&
                     runtime_scope.instruction->ast_node != nullptr
                 );

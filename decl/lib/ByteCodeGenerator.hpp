@@ -120,6 +120,10 @@ namespace ByteCodeGenerator {
 
     TERNARY_JUMP_IF_FALSE, // logical_or ? assignment_expr : assignment_expr
 
+
+    MAKE_LAMBDA,
+    CaptureVar,
+
     Invalid,
   };
 
@@ -293,9 +297,17 @@ namespace ByteCodeGenerator {
         return "TERNARY_JUMP_IF_FALSE";
       }
 
+      case InstructionOpCode::MAKE_LAMBDA: {
+        return "MAKE_LAMBDA";
+      }
+
 
       case InstructionOpCode::JUMP: {
         return "JUMP";
+      }
+
+      case InstructionOpCode::CaptureVar: {
+        return "CaptureVar";
       }
 
       default: {
@@ -418,6 +430,12 @@ namespace ByteCodeGenerator {
 
           return "decl(" + node_decl->decl_name + ")";
         }
+
+        case NodeType::LAMBDA: {
+          NodeLambdaExpression* node_lambda = node_cast<NodeLambdaExpression*>(node);
+
+          return "lambda at (" + node_lambda->name + ")";
+        }
         case NodeType::OP_EQUAL_TO: {
           return "(==)";
         }
@@ -510,6 +528,7 @@ namespace ByteCodeGenerator {
   enum class ByteCodeSectionType{
     MAIN,
     FUNC,
+    LAMBDA,
   };
 
   // Implicit Move Generation
@@ -548,6 +567,8 @@ namespace ByteCodeGenerator {
       ProgramSegment program_segment;
       std::string current_program_segment {"main"};
 
+      size_t lambda_suffix {0};
+
       Context* context { nullptr };
 
       Generator() = default;
@@ -557,6 +578,10 @@ namespace ByteCodeGenerator {
         assert(context != nullptr);
 
         this->context = context;
+      }
+
+      std::string generate_lambda_name() {
+        return "lambda_" + std::to_string(lambda_suffix++);
       }
 
       // evaluateProgramNode means that we are evaluting the entire program - not a single expression or similar
@@ -1835,6 +1860,84 @@ namespace ByteCodeGenerator {
             bytecode.at(
               jump_to_the_end_of_ternary
             ).jump_to = bytecode.size();
+
+
+            IF_DISCARD_EXPR;
+
+            return ByteCodeEntry();
+          }
+
+          case NodeType::LAMBDA: {
+
+            assert(context != nullptr);
+
+            NodeLambdaExpression* node_lambda = node_cast<NodeLambdaExpression* >(node);
+
+            std::string lambda_name = generate_lambda_name();
+
+            node_lambda->name = lambda_name;
+            node_lambda->symbol_ref = context->insert_if_not_and_get_symbol_offset(lambda_name);
+
+            ByteCodeSection bytecodesection = ByteCodeSection(
+              lambda_name,
+              ByteCodeBuffer(),
+              ByteCodeSectionType::LAMBDA
+            );
+
+            bytecodesection.set_ast_node(node_lambda);
+
+            program_segment[lambda_name] = std::move(bytecodesection);
+
+
+            // START: LOAD CAPTURES | VARIABLE CAPTURES
+
+            ListType* captured = node_lambda->captured.get();
+            for(auto start = captured->begin(); start != captured->end(); start++) {
+
+              assert(
+                start->get()->node_type == NodeType::CONST_ID
+              );
+
+              NodeId* node_id = node_cast<NodeId *> (start->get());
+
+              size_t offset = bytecode.size();
+
+              Instruction instr = Instruction(InstructionOpCode::CaptureVar, offset);
+
+              instr.set_ast_node(node_id);
+
+              bytecode.push_back(std::move(instr));
+
+            }
+
+            // END: LOAD CAPTURES | VARIABLE CAPTURES
+
+            Instruction make_lambda_instr = Instruction(
+              InstructionOpCode::MAKE_LAMBDA,
+              bytecode.size()
+            );
+
+            make_lambda_instr.set_ast_node(node_lambda);
+
+            bytecode.push_back(
+              std::move(make_lambda_instr)
+            );
+
+
+            // Save the previous segment as a tmp so that we can reset it back to the current section of the bytecode generation.
+            // This solution is built as to to work recursively so that we can implement lambdas :)
+            std::string previous_segment = current_program_segment;
+
+            current_program_segment = lambda_name;
+
+            ListType* body = node_cast<ListType*>(node_lambda->body.get());
+
+
+            for(auto start = body->begin(); start != body->end(); start++) {
+              generateByteCode(start->get(), true);
+            }
+
+            current_program_segment = previous_segment; // Reset to the previous segment
 
 
             IF_DISCARD_EXPR;

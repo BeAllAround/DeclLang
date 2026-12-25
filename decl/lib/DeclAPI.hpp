@@ -284,6 +284,7 @@ namespace DeclAPI
         Array,
         HashTable,
         Namespace,
+        Lambda,
 
         ByteCodeSectionFunc,
     };
@@ -837,6 +838,7 @@ void DeclAlloc<T>::deallocate(T* p, std::size_t /* n = 0 */) noexcept
     class ObjFunction;
     class ObjString;
     class ObjNamespace;
+    class ObjLambda;
 
 
     using String = std::string;
@@ -1032,6 +1034,7 @@ void DeclAlloc<T>::deallocate(T* p, std::size_t /* n = 0 */) noexcept
         DEFINE_OBJ_WRAPPER(Array)
         DEFINE_OBJ_WRAPPER(HashTable)
         DEFINE_OBJ_WRAPPER(Namespace)
+        DEFINE_OBJ_WRAPPER(Lambda)
 
         class Null {
             public:
@@ -1209,6 +1212,8 @@ void DeclAlloc<T>::deallocate(T* p, std::size_t /* n = 0 */) noexcept
 
             inline Value(Namespace&&);
 
+            inline Value(Lambda&&);
+
             inline Value(ByteCodeGenerator::ByteCodeSection*);
 
 
@@ -1286,6 +1291,7 @@ void DeclAlloc<T>::deallocate(T* p, std::size_t /* n = 0 */) noexcept
                     case ValueType::HashTable:
                     case ValueType::String:
                     case ValueType::Namespace:
+                    case ValueType::Lambda:
                     {
 
                         obj.release_ref_and_nullify();
@@ -1613,6 +1619,50 @@ void DeclAlloc<T>::deallocate(T* p, std::size_t /* n = 0 */) noexcept
 
     };
 
+    using container_of_captures = obj_hash_map<size_t, Value>;
+
+    class ObjLambda : public ObjBase {
+        protected:
+            container_of_captures captures;
+            ByteCodeGenerator::ByteCodeSection* lambda_section {nullptr};
+
+        public:
+            /* NOTE: In the beginning, there was an idea to use global Context* in order to avoid Context* member alignment of each instance. However, this does become difficult to maintain and error and bug-prone. */
+            // Context* context {nullptr};
+
+            ObjLambda(ByteCodeGenerator::ByteCodeSection* lambda_section) : 
+                ObjBase(),
+                    captures {DeclAlloc<std::pair<size_t, Value>>(this)}
+            {
+                this->lambda_section = lambda_section;
+            }
+
+
+            Value& insert(size_t key, const Value& value) {
+                return captures[key] = value;
+            }
+
+            container_of_captures::iterator begin() {
+                return captures.begin();
+            }
+
+            container_of_captures::iterator end() {
+                return captures.end();
+            }
+
+            ByteCodeGenerator::ByteCodeSection* get_lambda_section() const {
+                return lambda_section;
+            }
+
+            // Due to the reference counting mechanism, these Objects are never moved, or copied by design - only their pointers (if that's even needed).
+            ObjLambda(const ObjLambda&)            = delete;
+            ObjLambda& operator=(const ObjLambda&) = delete;
+            ObjLambda(ObjLambda&&)                 = delete;
+            ObjLambda& operator=(ObjLambda&&)      = delete;
+
+
+    };
+
 
 
     using global_function_type = Value(*)(ObjFunction*, func_args); // this pointer and func_args
@@ -1830,7 +1880,9 @@ void DeclAlloc<T>::deallocate(T* p, std::size_t /* n = 0 */) noexcept
         SharedPtr makeSharedNamespace();
         Namespace makeNamespace();
 
-
+        inline ObjLambda* makeObjLambda(ByteCodeGenerator::ByteCodeSection*);
+        inline SharedPtr makeSharedLambda(ByteCodeGenerator::ByteCodeSection*);
+        inline Lambda makeLambda(ByteCodeGenerator::ByteCodeSection*);
     };
 
 
@@ -2091,6 +2143,31 @@ make: *** [Makefile:22: run_api_tests] Error 1
     template<>
     inline HashTable Context::makeHashTable() {
         return HashTable(this->makeSharedHashTable());
+    }
+
+    template<>
+    inline ObjLambda* Context::makeObjLambda(ByteCodeGenerator::ByteCodeSection* lambda_section) {
+
+        Context* current_context = this;
+
+
+        ObjLambda* lambda_ptr = this->custom_new<ObjLambda>(lambda_section);
+
+        lambda_ptr->attach_context(current_context);
+
+
+        return lambda_ptr;
+    }
+
+
+    template<>
+    inline SharedPtr Context::makeSharedLambda(ByteCodeGenerator::ByteCodeSection* lambda_section) {
+        return SharedPtr(this->makeObjLambda(lambda_section));
+    }
+
+    template<>
+    inline Lambda Context::makeLambda(ByteCodeGenerator::ByteCodeSection* lambda_section) {
+        return Lambda(this->makeSharedLambda(lambda_section));
     }
 
     #define function_always_inline __attribute__((always_inline))
@@ -2728,6 +2805,13 @@ namespace DeclAPI {
         type = ValueType::Function;
     }
 
+    inline Value::Value(Lambda&& _lambda) {
+        new(&obj) SharedPtr(
+            std::move(_lambda.obj)
+        );
+        type = ValueType::Lambda;
+    }
+
      inline Value::Value(ByteCodeGenerator::ByteCodeSection* func_bytecode_section) {
         type = ValueType::ByteCodeSectionFunc;
 
@@ -2770,7 +2854,9 @@ namespace DeclAPI {
             }
             case ValueType::Array:
             case ValueType::HashTable:
-            case ValueType::Namespace: {
+            case ValueType::Namespace:
+            case ValueType::Lambda:
+            {
                new(&obj) SharedPtr(lvalue.obj);
                break;
             }
@@ -2813,7 +2899,9 @@ namespace DeclAPI {
             case ValueType::Array:
             case ValueType::HashTable:
             case ValueType::String:
-            case ValueType::Namespace: {
+            case ValueType::Namespace:
+            case ValueType::Lambda:
+            {
                 new(&obj) SharedPtr(std::move(rvalue.obj));
                 break;
             }
@@ -2891,6 +2979,7 @@ namespace DeclAPI {
             case ValueType::Array:
             case ValueType::HashTable:
             case ValueType::Namespace:
+            case ValueType::Lambda:
             {
                 new(&obj) SharedPtr(lvalue.obj);
                 break;
@@ -2948,7 +3037,9 @@ namespace DeclAPI {
             case ValueType::Array:
             case ValueType::HashTable:
             case ValueType::String:
-            case ValueType::Namespace: {
+            case ValueType::Namespace:
+            case ValueType::Lambda:
+            {
                 new(&obj) SharedPtr(std::move(rvalue.obj));
                 break;
             }
@@ -3082,7 +3173,9 @@ namespace DeclAPI {
             case ValueType::Array:
             case ValueType::HashTable:
             case ValueType::Namespace:
-            case ValueType::String: {
+            case ValueType::String:
+            case ValueType::Lambda:
+            {
                new(&v_c.obj) SharedPtr(lvalue.obj);
                break;
             }
