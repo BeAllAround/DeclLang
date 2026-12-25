@@ -5588,6 +5588,58 @@ Block=[
     )"
   );
 
+  // 18. Do not capture b if already scoped
+  BASIC_AST_TEST(
+    R"(
+        lambda (a, b) {
+          lambda(b, d) {
+            b + d
+          }
+          return a + b
+        }
+    )",
+    R"(
+Block=[
+  LambdaExpression=(
+    Scoped=(
+      Id(value="a"),
+      Id(value="b")
+    ),
+    Captured=(),
+    Params=(
+      Id(value="a"),
+      Id(value="b")
+    ),
+    Body=[
+      LambdaExpression=(
+        Scoped=(
+          Id(value="b"),
+          Id(value="d")
+        ),
+        Captured=(),
+        Params=(
+          Id(value="b"),
+          Id(value="d")
+        ),
+        Body=[
+          Add(
+            left=Id(value="b"), 
+            right=Id(value="d")
+          )
+        ]
+      ),
+      Return(
+        expr=Add(
+          left=Id(value="a"), 
+          right=Id(value="b")
+        )
+      )
+    ]
+  )
+]
+    )"
+  );
+
     }
 
   }
