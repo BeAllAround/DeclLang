@@ -512,6 +512,7 @@ namespace ByteCodeGenerator {
     FUNC,
   };
 
+  // Implicit Move Generation
   struct ByteCodeSection {
 
     std::string section_name;
