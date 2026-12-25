@@ -168,6 +168,10 @@ namespace LexAnalysis
     return *s == 'c' && *(s+1) == 'a' && *(s+2) == 't' && *(s+3) == 'c' && *(s+4) == 'h' && keyword_end(s+5);
   }
 
+  inline bool is_keyword_lambda(const char* s) {
+    return *s == 'l' && *(s+1) == 'a' && *(s+2) == 'm' && *(s+3) == 'b' && *(s+4) == 'd' && *(s+5) == 'a' && keyword_end(s+6);
+  }
+
   inline bool is_semicolon(const char *s)
   {
     return *s == ';';
@@ -285,6 +289,7 @@ namespace LexAnalysis
     KEYWORD_THROW,
     KEYWORD_TRY,
     KEYWORD_CATCH,
+    KEYWORD_LAMBDA,
 
     // Invalid
     INVALID,
@@ -759,6 +764,10 @@ namespace LexAnalysis
           return constructToken("catch", TokenType::KEYWORD_CATCH);
         }
 
+        if(is_keyword_lambda(stream.read_as_pointer())) {
+          return constructToken("lambda", TokenType::KEYWORD_LAMBDA);
+        }
+
       }
 
       // NOTE: This has to be a block of if statements as opposed to if/else if due to the fact that the rest of the conditions(TokenGroup::ANY for example) become "unreachable" for a lack of a better word
@@ -1038,6 +1047,10 @@ TODO: Only the case for TokenGroup::ANY
         }
         case TokenType::KEYWORD_CATCH: {
           stream.advance(strlen("catch"));
+          break;
+        }
+        case TokenType::KEYWORD_LAMBDA: {
+          stream.advance(strlen("lambda"));
           break;
         }
         default:

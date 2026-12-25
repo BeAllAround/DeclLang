@@ -360,6 +360,7 @@ int main() {
             catch
             ?
             :
+            lambda
         )";
         // NOTE: NOTE THAT WE ARE NOT GETTING STRING LITERAL AS A TOKEN - I MADE THE DECISION TO PARSE THE STRING AT THE AstParser::AstGenerator LEVEL
 
@@ -471,6 +472,8 @@ int main() {
 
             Token("?", TokenType::QUESTION_MARK, 77, 13),
             Token(":", TokenType::COLON, 78, 13),
+
+            Token("lambda", TokenType::KEYWORD_LAMBDA, 79, 13),
         };
 
         std::vector<Token> tokens = Lexer::generate_tokens(source.c_str());

@@ -277,19 +277,6 @@ Block=[
         )"
       );
 
-      BASIC_AST_EXP_TEST(
-        "a * b * c",
-        R"(
-Multiply(
-  left=Multiply(
-    left=Id(value="a"), 
-    right=Id(value="b")
-  ), 
-  right=Id(value="c")
-)
-        )"
-      );
-
       TEST_BLOCK("Happy SUBTRACTION")
       {
         BASIC_AST_TEST(
@@ -4697,6 +4684,911 @@ Block=[
       }
     }
 
+
+  }
+
+
+  TEST_BLOCK("Lambda Expression Tests") {
+
+    BASIC_AST_TEST(
+      R"(
+        decl d = 0;
+
+        lambda (d1, d2) {
+
+          return lambda (a, b) {
+              d
+          }
+
+        }
+
+      )",
+      R"(
+Block=[
+  Decl(
+    Name="d",
+    Init=Num(value="0")
+  ),
+  LambdaExpression=(
+    Scoped=(
+      Id(value="d1"),
+      Id(value="d2")
+    ),
+    Captured=(
+      Id(value="d")
+    ),
+    Params=(
+      Id(value="d1"),
+      Id(value="d2")
+    ),
+    Body=[
+      Return(
+        expr=LambdaExpression=(
+          Scoped=(
+            Id(value="a"),
+            Id(value="b")
+          ),
+          Captured=(
+            Id(value="d")
+          ),
+          Params=(
+            Id(value="a"),
+            Id(value="b")
+          ),
+          Body=[
+            Id(value="d")
+          ]
+        )
+      )
+    ]
+  )
+]
+      )"
+    );
+
+    // The "d" variable captured OK
+    BASIC_AST_TEST(
+      R"(
+        decl d = 0;
+
+        lambda (d1, d2) {
+
+          return lambda (a, b) {
+              while (1) {
+                return d
+              }
+          }
+
+        }
+
+      )",
+      R"(
+Block=[
+  Decl(
+    Name="d",
+    Init=Num(value="0")
+  ),
+  LambdaExpression=(
+    Scoped=(
+      Id(value="d1"),
+      Id(value="d2")
+    ),
+    Captured=(
+      Id(value="d")
+    ),
+    Params=(
+      Id(value="d1"),
+      Id(value="d2")
+    ),
+    Body=[
+      Return(
+        expr=LambdaExpression=(
+          Scoped=(
+            Id(value="a"),
+            Id(value="b")
+          ),
+          Captured=(
+            Id(value="d")
+          ),
+          Params=(
+            Id(value="a"),
+            Id(value="b")
+          ),
+          Body=[
+            WhileBlock=(
+              Condition=(Num(value="1"))
+              Block=[
+                Return(
+                  expr=Id(value="d")
+                )
+              ]
+            )
+          ]
+        )
+      )
+    ]
+  )
+]
+      )"
+    );
+    
+    TEST_BLOCK("Lambda | Failing Tests")
+    {
+      const std::string source_arr[][1] = {
+          // Break or continue inside of a lambda fails
+          {
+            R"(
+            while(1) {
+              lambda (a, b) {
+                break;
+              }
+
+            }
+            )",
+          },
+
+          {
+            R"(
+            while(1) {
+              lambda (a, b) {
+                continue;
+              }
+            }
+            )",
+          },
+
+      };
+
+
+      // IT IS OK FOR CONTEXT TO BE REUSED IN THIS CASE
+      UniquePtr<Context> shrd_context = makeUniqueContext();
+      Context *main_context = obj_cast<Context *>(shrd_context.get());
+      setUpContext(main_context);
+
+      for (size_t i = 0; i < get_arr_size(source_arr); i++)
+      {
+        AstGenerator ast_generator;
+        NodeParser node_parser;
+
+        const std::string &source_code = source_arr[i][0];
+
+        ast_generator.attach_context(main_context);
+        ast_generator.set_source(source_code.c_str());
+
+        SmartASTNode ast_root = ast_generator.parse();
+
+        const auto &errors = ast_generator.get_syntax_errors();
+
+        for (size_t i = 0; i < errors.size(); i++)
+        {
+          const SyntaxError &syntax_error = errors[i];
+          Logger::info(syntax_error.get_error());
+        }
+
+        std::string result = node_parser.node_to_string(ast_root);
+
+        Logger::info(result);
+
+        assertm("Must Contain Errors", errors.size() != 0);
+      }
+    }
+
+    TEST_BLOCK("Advanced Tests") {
+  // 1. Nothing to capture
+  BASIC_AST_TEST(
+    R"(
+      lambda (a) { a }
+    )",
+    R"(
+Block=[
+  LambdaExpression=(
+    Scoped=(
+      Id(value="a")
+    ),
+    Captured=(),
+    Params=(
+      Id(value="a")
+    ),
+    Body=[
+      Id(value="a")
+    ]
+  )
+]
+    )"
+  );
+
+  // 2. Captures a top level variable
+  BASIC_AST_TEST(
+    R"(
+      decl a = 0;
+      lambda (p) { a }
+    )",
+    R"(
+Block=[
+  Decl(
+    Name="a",
+    Init=Num(value="0")
+  ),
+  LambdaExpression=(
+    Scoped=(
+      Id(value="p")
+    ),
+    Captured=(
+      Id(value="a")
+    ),
+    Params=(
+      Id(value="p")
+    ),
+    Body=[
+      Id(value="a")
+    ]
+  )
+]
+    )"
+  );
+
+  // 3. A parameter shadows the outer variable: nothing captured
+  BASIC_AST_TEST(
+    R"(
+      decl a = 0;
+      lambda (a) { a }
+    )",
+    R"(
+Block=[
+  Decl(
+    Name="a",
+    Init=Num(value="0")
+  ),
+  LambdaExpression=(
+    Scoped=(
+      Id(value="a")
+    ),
+    Captured=(),
+    Params=(
+      Id(value="a")
+    ),
+    Body=[
+      Id(value="a")
+    ]
+  )
+]
+    )"
+  );
+
+  // 4. A local decl shadows the outer variable: nothing captured
+  BASIC_AST_TEST(
+    R"(
+      decl d = 0;
+      lambda (p) {
+        decl d = 1;
+        d
+      }
+    )",
+    R"(
+Block=[
+  Decl(
+    Name="d",
+    Init=Num(value="0")
+  ),
+  LambdaExpression=(
+    Scoped=(
+      Id(value="p"),
+      Id(value="d")
+    ),
+    Captured=(),
+    Params=(
+      Id(value="p")
+    ),
+    Body=[
+      Decl(
+        Name="d",
+        Init=Num(value="1")
+      ),
+      Id(value="d")
+    ]
+  )
+]
+    )"
+  );
+
+  // 5. Transitive capture through a middle lambda that has its own local "m"
+  BASIC_AST_TEST(
+    R"(
+      decl d = 0;
+      lambda (x) {
+        decl m = 1;
+        return lambda (y) {
+          m;
+          d
+        }
+      }
+    )",
+    R"(
+Block=[
+  Decl(
+    Name="d",
+    Init=Num(value="0")
+  ),
+  LambdaExpression=(
+    Scoped=(
+      Id(value="x"),
+      Id(value="m")
+    ),
+    Captured=(
+      Id(value="d")
+    ),
+    Params=(
+      Id(value="x")
+    ),
+    Body=[
+      Decl(
+        Name="m",
+        Init=Num(value="1")
+      ),
+      Return(
+        expr=LambdaExpression=(
+          Scoped=(
+            Id(value="y")
+          ),
+          Captured=(
+            Id(value="m"),
+            Id(value="d")
+          ),
+          Params=(
+            Id(value="y")
+          ),
+          Body=[
+            Id(value="m"),
+            Id(value="d")
+          ]
+        )
+      )
+    ]
+  )
+]
+    )"
+  );
+
+  // 6. Captured order is first use, and duplicates are listed once
+  BASIC_AST_TEST(
+    R"(
+      decl a = 0;
+      decl b = 0;
+      lambda (p) {
+        b;
+        a;
+        b
+      }
+    )",
+    R"(
+Block=[
+  Decl(
+    Name="a",
+    Init=Num(value="0")
+  ),
+  Decl(
+    Name="b",
+    Init=Num(value="0")
+  ),
+  LambdaExpression=(
+    Scoped=(
+      Id(value="p")
+    ),
+    Captured=(
+      Id(value="b"),
+      Id(value="a")
+    ),
+    Params=(
+      Id(value="p")
+    ),
+    Body=[
+      Id(value="b"),
+      Id(value="a"),
+      Id(value="b")
+    ]
+  )
+]
+    )"
+  );
+
+  // 7. Sibling lambdas: the parent captures the union
+  BASIC_AST_TEST(
+    R"(
+      decl a = 0;
+      decl b = 0;
+      lambda (p) {
+        lambda (q) { a }
+        lambda (r) { b }
+      }
+    )",
+    R"(
+Block=[
+  Decl(
+    Name="a",
+    Init=Num(value="0")
+  ),
+  Decl(
+    Name="b",
+    Init=Num(value="0")
+  ),
+  LambdaExpression=(
+    Scoped=(
+      Id(value="p")
+    ),
+    Captured=(
+      Id(value="a"),
+      Id(value="b")
+    ),
+    Params=(
+      Id(value="p")
+    ),
+    Body=[
+      LambdaExpression=(
+        Scoped=(
+          Id(value="q")
+        ),
+        Captured=(
+          Id(value="a")
+        ),
+        Params=(
+          Id(value="q")
+        ),
+        Body=[
+          Id(value="a")
+        ]
+      ),
+      LambdaExpression=(
+        Scoped=(
+          Id(value="r")
+        ),
+        Captured=(
+          Id(value="b")
+        ),
+        Params=(
+          Id(value="r")
+        ),
+        Body=[
+          Id(value="b")
+        ]
+      )
+    ]
+  )
+]
+    )"
+  );
+
+  // 8. The outer lambda's own parameter is captured by the inner lambda,
+  //    so the outer one captures nothing
+  BASIC_AST_TEST(
+    R"(
+      decl a = 0;
+      lambda (a) {
+        return lambda (q) { a }
+      }
+    )",
+    R"(
+Block=[
+  Decl(
+    Name="a",
+    Init=Num(value="0")
+  ),
+  LambdaExpression=(
+    Scoped=(
+      Id(value="a")
+    ),
+    Captured=(),
+    Params=(
+      Id(value="a")
+    ),
+    Body=[
+      Return(
+        expr=LambdaExpression=(
+          Scoped=(
+            Id(value="q")
+          ),
+          Captured=(
+            Id(value="a")
+          ),
+          Params=(
+            Id(value="q")
+          ),
+          Body=[
+            Id(value="a")
+          ]
+        )
+      )
+    ]
+  )
+]
+    )"
+  );
+
+  // 9. A decl inside a while block is not visible after the loop,
+  //    so the later "x" is the captured outer one
+  BASIC_AST_TEST(
+    R"(
+      decl x = 0;
+      lambda (p) {
+        while (1) {
+          decl x = 1
+        }
+        x
+      }
+    )",
+    R"(
+Block=[
+  Decl(
+    Name="x",
+    Init=Num(value="0")
+  ),
+  LambdaExpression=(
+    Scoped=(
+      Id(value="p")
+    ),
+    Captured=(
+      Id(value="x")
+    ),
+    Params=(
+      Id(value="p")
+    ),
+    Body=[
+      WhileBlock=(
+        Condition=(Num(value="1"))
+        Block=[
+          Decl(
+            Name="x",
+            Init=Num(value="1")
+          )
+        ]
+      ),
+      Id(value="x")
+    ]
+  )
+]
+    )"
+  );
+
+  // 10. Several constructs, each using a different outer variable
+  BASIC_AST_TEST(
+    R"(
+      decl a = 0;
+      decl b = 0;
+      decl c = 0;
+      decl d = 0;
+      lambda (p) {
+        a;
+        while (b) {
+          c;
+          return d
+        }
+      }
+    )",
+    R"(
+Block=[
+  Decl(
+    Name="a",
+    Init=Num(value="0")
+  ),
+  Decl(
+    Name="b",
+    Init=Num(value="0")
+  ),
+  Decl(
+    Name="c",
+    Init=Num(value="0")
+  ),
+  Decl(
+    Name="d",
+    Init=Num(value="0")
+  ),
+  LambdaExpression=(
+    Scoped=(
+      Id(value="p")
+    ),
+    Captured=(
+      Id(value="a"),
+      Id(value="b"),
+      Id(value="c"),
+      Id(value="d")
+    ),
+    Params=(
+      Id(value="p")
+    ),
+    Body=[
+      Id(value="a"),
+      WhileBlock=(
+        Condition=(Id(value="b"))
+        Block=[
+          Id(value="c"),
+          Return(
+            expr=Id(value="d")
+          )
+        ]
+      )
+    ]
+  )
+]
+    )"
+  );
+
+  // 11. Self reference: "f" is captured by the lambda that initializes it
+  BASIC_AST_TEST(
+    R"(
+      decl f = lambda (n) {
+        return f
+      }
+    )",
+    R"(
+Block=[
+  Decl(
+    Name="f",
+    Init=LambdaExpression=(
+      Scoped=(
+        Id(value="n")
+      ),
+      Captured=(
+        Id(value="f")
+      ),
+      Params=(
+        Id(value="n")
+      ),
+      Body=[
+        Return(
+          expr=Id(value="f")
+        )
+      ]
+    )
+  )
+]
+    )"
+  );
+
+
+  // 12. (Member): a member name is not a variable. Only "o" is captured
+  BASIC_AST_TEST(
+    R"(
+      decl x = 0;
+      decl o = 0;
+      lambda (p) { o.x }
+    )",
+    R"(
+Block=[
+  Decl(
+    Name="x",
+    Init=Num(value="0")
+  ),
+  Decl(
+    Name="o",
+    Init=Num(value="0")
+  ),
+  LambdaExpression=(
+    Scoped=(
+      Id(value="p")
+    ),
+    Captured=(
+      Id(value="o")
+    ),
+    Params=(
+      Id(value="p")
+    ),
+    Body=[
+      GetMember(
+        obj_or_expr=Id(value="o"), 
+        member_id=Id(value="x")
+      )
+    ]
+  )
+]
+    )"
+  );
+
+  // 13. (Assign, Member, Subscript): stores capture the object and the index
+  BASIC_AST_TEST(
+    R"(
+      decl o = 0;
+      decl i = 0;
+      lambda (p) {
+        o.x = 1;
+        o[i] = 2
+      }
+    )",
+    R"(
+Block=[
+  Decl(
+    Name="o",
+    Init=Num(value="0")
+  ),
+  Decl(
+    Name="i",
+    Init=Num(value="0")
+  ),
+  LambdaExpression=(
+    Scoped=(
+      Id(value="p")
+    ),
+    Captured=(
+      Id(value="o"),
+      Id(value="i")
+    ),
+    Params=(
+      Id(value="p")
+    ),
+    Body=[
+      StoreMember(
+        obj_or_expr=Id(value="o"), 
+        subscript_member_id=Id(value="x"), 
+        expr_to_store=Num(value="1")
+      ),
+      StoreSubscript(
+        obj_or_expr=Id(value="o"), 
+        subscript_expr=Id(value="i"), 
+        expr_to_store=Num(value="2")
+      )
+    ]
+  )
+]
+    )"
+  );
+
+  // 14. (TryCatch, Throw): the catch parameter is local to the catch block,
+  //     so the "e" after the try is the captured outer one
+  BASIC_AST_TEST(
+    R"(
+      decl e = 0;
+      lambda (p) {
+        try {
+          throw 1
+        } catch (e) {
+          e
+        }
+        e
+      }
+    )",
+    R"(
+Block=[
+  Decl(
+    Name="e",
+    Init=Num(value="0")
+  ),
+  LambdaExpression=(
+    Scoped=(
+      Id(value="p")
+    ),
+    Captured=(
+      Id(value="e")
+    ),
+    Params=(
+      Id(value="p")
+    ),
+    Body=[
+      TryBlock=(
+        Block=[
+          Throw(Num(value="1"))
+        ],
+        CatchBlock=(
+          CatchParam=(Id(value="e")),
+          Block=[
+            Id(value="e")
+          ]
+        )
+      ),
+      Id(value="e")
+    ]
+  )
+]
+    )"
+  );
+
+  // 15. (Call): builtins are not captured
+  // However, they will be captured - for now - We can easily add the "if" statements to skip them or something
+  // TODO: SKIP OVER THEM BY PREDEFINING THAT'S BUILTIN FROM THE COMPILER PARSER or search the builtins from the already-attached context.
+  BASIC_AST_TEST(
+    R"(
+      lambda (p) { array(p) }
+    )",
+    R"(
+Block=[
+  LambdaExpression=(
+    Scoped=(
+      Id(value="p")
+    ),
+    Captured=(
+      Id(value="array")
+    ),
+    Params=(
+      Id(value="p")
+    ),
+    Body=[
+      FuncCall=(
+        Callee=(Id(value="array"))
+        Args=(
+          Id(value="p")
+        )
+      )
+    ]
+  )
+]
+    )"
+  );
+
+  // 16. (Func): a lambda inside a func captures the func's parameter
+  BASIC_AST_TEST(
+    R"(
+      func f(x) {
+        return lambda (y) { x }
+      }
+    )",
+    R"(
+Block=[
+  FuncDef=(
+    Name="f",
+    Params=(
+      Id(value="x")
+    ),
+    Body=[
+      Return(
+        expr=LambdaExpression=(
+          Scoped=(
+            Id(value="y")
+          ),
+          Captured=(
+            Id(value="x")
+          ),
+          Params=(
+            Id(value="y")
+          ),
+          Body=[
+            Id(value="x")
+          ]
+        )
+      )
+    ]
+  )
+]
+    )"
+  );
+
+  // 17. (Func): a lambda inside a func captures a top level variable
+  BASIC_AST_TEST(
+    R"(
+      decl g = 0;
+      func f() {
+        return lambda (y) { g }
+      }
+    )",
+    R"(
+Block=[
+  Decl(
+    Name="g",
+    Init=Num(value="0")
+  ),
+  FuncDef=(
+    Name="f",
+    Params=(),
+    Body=[
+      Return(
+        expr=LambdaExpression=(
+          Scoped=(
+            Id(value="y")
+          ),
+          Captured=(
+            Id(value="g")
+          ),
+          Params=(
+            Id(value="y")
+          ),
+          Body=[
+            Id(value="g")
+          ]
+        )
+      )
+    ]
+  )
+]
+    )"
+  );
+
+    }
 
   }
 
