@@ -10,7 +10,7 @@ unlet! b:current_syntax
 " then add what Decl has and JavaScript doesn't
 syntax keyword declStorage decl
 syntax keyword declFunc func
-syntax keyword declBuiltin array namespace sys hash_table
+syntax keyword declBuiltin array namespace sys hash_table lambda
 
 highlight default link declStorage StorageClass
 highlight default link declFunc Keyword
