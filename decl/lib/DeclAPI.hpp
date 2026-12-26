@@ -3548,6 +3548,19 @@ namespace DeclAPI {
 
                 break;
             }
+            case ValueType::Lambda: {
+                ObjLambda* obj_lambda = obj_cast<ObjLambda*>(value.obj.get_ptr());
+
+                O << '<';
+
+                O << "lambda at ";
+
+                O << obj_lambda;
+
+                O << '>';
+
+                break;
+            }
             case ValueType::Null: {
                 O << "null";
                 break;

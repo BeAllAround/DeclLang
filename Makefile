@@ -81,7 +81,7 @@ check_leak:
 
 
 _decl:
-	g++ decl.cpp -o decl.out -I ~/Project -I./ -Wunreachable-code -Wold-style-cast -Wall -Wextra --std=c++11 -O3 && ./decl.out program.decl
+	g++ decl.cpp -o decl.out -I ~/Project -I./ -Wunreachable-code -Wold-style-cast -Wall -Wextra --std=c++11 -O3 && valgrind -s ./decl.out program.decl
 
 
 _main_self_reference_leak_valgrind:

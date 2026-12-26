@@ -5273,6 +5273,44 @@ TEST_BLOCK("Order of Evaluation | Calls, Members, Subscripts, Stores") {
 
 TEST_BLOCK("Lambda | VM") {
 
+  // Immediately invoked lambda function expression OK
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl c = 1
+
+    ;(lambda() {
+      c = 2
+    })()
+  )", makeNull(), compareValues);
+
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl c = 1
+
+    ;(lambda() {
+      c = 2
+      return c
+    })()
+  )", makeNumber(2), compareValues);
+
+  // NOTE: stack_machine empty as it pops the lambda expression.
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl c = 1
+
+    ;(lambda() {
+      c = 2
+      return c
+    })
+  )", makeNull(), [](const Value&, const Value&) { return true; });
+
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl c = 1
+
+    lambda() {
+      c = 2
+      return c
+    }
+  )", makeNull(), [](const Value&, const Value&) { return true; });
+
+
   // 1. captures a top level variable and uses its own parameters
   TEST_DECL_PROGRAM_AND_COMPARE(R"(
     decl d = 1

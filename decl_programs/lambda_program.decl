@@ -1,0 +1,36 @@
+
+
+
+decl funcs = array()
+
+decl i = 0
+
+while( i < 10 ) {
+
+  i = i + 1
+
+  funcs.push(
+    lambda(a, b) {
+      return a + b + i
+    }
+  )
+}
+
+
+sys.stdout(funcs)
+
+i = 0
+
+while(i < funcs.size()) {
+
+  sys.stdout(funcs[i](1, 1))
+
+  i = i + 1
+}
+
+
+;(lambda () {
+
+  sys.stdout("Invoked")
+
+})();
