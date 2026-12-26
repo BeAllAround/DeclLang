@@ -5986,6 +5986,35 @@ TEST_BLOCK("Lambdas | Circular") {
   )", makeNumber(3), compareValues);
 
 
+  TEST_DECL_CIRCULAR_PROGRAM_AND_COMPARE(R"(
+
+func create_class(i) {
+  decl _class = namespace()
+
+  _class.i = i
+  
+  _class.set_i = lambda(i) {
+    _class.i = i
+  }
+
+  _class.get_i = lambda() {
+    return _class.i
+  }
+  
+  return _class
+}
+
+
+decl my_instance = create_class(2)
+
+decl n = my_instance.get_i()
+
+my_instance.set_i(10)
+
+array(n, my_instance.get_i())
+  )", make_arr({ num(2), num(10) }), compareValues);
+
+
   // 7. the same lambda is usable again after a throw went through it
   TEST_DECL_CIRCULAR_PROGRAM_AND_COMPARE(R"(
     decl h = array(0)

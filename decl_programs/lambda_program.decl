@@ -23,14 +23,39 @@ i = 0
 
 while(i < funcs.size()) {
 
-  sys.stdout(funcs[i](1, 1))
+  sys.stdout(funcs[i](i, 1))
 
   i = i + 1
 }
 
+// OK
+// ;(lambda () {
+//   sys.stdout("Invoked")
+// })();
 
-;(lambda () {
 
-  sys.stdout("Invoked")
+func create_class(i) {
+  decl _class = namespace()
 
-})();
+  _class.i = i
+
+  _class.set_i = lambda(i) {
+    _class.i = i
+  }
+
+  _class.get_i = lambda() {
+    return _class.i
+  }
+
+  return _class
+}
+
+
+decl my_instance = create_class(1)
+
+my_instance.invoke_i()
+
+my_instance.set_i(10)
+
+my_instance.invoke_i()
+
