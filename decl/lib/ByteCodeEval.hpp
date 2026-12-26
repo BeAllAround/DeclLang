@@ -2506,6 +2506,7 @@ namespace ByteCodeEval {
     void load_var(size_t sym_ref, const LexAnalysis::Token& token)
     {
         /*
+        // Walking up the levels
         {
             let a;
             {

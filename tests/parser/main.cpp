@@ -4710,10 +4710,6 @@ Block=[
     Init=Num(value="0")
   ),
   LambdaExpression=(
-    Scoped=(
-      Id(value="d1"),
-      Id(value="d2")
-    ),
     Captured=(
       Id(value="d")
     ),
@@ -4724,10 +4720,6 @@ Block=[
     Body=[
       Return(
         expr=LambdaExpression=(
-          Scoped=(
-            Id(value="a"),
-            Id(value="b")
-          ),
           Captured=(
             Id(value="d")
           ),
@@ -4769,10 +4761,6 @@ Block=[
     Init=Num(value="0")
   ),
   LambdaExpression=(
-    Scoped=(
-      Id(value="d1"),
-      Id(value="d2")
-    ),
     Captured=(
       Id(value="d")
     ),
@@ -4783,10 +4771,6 @@ Block=[
     Body=[
       Return(
         expr=LambdaExpression=(
-          Scoped=(
-            Id(value="a"),
-            Id(value="b")
-          ),
           Captured=(
             Id(value="d")
           ),
@@ -4882,9 +4866,6 @@ Block=[
     R"(
 Block=[
   LambdaExpression=(
-    Scoped=(
-      Id(value="a")
-    ),
     Captured=(),
     Params=(
       Id(value="a")
@@ -4910,9 +4891,6 @@ Block=[
     Init=Num(value="0")
   ),
   LambdaExpression=(
-    Scoped=(
-      Id(value="p")
-    ),
     Captured=(
       Id(value="a")
     ),
@@ -4940,9 +4918,6 @@ Block=[
     Init=Num(value="0")
   ),
   LambdaExpression=(
-    Scoped=(
-      Id(value="a")
-    ),
     Captured=(),
     Params=(
       Id(value="a")
@@ -4971,10 +4946,6 @@ Block=[
     Init=Num(value="0")
   ),
   LambdaExpression=(
-    Scoped=(
-      Id(value="p"),
-      Id(value="d")
-    ),
     Captured=(),
     Params=(
       Id(value="p")
@@ -5010,10 +4981,6 @@ Block=[
     Init=Num(value="0")
   ),
   LambdaExpression=(
-    Scoped=(
-      Id(value="x"),
-      Id(value="m")
-    ),
     Captured=(
       Id(value="d")
     ),
@@ -5027,9 +4994,6 @@ Block=[
       ),
       Return(
         expr=LambdaExpression=(
-          Scoped=(
-            Id(value="y")
-          ),
           Captured=(
             Id(value="m"),
             Id(value="d")
@@ -5071,9 +5035,6 @@ Block=[
     Init=Num(value="0")
   ),
   LambdaExpression=(
-    Scoped=(
-      Id(value="p")
-    ),
     Captured=(
       Id(value="b"),
       Id(value="a")
@@ -5112,9 +5073,6 @@ Block=[
     Init=Num(value="0")
   ),
   LambdaExpression=(
-    Scoped=(
-      Id(value="p")
-    ),
     Captured=(
       Id(value="a"),
       Id(value="b")
@@ -5124,9 +5082,6 @@ Block=[
     ),
     Body=[
       LambdaExpression=(
-        Scoped=(
-          Id(value="q")
-        ),
         Captured=(
           Id(value="a")
         ),
@@ -5138,9 +5093,6 @@ Block=[
         ]
       ),
       LambdaExpression=(
-        Scoped=(
-          Id(value="r")
-        ),
         Captured=(
           Id(value="b")
         ),
@@ -5173,9 +5125,6 @@ Block=[
     Init=Num(value="0")
   ),
   LambdaExpression=(
-    Scoped=(
-      Id(value="a")
-    ),
     Captured=(),
     Params=(
       Id(value="a")
@@ -5183,9 +5132,6 @@ Block=[
     Body=[
       Return(
         expr=LambdaExpression=(
-          Scoped=(
-            Id(value="q")
-          ),
           Captured=(
             Id(value="a")
           ),
@@ -5222,9 +5168,6 @@ Block=[
     Init=Num(value="0")
   ),
   LambdaExpression=(
-    Scoped=(
-      Id(value="p")
-    ),
     Captured=(
       Id(value="x")
     ),
@@ -5282,9 +5225,6 @@ Block=[
     Init=Num(value="0")
   ),
   LambdaExpression=(
-    Scoped=(
-      Id(value="p")
-    ),
     Captured=(
       Id(value="a"),
       Id(value="b"),
@@ -5323,9 +5263,6 @@ Block=[
   Decl(
     Name="f",
     Init=LambdaExpression=(
-      Scoped=(
-        Id(value="n")
-      ),
       Captured=(
         Id(value="f")
       ),
@@ -5362,9 +5299,6 @@ Block=[
     Init=Num(value="0")
   ),
   LambdaExpression=(
-    Scoped=(
-      Id(value="p")
-    ),
     Captured=(
       Id(value="o")
     ),
@@ -5403,9 +5337,6 @@ Block=[
     Init=Num(value="0")
   ),
   LambdaExpression=(
-    Scoped=(
-      Id(value="p")
-    ),
     Captured=(
       Id(value="o"),
       Id(value="i")
@@ -5451,9 +5382,6 @@ Block=[
     Init=Num(value="0")
   ),
   LambdaExpression=(
-    Scoped=(
-      Id(value="p")
-    ),
     Captured=(
       Id(value="e")
     ),
@@ -5480,8 +5408,6 @@ Block=[
   );
 
   // 15. (Call): builtins are not captured
-  // However, they will be captured - for now - We can easily add the "if" statements to skip them or something
-  // TODO: SKIP OVER THEM BY PREDEFINING THAT'S BUILTIN FROM THE COMPILER PARSER or search the builtins from the already-attached context.
   BASIC_AST_TEST(
     R"(
       lambda (p) { array(p) }
@@ -5489,12 +5415,7 @@ Block=[
     R"(
 Block=[
   LambdaExpression=(
-    Scoped=(
-      Id(value="p")
-    ),
-    Captured=(
-      Id(value="array")
-    ),
+    Captured=(),
     Params=(
       Id(value="p")
     ),
@@ -5528,9 +5449,6 @@ Block=[
     Body=[
       Return(
         expr=LambdaExpression=(
-          Scoped=(
-            Id(value="y")
-          ),
           Captured=(
             Id(value="x")
           ),
@@ -5568,9 +5486,6 @@ Block=[
     Body=[
       Return(
         expr=LambdaExpression=(
-          Scoped=(
-            Id(value="y")
-          ),
           Captured=(
             Id(value="g")
           ),
@@ -5601,10 +5516,6 @@ Block=[
     R"(
 Block=[
   LambdaExpression=(
-    Scoped=(
-      Id(value="a"),
-      Id(value="b")
-    ),
     Captured=(),
     Params=(
       Id(value="a"),
@@ -5612,10 +5523,6 @@ Block=[
     ),
     Body=[
       LambdaExpression=(
-        Scoped=(
-          Id(value="b"),
-          Id(value="d")
-        ),
         Captured=(),
         Params=(
           Id(value="b"),
@@ -5658,9 +5565,6 @@ Block=[
   Decl(
     Name="safe",
     Init=LambdaExpression=(
-      Scoped=(
-        Id(value="f")
-      ),
       Captured=(),
       Params=(
         Id(value="f")
@@ -5711,12 +5615,7 @@ Block=[
   Decl(
     Name="safe",
     Init=LambdaExpression=(
-      Scoped=(
-        Id(value="f")
-      ),
-      Captured=(
-        Id(value="e")
-      ),
+      Captured=(),
       Params=(
         Id(value="f")
       ),
@@ -5734,7 +5633,6 @@ Block=[
             CatchParam=(Id(value="e")),
             Block=[
               LambdaExpression=(
-                Scoped=(),
                 Captured=(
                   Id(value="e")
                 ),

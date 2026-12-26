@@ -3063,13 +3063,10 @@ TEST_BLOCK("Throw / Unwind") {
     decl safe = lambda(f) {
       try {
         return f()
-      } catch (eee) {
-
-        // arr.push(e)
-
+      } catch (e) {
         arr.push(
           lambda() {
-            return eee
+            return e
         })
 
       }
@@ -3081,11 +3078,8 @@ TEST_BLOCK("Throw / Unwind") {
 
     safe(bad)
 
-    arr
-    // arr[0]()
-  )", make_arr({num(1), num(2), num(1), num(2)}), compareValues);
-
-  return 0;
+    arr[0]()
+  )", makeNumber(2), compareValues);
 
   // 22. a try that does not throw skips its catch and keeps the function going
   TEST_DECL_PROGRAM_AND_COMPARE(R"(
