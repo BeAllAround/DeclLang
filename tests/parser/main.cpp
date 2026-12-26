@@ -5640,6 +5640,120 @@ Block=[
     )"
   );
 
+  // Catch Block Edge Case - Making sure that the catch parameter is not captured.
+  BASIC_AST_TEST(
+    R"(
+
+      decl safe = lambda(f) {
+        try {
+          return f()
+        } catch (e) {
+          return e
+        }
+      }
+
+    )",
+    R"(
+Block=[
+  Decl(
+    Name="safe",
+    Init=LambdaExpression=(
+      Scoped=(
+        Id(value="f")
+      ),
+      Captured=(),
+      Params=(
+        Id(value="f")
+      ),
+      Body=[
+        TryBlock=(
+          Block=[
+            Return(
+              expr=FuncCall=(
+                Callee=(Id(value="f"))
+                Args=()
+              )
+            )
+          ],
+          CatchBlock=(
+            CatchParam=(Id(value="e")),
+            Block=[
+              Return(
+                expr=Id(value="e")
+              )
+            ]
+          )
+        )
+      ]
+    )
+  )
+]
+    )"
+  );
+
+  // Catch block Edge Case - the Catch Parameter must still be captured
+    BASIC_AST_TEST(
+    R"(
+
+      decl safe = lambda(f) {
+        try {
+          return f()
+        } catch (e) {
+          lambda() {
+            e
+          }
+        }
+      }
+
+    )",
+    R"(
+Block=[
+  Decl(
+    Name="safe",
+    Init=LambdaExpression=(
+      Scoped=(
+        Id(value="f")
+      ),
+      Captured=(
+        Id(value="e")
+      ),
+      Params=(
+        Id(value="f")
+      ),
+      Body=[
+        TryBlock=(
+          Block=[
+            Return(
+              expr=FuncCall=(
+                Callee=(Id(value="f"))
+                Args=()
+              )
+            )
+          ],
+          CatchBlock=(
+            CatchParam=(Id(value="e")),
+            Block=[
+              LambdaExpression=(
+                Scoped=(),
+                Captured=(
+                  Id(value="e")
+                ),
+                Params=(),
+                Body=[
+                  Id(value="e")
+                ]
+              )
+            ]
+          )
+        )
+      ]
+    )
+  )
+]
+    )"
+  );
+
+
     }
 
   }

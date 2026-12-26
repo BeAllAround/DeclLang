@@ -2709,13 +2709,28 @@ namespace AstParser {
           if (open_cond.get_type() == TokenType::SYM_OPEN_P)
           {
             lexer.eat_peekable(open_cond);
-            SmartASTNode expression_node = expression(); // FIXME: Just NodeId
 
-            if(expression_node.get()->node_type != NodeType::CONST_ID) {
-              error_queue.push_back(SyntaxError("Expected an identifier to a catch parameter"));
+            Lexer::Peekable param_name = lexer.peek_token(TokenGroup::IDENF);
+
+            if(param_name.get_type() != TokenType::CONST_IDENF) {
+              lexer.eat_peekable(param_name);
+
+              error_queue.push_back(
+                SyntaxError(
+                  "Expected Identifer for the catch block at"
+                )
+              );
+            } else {
+
+
+              lexer.eat_peekable(param_name);
+
+              SmartASTNode param_id = make_node_id(param_name.token);
+
+              raw_node_catch->set_catch_param_id(std::move(param_id));
             }
 
-            raw_node_catch->set_catch_param_id(std::move(expression_node));
+
 
             Lexer::Peekable close_cond = lexer.peek_token(TokenGroup::SYMBOL);
 
@@ -4099,42 +4114,7 @@ namespace AstParser {
           context->insert_if_not_and_get_symbol_offset(id_string)
         );
 
-        {
-
-          assert(block_stack.size() != 0); // Will never be zero thanks to BlockType::TOP_LEVEL
-
-          NodeLambdaExpression* node_lambda = nullptr;
-
-          // Find the first lambda defined
-          for(size_t i = block_stack.size(); i > 0; i--) {
-              BlockFrame& block_frame = block_stack[i - 1];
-              // The first parent lambda found wins!
-              if(block_frame.block_type == BlockType::LAMBDA) {
-                assert(block_frame.node != nullptr);
-                node_lambda = node_cast<NodeLambdaExpression*>(block_frame.node);
-                break;
-              }
-          }
-
-          // Lambda Block Found!
-          if(node_lambda != nullptr) {
-
-            // Since node_id must be moved - create/copy another NodeId for the lambda capture
-            SmartASTNode l_node_id = copy_node_id(node_id);
-
-            NodeId* l_raw_node_id = node_cast<NodeId*>(l_node_id.get());
-
-            if(
-               !node_lambda->is_scoped(l_raw_node_id->symbol_ref) && 
-               !node_lambda->is_captured(l_raw_node_id->symbol_ref) // Prevent Duplicates and DO NOT CAPTURE THE SCOPED VARIABLE
-            ) {
-              node_lambda->add_captured(std::move(l_node_id));
-            }
-
-          }
-
-        }
-
+        lambda_add_captured_id(node_id);
 
         /*
         if(p_token.get_val() == "while") {
@@ -4506,6 +4486,80 @@ namespace AstParser {
       );
 
       return node_id;
+
+    }
+
+    void lambda_add_captured_id(const SmartASTNode& node_id) {
+          assert(block_stack.size() != 0); // Will never be zero thanks to BlockType::TOP_LEVEL
+
+          NodeLambdaExpression* node_lambda = nullptr;
+
+          // Find the first lambda defined
+          for(size_t i = block_stack.size(); i > 0; i--) {
+              BlockFrame& block_frame = block_stack[i - 1];
+              // The first parent lambda found wins!
+              if(block_frame.block_type == BlockType::LAMBDA) {
+                assert(block_frame.node != nullptr);
+                node_lambda = node_cast<NodeLambdaExpression*>(block_frame.node);
+                break;
+              }
+              // Hard stop
+              else if(block_frame.block_type == BlockType::CATCH) {
+                break;
+              }
+          }
+
+          // Lambda Block Found!
+          if(node_lambda != nullptr) {
+
+            // Since node_id must be moved - create/copy another NodeId for the lambda capture
+            SmartASTNode l_node_id = copy_node_id(node_id);
+
+            NodeId* l_raw_node_id = node_cast<NodeId*>(l_node_id.get());
+
+            if(
+               !node_lambda->is_scoped(l_raw_node_id->symbol_ref) && 
+               !node_lambda->is_captured(l_raw_node_id->symbol_ref) // Prevent Duplicates and DO NOT CAPTURE THE SCOPED VARIABLE
+            ) {
+              node_lambda->add_captured(std::move(l_node_id));
+            }
+
+          }
+
+    }
+
+    void lambda_add_scoped_id(const SmartASTNode& node_id) {
+          assert(block_stack.size() != 0); // Will never be zero thanks to BlockType::TOP_LEVEL
+
+          NodeLambdaExpression* node_lambda = nullptr;
+
+          // Find the first lambda defined
+          for(size_t i = block_stack.size(); i > 0; i--) {
+              BlockFrame& block_frame = block_stack[i - 1];
+              // The first parent lambda found wins!
+              if(block_frame.block_type == BlockType::LAMBDA) {
+                assert(block_frame.node != nullptr);
+                node_lambda = node_cast<NodeLambdaExpression*>(block_frame.node);
+                break;
+              }
+          }
+
+          // Lambda Block Found!
+          if(node_lambda != nullptr) {
+
+            // Since node_id must be moved - create/copy another NodeId for the lambda capture
+            SmartASTNode l_node_id = copy_node_id(node_id);
+
+            NodeId* l_raw_node_id = node_cast<NodeId*>(l_node_id.get());
+
+            if(
+               !node_lambda->is_scoped(l_raw_node_id->symbol_ref) && 
+               !node_lambda->is_captured(l_raw_node_id->symbol_ref) // Prevent Duplicates and DO NOT CAPTURE THE SCOPED VARIABLE
+            ) {
+              node_lambda->add_scoped(std::move(l_node_id));
+            }
+
+          }
 
     }
 

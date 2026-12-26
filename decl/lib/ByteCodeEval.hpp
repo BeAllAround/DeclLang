@@ -1950,7 +1950,7 @@ namespace ByteCodeEval {
                     // NOTE: Throwing "NOT DEFINED" at runtime. However, we are looking to move the variable lookup to happen during the static compilation stage (at compile-time).
                     if(!var_found) {
                         // TODO: Use node_id to construct this message
-                        std::string message = "Variable Not defined at " + node_id->token.get_loc();
+                        std::string message = node_id->token.get_val() + " Variable Not defined at " + node_id->token.get_loc();
                         std::cout << message << std::endl;
                         throw RuntimeException(
                             std::move(message)
@@ -2503,7 +2503,7 @@ namespace ByteCodeEval {
 
     }
 
-    void load_var(size_t sym_ref, const LexAnalysis::Token token)
+    void load_var(size_t sym_ref, const LexAnalysis::Token& token)
     {
         /*
         {
@@ -2544,7 +2544,7 @@ namespace ByteCodeEval {
         if (!var_found)
         {
             // TODO: Use node_id to construct this message
-            std::string message = "Variable Not defined at " + token.get_loc();
+            std::string message = token.get_val() + " Variable Not defined at " + token.get_loc();
             std::cout << message << std::endl;
             throw RuntimeException(
                 std::move(message));

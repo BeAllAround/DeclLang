@@ -2569,6 +2569,657 @@ TEST_BLOCK("Jumps out of try / loops") {
 
 }
 
+TEST_BLOCK("Throw / Unwind") {
+
+  // 1. throw and catch in the same frame; code after the throw never runs
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl log = array()
+
+    try {
+      log.push(1)
+      throw 5
+      log.push(2)
+    } catch (e) {
+      log.push(e)
+    }
+
+    log.push(3)
+    log
+  )", make_arr({num(1), num(5), num(3)}), compareValues);
+
+  // 2. thrown from a function, caught by the caller
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    func thrower() {
+      throw "boom"
+    }
+
+    decl r = 0
+
+    try {
+      thrower()
+    } catch (e) {
+      r = e
+    }
+
+    r
+  )", make_str("boom"), compareValues);
+
+  // 3. three frames deep; nothing after the call runs in any frame
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl log = array()
+
+    func c() {
+      log.push("c")
+      throw 7
+      log.push("c2")
+    }
+
+    func b() {
+      log.push("b")
+      c()
+      log.push("b2")
+    }
+
+    func a() {
+      log.push("a")
+      b()
+      log.push("a2")
+    }
+
+    decl r = 0
+
+    try {
+      a()
+    } catch (e) {
+      r = e
+    }
+
+    log.push("done")
+    array(r, log)
+  )", make_arr({num(7), make_arr({make_str("a"), make_str("b"), make_str("c"), make_str("done")})}), compareValues);
+
+  // 4. the middle function catches; the outer try is never reached and the middle function keeps running
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    func c() {
+      throw 1
+    }
+
+    func b() {
+      decl r = 0
+
+      try {
+        c()
+      } catch (e) {
+        r = e + 10
+      }
+
+      return r + 100
+    }
+
+    func a() {
+      decl r = 0
+
+      try {
+        r = b()
+      } catch (e) {
+        r = 999
+      }
+
+      return r
+    }
+
+    a()
+  )", makeNumber(111), compareValues);
+
+  // 5. a try at every depth: the nearest one wins
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl log = array()
+
+    func d3() {
+      try {
+        throw 3
+      } catch (e) {
+        log.push(e)
+      }
+    }
+
+    func d2() {
+      try {
+        d3()
+        log.push("d2")
+      } catch (e) {
+        log.push(e + 20)
+      }
+    }
+
+    func d1() {
+      try {
+        d2()
+      } catch (e) {
+        log.push(e + 10)
+      }
+    }
+
+    d1()
+    log
+  )", make_arr({num(3), make_str("d2")}), compareValues);
+
+  // 6. the same, but the innermost function has no try: the next one up catches
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl log = array()
+
+    func d3() {
+      throw 3
+    }
+
+    func d2() {
+      try {
+        d3()
+        log.push("d2")
+      } catch (e) {
+        log.push(e + 20)
+      }
+      log.push("d2 after")
+    }
+
+    func d1() {
+      try {
+        d2()
+        log.push("d1")
+      } catch (e) {
+        log.push(e + 10)
+      }
+    }
+
+    d1()
+    log
+  )", make_arr({num(23), make_str("d2 after"), make_str("d1")}), compareValues);
+
+  // 7. a catch rethrows a changed value to an outer function
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    func inner() {
+      throw 1
+    }
+
+    func mid() {
+      try {
+        inner()
+      } catch (e) {
+        throw e + 1
+      }
+    }
+
+    decl r = 0
+
+    try {
+      mid()
+    } catch (e) {
+      r = e
+    }
+
+    r
+  )", makeNumber(2), compareValues);
+
+  // 8. a throw from a catch is caught by the enclosing try in the same frame
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl log = array()
+
+    try {
+      try {
+        throw 1
+      } catch (e) {
+        log.push(e)
+        throw 2
+      }
+      log.push("unreached")
+    } catch (f) {
+      log.push(f)
+    }
+
+    log.push("after")
+    log
+  )", make_arr({num(1), num(2), make_str("after")}), compareValues);
+
+  // 9. a try inside a catch
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl r = 0
+
+    try {
+      throw 1
+    } catch (e) {
+      try {
+        throw e + 1
+      } catch (f) {
+        r = f + 10
+      }
+    }
+
+    r
+  )", makeNumber(12), compareValues);
+
+  // 10. return from inside try and catch; the functions stay usable afterwards
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    func f() {
+      try {
+        return 1
+      } catch (e) {
+        return 2
+      }
+      return 3
+    }
+
+    func g() {
+      try {
+        throw 0
+      } catch (e) {
+        return 5
+      }
+      return 6
+    }
+
+    func h() {
+      try {
+        try {
+          throw 0
+        } catch (e) {
+          return 7
+        }
+      } catch (e) {
+        return 8
+      }
+    }
+
+    array(f(), g(), h(), f(), g(), h())
+  )", make_arr({num(1), num(5), num(7), num(1), num(5), num(7)}), compareValues);
+
+  // 11. break out of a try, from inside an if
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl log = array()
+    decl i = 0
+
+    while (i < 10) {
+      try {
+        if (i == 3) {
+          break
+        }
+        log.push(i)
+      } catch (e) {
+        log.push("x")
+      }
+      i = i + 1
+    }
+
+    log.push(i)
+    log
+  )", make_arr({num(0), num(1), num(2), num(3)}), compareValues);
+
+  // 12. continue out of a try and out of a catch
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl log = array()
+    decl i = 0
+
+    while (i < 6) {
+      i = i + 1
+      try {
+        if (i == 2) {
+          continue
+        }
+        if (i == 4) {
+          throw i
+        }
+        log.push(i)
+      } catch (e) {
+        if (e == 4) {
+          continue
+        }
+        log.push(100)
+      }
+      log.push(i * 10)
+    }
+
+    log
+  )", make_arr({num(1), num(10), num(3), num(30), num(5), num(50), num(6), num(60)}), compareValues);
+
+  // 13. a try per iteration, some iterations throw mid-expression
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl t = lambda(n) {
+      if (n == 2) {
+        throw 200
+      }
+      if (n == 5) {
+        throw 500
+      }
+      return n
+    }
+
+    decl i = 0
+    decl sum = 0
+    decl caught = array()
+
+    while (i < 8) {
+      try {
+        sum = sum + t(i)
+      } catch (e) {
+        caught.push(e)
+      }
+      i = i + 1
+    }
+
+    array(sum, caught)
+  )", make_arr({num(21), make_arr({num(200), num(500)})}), compareValues);
+
+  // 14. a throw inside a while inside a function; the function is reusable afterwards
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    func scan(limit, bad) {
+      decl i = 0
+      while (i < limit) {
+        if (i == bad) {
+          throw i
+        }
+        i = i + 1
+      }
+      return i
+    }
+
+    decl r = array()
+
+    try {
+      scan(10, 4)
+    } catch (e) {
+      r.push(e)
+    }
+
+    r.push(scan(3, 9))
+
+    try {
+      scan(5, 0)
+    } catch (e) {
+      r.push(e)
+    }
+
+    r.push(scan(2, 9))
+    r
+  )", make_arr({num(4), num(3), num(0), num(2)}), compareValues);
+
+  // 15. temporaries on the stack: nested arithmetic, call arguments and a ternary
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl log = array()
+
+    decl t = lambda(v) {
+      log.push(v)
+      return v
+    }
+
+    func boom() {
+      throw "x"
+    }
+
+    decl r = array()
+
+    try {
+      r.push(1 + (2 * (t(3) + boom())))
+    } catch (e) {
+      r.push(e)
+    }
+
+    try {
+      r.push(array(t(1), t(2), boom(), t(4)))
+    } catch (e) {
+      r.push(e)
+    }
+
+    try {
+      r.push(t(1) ? boom() : 9)
+    } catch (e) {
+      r.push(e)
+    }
+
+    array(r, log)
+  )", make_arr({make_arr({make_str("x"), make_str("x"), make_str("x")}), make_arr({num(3), num(1), num(2), num(1)})}), compareValues);
+
+  // 16. a thrown array is the same array in the catch
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl payload = array(1)
+
+    try {
+      throw payload
+    } catch (e) {
+      e.push(2)
+    }
+
+    payload
+  )", make_arr({num(1), num(2)}), compareValues);
+
+  // 17. the catch parameter shadows an outer variable and does not leak out
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl e = 100
+    decl r = array()
+
+    try {
+      throw 1
+    } catch (e) {
+      e = 5
+      r.push(e)
+    }
+
+    r.push(e)
+    r
+  )", make_arr({num(5), num(100)}), compareValues);
+
+  // 18. a throw through two lambdas; state written before the throw stays
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl log = array()
+
+    decl inner = lambda(v) {
+      log.push(v)
+      throw v + 1
+    }
+
+    decl outer = lambda(v) {
+      log.push(v)
+      inner(v + 1)
+      log.push("unreached")
+    }
+
+    decl r = 0
+
+    try {
+      outer(1)
+    } catch (e) {
+      r = e
+    }
+
+    array(r, log)
+  )", make_arr({num(3), make_arr({num(1), num(2)})}), compareValues);
+
+  // 19. a lambda that catches what the lambda it was given throws
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl safe = lambda(f) {
+      try {
+        return f()
+      } catch (e) {
+        return e
+      }
+    }
+
+    decl ok = lambda() {
+      return 1
+    }
+
+    decl bad = lambda() {
+      throw 2
+    }
+
+
+    array(safe(ok), safe(bad), safe(ok), safe(bad))
+  )", make_arr({num(1), num(2), num(1), num(2)}), compareValues);
+
+
+
+  // The Lambda must still capture the catch block parameter
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl arr = array()
+
+    decl safe = lambda(f) {
+      try {
+        return f()
+      } catch (eee) {
+
+        // arr.push(e)
+
+        arr.push(
+          lambda() {
+            return eee
+        })
+
+      }
+    }
+
+    decl bad = lambda() {
+      throw 2
+    }
+
+    safe(bad)
+
+    arr
+    // arr[0]()
+  )", make_arr({num(1), num(2), num(1), num(2)}), compareValues);
+
+  return 0;
+
+  // 22. a try that does not throw skips its catch and keeps the function going
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl log = array()
+
+    func f(x) {
+      try {
+        log.push(x)
+      } catch (e) {
+        log.push("c")
+      }
+      return x + 1
+    }
+
+    array(f(1), f(2), log)
+  )", make_arr({num(2), num(3), make_arr({num(1), num(2)})}), compareValues);
+
+  // 23. break inside a try in the inner loop only leaves the inner loop
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl log = array()
+    decl i = 0
+
+    while (i < 3) {
+      decl j = 0
+      while (j < 3) {
+        try {
+          if (j == 1) {
+            break
+          }
+          log.push(i * 10 + j)
+        } catch (e) {
+          log.push("x")
+        }
+        j = j + 1
+      }
+      i = i + 1
+    }
+
+    log
+  )", make_arr({num(0), num(10), num(20)}), compareValues);
+
+  // 24. a throw from an if inside a while inside a try; later loops still work
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl i = 0
+    decl log = array()
+
+    try {
+      while (i < 5) {
+        if (i == 2) {
+          throw i
+        }
+        log.push(i)
+        i = i + 1
+      }
+    } catch (e) {
+      log.push("c")
+    }
+
+    log.push("after")
+
+    while (i < 4) {
+      log.push(i)
+      i = i + 1
+    }
+
+    array(log, i)
+  )", make_arr({make_arr({num(0), num(1), make_str("c"), make_str("after"), num(2), num(3)}), num(4)}), compareValues);
+
+  // 25. a thousand throws and catches in a loop (scope and frame leaks show up here)
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    func boom(n) {
+      throw n
+    }
+
+    decl count = 0
+    decl i = 0
+
+    while (i < 1000) {
+      try {
+        boom(i)
+      } catch (e) {
+        count = count + e
+      }
+      i = i + 1
+    }
+
+    count
+  )", makeNumber(499500), compareValues);
+
+  // 26. a function that throws from its own catch can be called again
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    func f(n) {
+      try {
+        throw n
+      } catch (e) {
+        throw e + 10
+      }
+    }
+
+    decl r = array()
+
+    try {
+      f(1)
+    } catch (e) {
+      r.push(e)
+    }
+
+    try {
+      f(2)
+    } catch (e) {
+      r.push(e)
+    }
+
+    r
+  )", make_arr({num(11), num(12)}), compareValues);
+
+  // 27. a caught throw inside an expression of an outer call that keeps going
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    func safe_div(a, b) {
+      try {
+        if (b == 0) {
+          throw "div"
+        }
+        return a * b
+      } catch (e) {
+        return 0
+      }
+    }
+
+    array(1 + safe_div(2, 3), 10 + safe_div(5, 0), safe_div(1, 0) + safe_div(2, 2))
+  )", make_arr({num(7), num(10), num(4)}), compareValues);
+
+}
+
 TEST_BLOCK("Frames and operators") {
 
   // Parameters survive two recursive calls
@@ -6106,6 +6757,69 @@ array(n, my_instance.get_i())
     h[0](1000)
   )", makeNumber(500500), compareValues);
 }
+
+  // 20. a throw 50 frames deep, then the same lambda still works
+  TEST_DECL_CIRCULAR_PROGRAM_AND_COMPARE(R"(
+    decl h = array(0)
+
+    h[0] = lambda(n) {
+      if (n < 1) {
+        throw "bottom"
+      }
+      return h[0](n - 1) + 1
+    }
+
+    decl r = array()
+
+    try {
+      h[0](50)
+    } catch (e) {
+      r.push(e)
+    }
+
+    try {
+      h[0](3)
+    } catch (e) {
+      r.push(e)
+    }
+
+    h[0] = lambda(n) {
+      if (n < 1) {
+        return 0
+      }
+      return h[0](n - 1) + 1
+    }
+
+    r.push(h[0](50))
+    r
+  )", make_arr({make_str("bottom"), make_str("bottom"), num(50)}), compareValues);
+
+
+  // 21. a try at every level of a recursion, each one rethrowing e + 1
+  TEST_DECL_CIRCULAR_PROGRAM_AND_COMPARE(R"(
+    decl h = array(0)
+
+    h[0] = lambda(n) {
+      if (n < 1) {
+        throw 0
+      }
+      try {
+        h[0](n - 1)
+      } catch (e) {
+        throw e + 1
+      }
+    }
+
+    decl r = 0
+
+    try {
+      h[0](20)
+    } catch (e) {
+      r = e
+    }
+
+    r
+  )", makeNumber(20), compareValues);
 
 }
 
