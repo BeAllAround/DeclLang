@@ -5992,6 +5992,7 @@ func create_class(i) {
   decl _class = namespace()
 
   _class.i = i
+  _class.str = "AAAAAA" // make sure the string is cleand up in the circular structure
   
   _class.set_i = lambda(i) {
     _class.i = i

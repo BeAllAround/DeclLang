@@ -38,6 +38,7 @@ func create_class(i) {
   decl _class = namespace()
 
   _class.i = i
+  _class.str = "AAAAA"
 
   _class.set_i = lambda(i) {
     _class.i = i
