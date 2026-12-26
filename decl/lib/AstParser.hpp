@@ -4276,6 +4276,7 @@ namespace AstParser {
                     }
 
                     // Parent Lambda Found!
+                    // This is required because a child lambda of a parent lambda can use a variable that the parent lambda doesn't use.
                     if(parent_lambda_block_frame != nullptr) {
                       merge_capture(parent_lambda_block_frame, lambda_node);
                     }

@@ -4280,6 +4280,16 @@ TEST_BLOCK("Function Arguments | Left To Right") {
       a[0]
     )", make_str("a"), compareValues);
 
+    // Can't Mutate a string
+    // Store Subscript is ignored and evalutes to null
+    TEST_DECL_PROGRAM_AND_COMPARE(R"(
+      decl a = "aaa"
+
+      a[0] = "b"
+
+      a
+    )", make_str("aaa"), compareValues);
+
   }
 
 TEST_BLOCK("String Values | (Copy) Semantics") {
@@ -5577,6 +5587,16 @@ TEST_BLOCK("Ternary | VM") {
 
     i
   )", makeNumber(1000), compareValues);
+
+  // Factorial Function with ternary conditional
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    func factorial (n) {
+      return (n <= 1) ? 1 : n * factorial(n - 1);
+    }
+
+    factorial(5)
+  )", makeNumber(120), compareValues);
+
 
 TEST_BLOCK("Ternary | Order of Evaluation") {
 
