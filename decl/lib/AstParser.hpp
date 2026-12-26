@@ -4264,7 +4264,7 @@ namespace AstParser {
                     assert(block_stack.size() != 0); // Will never be zero thanks to BlockType::TOP_LEVEL
 
                     // Find the parent lambda
-                    // The child node is already excluded with the "block_stack.pop_back()" above.
+                    // The child node is already safely excluded with the "block_stack.pop_back()" above.
                     for(size_t i = block_stack.size(); i > 0; i--) {
                       BlockFrame& block_frame = block_stack[i - 1];
                       // The first parent lambda found wins!
@@ -4447,16 +4447,16 @@ namespace AstParser {
 
           NodeLambdaExpression* node_lambda = nullptr;
 
-          BlockFrame* block_frame = nullptr;
+          BlockFrame* lambda_block_frame = nullptr;
           size_t i = 0;
 
           // Find the first lambda defined
           for(i = block_stack.size(); i > 0; i--) {
-              block_frame = &block_stack[i - 1];
+              lambda_block_frame = &block_stack[i - 1];
               // The first parent lambda found wins!
-              if(block_frame->block_type == BlockType::LAMBDA) {
-                assert(block_frame->node != nullptr);
-                node_lambda = node_cast<NodeLambdaExpression*>(block_frame->node);
+              if(lambda_block_frame->block_type == BlockType::LAMBDA) {
+                assert(lambda_block_frame->node != nullptr);
+                node_lambda = node_cast<NodeLambdaExpression*>(lambda_block_frame->node);
                 break;
               }
           }
@@ -4465,7 +4465,7 @@ namespace AstParser {
           if(node_lambda != nullptr) {
 
             assert(
-              block_frame != nullptr
+              lambda_block_frame != nullptr
             );
 
             // Since node_id must be moved - create/copy another NodeId for the lambda capture
@@ -4473,22 +4473,41 @@ namespace AstParser {
 
             NodeId* l_raw_node_id = node_cast<NodeId*>(l_node_id.get());
 
+
+            // std::cout << "START LOOKING FROM: " << i  << " " << block_stack.size() << std::endl;
+
+            assert(i != 0);
+
             bool is_defined = false;
-
-            std::cout << "START LOOKING FROM: " << i  << " " << block_stack.size() << std::endl;
-
+            // Walking up the block frame
+            // Consume the current lambda block (up to that point) (with i - 1) to continue walking up the block scope tree
             for(size_t find_i = i - 1; find_i > 0; find_i--) {
               BlockFrame& block_frame = block_stack[find_i - 1];
 
+              assert(&block_frame != lambda_block_frame); // MUST SKIP THE CURRENT BLOCK SCOPE
+
               if(block_frame.is_var_defined(l_raw_node_id->symbol_ref)) {
                 is_defined = true;
-                break;
+                break; // First Defined in the outer scope wins!
               }
             }
 
+            /*
+            // The rule is "capture in a lambda if defined in the first outside scope found"
+            decl c = 1
+
+            lambda(a) {
+              lambda (b) {
+                return lambda() {
+                    return c // DEFINED AT decl c = 1. 
+                }
+              }
+            }
+            */
+
             if(
                !node_lambda->is_captured(l_raw_node_id->symbol_ref) && 
-               !block_frame->is_var_defined(l_raw_node_id->symbol_ref) &&
+               !lambda_block_frame->is_var_defined(l_raw_node_id->symbol_ref) &&
                is_defined // GLOBAL DEFINITION (Up the current lambda scope tree)
             ) {
               node_lambda->add_captured(std::move(l_node_id));
@@ -4509,6 +4528,7 @@ namespace AstParser {
 
         size_t i = block_stack.size();
         // Walking up the block frame
+        // Consume the current lambda block to continue walking up the block scope tree
         for(; i > 0; i--) {
             BlockFrame& block_frame = block_stack[i - 1];
 
@@ -4534,14 +4554,20 @@ namespace AstParser {
 
           NodeId* node_id = node_cast<NodeId*>(start->get());
 
-          bool is_defined = false;
 
+          assert(i != 0);
+
+          bool is_defined = false;
+          // Walking up the block frame
+          // Consume the current lambda block (up to that point) (with i - 1) to continue walking up the block scope tree
           for(size_t find_i = i - 1; find_i > 0; find_i--) {
             BlockFrame& block_frame = block_stack[find_i - 1];
 
+            assert(&block_frame != parent_lambda_block); // MUST SKIP THE CURRENT BLOCK SCOPE
+
             if(block_frame.is_var_defined(node_id->symbol_ref)) {
               is_defined = true;
-              break;
+              break; // First Defined in the outer scope wins!
             }
           }
 

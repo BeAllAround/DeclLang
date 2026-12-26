@@ -5651,6 +5651,1213 @@ Block=[
     )"
   );
 
+TEST_BLOCK("Lambda Expression Tests | Block Scopes") {
+
+  // 1. catch parameter is not a capture of the enclosing lambda (the bug that was found)
+  BASIC_AST_TEST(
+    R"(
+      decl safe = lambda(f) {
+        try {
+          return f()
+        } catch (e) {
+          lambda() {
+            e
+          }
+        }
+      }
+    )",
+    R"(
+Block=[
+  Decl(
+    Name="safe",
+    Init=LambdaExpression=(
+      Captured=(),
+      Params=(
+        Id(value="f")
+      ),
+      Body=[
+        TryBlock=(
+          Block=[
+            Return(
+              expr=FuncCall=(
+                Callee=(Id(value="f"))
+                Args=()
+              )
+            )
+          ],
+          CatchBlock=(
+            CatchParam=(Id(value="e")),
+            Block=[
+              LambdaExpression=(
+                Captured=(
+                  Id(value="e")
+                ),
+                Params=(),
+                Body=[
+                  Id(value="e")
+                ]
+              )
+            ]
+          )
+        )
+      ]
+    )
+  )
+]
+    )"
+  );
+
+  // 2. decl inside an if block, used by a lambda in the same block
+  BASIC_AST_TEST(
+    R"(
+      decl a = lambda(p) {
+        if (1) {
+          decl x = 1
+          lambda() { x }
+        }
+      }
+    )",
+    R"(
+Block=[
+  Decl(
+    Name="a",
+    Init=LambdaExpression=(
+      Captured=(),
+      Params=(
+        Id(value="p")
+      ),
+      Body=[
+        ConditionalSequence=[
+          IfBlock=(
+            Condition=(Num(value="1"))
+            Block=[
+              Decl(
+                Name="x",
+                Init=Num(value="1")
+              ),
+              LambdaExpression=(
+                Captured=(
+                  Id(value="x")
+                ),
+                Params=(),
+                Body=[
+                  Id(value="x")
+                ]
+              )
+            ]
+          )
+        ]
+      ]
+    )
+  )
+]
+    )"
+  );
+
+  // 3. decl inside a while block, used by a lambda in the same block
+  BASIC_AST_TEST(
+    R"(
+      decl a = lambda(p) {
+        while (1) {
+          decl x = 1
+          lambda() { x }
+        }
+      }
+    )",
+    R"(
+Block=[
+  Decl(
+    Name="a",
+    Init=LambdaExpression=(
+      Captured=(),
+      Params=(
+        Id(value="p")
+      ),
+      Body=[
+        WhileBlock=(
+          Condition=(Num(value="1"))
+          Block=[
+            Decl(
+              Name="x",
+              Init=Num(value="1")
+            ),
+            LambdaExpression=(
+              Captured=(
+                Id(value="x")
+              ),
+              Params=(),
+              Body=[
+                Id(value="x")
+              ]
+            )
+          ]
+        )
+      ]
+    )
+  )
+]
+    )"
+  );
+
+  // 4. decl inside a try block, used by a lambda in the same block
+  BASIC_AST_TEST(
+    R"(
+      decl a = lambda(p) {
+        try {
+          decl x = 1
+          lambda() { x }
+        } catch (e) {
+          1
+        }
+      }
+    )",
+    R"(
+Block=[
+  Decl(
+    Name="a",
+    Init=LambdaExpression=(
+      Captured=(),
+      Params=(
+        Id(value="p")
+      ),
+      Body=[
+        TryBlock=(
+          Block=[
+            Decl(
+              Name="x",
+              Init=Num(value="1")
+            ),
+            LambdaExpression=(
+              Captured=(
+                Id(value="x")
+              ),
+              Params=(),
+              Body=[
+                Id(value="x")
+              ]
+            )
+          ],
+          CatchBlock=(
+            CatchParam=(Id(value="e")),
+            Block=[
+              Num(value="1")
+            ]
+          )
+        )
+      ]
+    )
+  )
+]
+    )"
+  );
+
+  // 5. decl inside a catch block, used by a lambda in the same block (with the catch parameter too)
+  BASIC_AST_TEST(
+    R"(
+      decl a = lambda(p) {
+        try {
+          1
+        } catch (e) {
+          decl y = 1
+          lambda() { y }
+          lambda() { e }
+        }
+      }
+    )",
+    R"(
+Block=[
+  Decl(
+    Name="a",
+    Init=LambdaExpression=(
+      Captured=(),
+      Params=(
+        Id(value="p")
+      ),
+      Body=[
+        TryBlock=(
+          Block=[
+            Num(value="1")
+          ],
+          CatchBlock=(
+            CatchParam=(Id(value="e")),
+            Block=[
+              Decl(
+                Name="y",
+                Init=Num(value="1")
+              ),
+              LambdaExpression=(
+                Captured=(
+                  Id(value="y")
+                ),
+                Params=(),
+                Body=[
+                  Id(value="y")
+                ]
+              ),
+              LambdaExpression=(
+                Captured=(
+                  Id(value="e")
+                ),
+                Params=(),
+                Body=[
+                  Id(value="e")
+                ]
+              )
+            ]
+          )
+        )
+      ]
+    )
+  )
+]
+    )"
+  );
+
+  // 6. catch parameter used from an if nested in the catch
+  BASIC_AST_TEST(
+    R"(
+      decl a = lambda(p) {
+        try {
+          1
+        } catch (e) {
+          if (1) {
+            lambda() { e }
+          }
+        }
+      }
+    )",
+    R"(
+Block=[
+  Decl(
+    Name="a",
+    Init=LambdaExpression=(
+      Captured=(),
+      Params=(
+        Id(value="p")
+      ),
+      Body=[
+        TryBlock=(
+          Block=[
+            Num(value="1")
+          ],
+          CatchBlock=(
+            CatchParam=(Id(value="e")),
+            Block=[
+              ConditionalSequence=[
+                IfBlock=(
+                  Condition=(Num(value="1"))
+                  Block=[
+                    LambdaExpression=(
+                      Captured=(
+                        Id(value="e")
+                      ),
+                      Params=(),
+                      Body=[
+                        Id(value="e")
+                      ]
+                    )
+                  ]
+                )
+              ]
+            ]
+          )
+        )
+      ]
+    )
+  )
+]
+    )"
+  );
+
+  // 7. decl in an if nested in a while nested in a try nested in a catch
+  BASIC_AST_TEST(
+    R"(
+      decl a = lambda(p) {
+        while (1) {
+          decl w = 1
+          try {
+            decl t = 1
+            if (1) {
+              decl i = 1
+              lambda() { i; t; w }
+            }
+          } catch (e) {
+            decl c = 1
+            if (1) {
+              lambda() { c; e; w }
+            }
+          }
+        }
+      }
+    )",
+    R"(
+Block=[
+  Decl(
+    Name="a",
+    Init=LambdaExpression=(
+      Captured=(),
+      Params=(
+        Id(value="p")
+      ),
+      Body=[
+        WhileBlock=(
+          Condition=(Num(value="1"))
+          Block=[
+            Decl(
+              Name="w",
+              Init=Num(value="1")
+            ),
+            TryBlock=(
+              Block=[
+                Decl(
+                  Name="t",
+                  Init=Num(value="1")
+                ),
+                ConditionalSequence=[
+                  IfBlock=(
+                    Condition=(Num(value="1"))
+                    Block=[
+                      Decl(
+                        Name="i",
+                        Init=Num(value="1")
+                      ),
+                      LambdaExpression=(
+                        Captured=(
+                          Id(value="i"),
+                          Id(value="t"),
+                          Id(value="w")
+                        ),
+                        Params=(),
+                        Body=[
+                          Id(value="i"),
+                          Id(value="t"),
+                          Id(value="w")
+                        ]
+                      )
+                    ]
+                  )
+                ]
+              ],
+              CatchBlock=(
+                CatchParam=(Id(value="e")),
+                Block=[
+                  Decl(
+                    Name="c",
+                    Init=Num(value="1")
+                  ),
+                  ConditionalSequence=[
+                    IfBlock=(
+                      Condition=(Num(value="1"))
+                      Block=[
+                        LambdaExpression=(
+                          Captured=(
+                            Id(value="c"),
+                            Id(value="e"),
+                            Id(value="w")
+                          ),
+                          Params=(),
+                          Body=[
+                            Id(value="c"),
+                            Id(value="e"),
+                            Id(value="w")
+                          ]
+                        )
+                      ]
+                    )
+                  ]
+                ]
+              )
+            )
+          ]
+        )
+      ]
+    )
+  )
+]
+    )"
+  );
+
+  // 8. a decl in a sibling block does not leak: the later lambda captures the outer x
+  BASIC_AST_TEST(
+    R"(
+      decl x = 0
+      decl a = lambda(p) {
+        if (1) {
+          decl x = 1
+          1
+        }
+        lambda() { x }
+      }
+    )",
+    R"(
+Block=[
+  Decl(
+    Name="x",
+    Init=Num(value="0")
+  ),
+  Decl(
+    Name="a",
+    Init=LambdaExpression=(
+      Captured=(
+        Id(value="x")
+      ),
+      Params=(
+        Id(value="p")
+      ),
+      Body=[
+        ConditionalSequence=[
+          IfBlock=(
+            Condition=(Num(value="1"))
+            Block=[
+              Decl(
+                Name="x",
+                Init=Num(value="1")
+              ),
+              Num(value="1")
+            ]
+          )
+        ],
+        LambdaExpression=(
+          Captured=(
+            Id(value="x")
+          ),
+          Params=(),
+          Body=[
+            Id(value="x")
+          ]
+        )
+      ]
+    )
+  )
+]
+    )"
+  );
+
+  // 9. a decl in a try block is not visible in the catch block
+  BASIC_AST_TEST(
+    R"(
+      decl x = 0
+      decl a = lambda(p) {
+        try {
+          decl x = 1
+          1
+        } catch (e) {
+          lambda() { x }
+        }
+      }
+    )",
+    R"(
+Block=[
+  Decl(
+    Name="x",
+    Init=Num(value="0")
+  ),
+  Decl(
+    Name="a",
+    Init=LambdaExpression=(
+      Captured=(
+        Id(value="x")
+      ),
+      Params=(
+        Id(value="p")
+      ),
+      Body=[
+        TryBlock=(
+          Block=[
+            Decl(
+              Name="x",
+              Init=Num(value="1")
+            ),
+            Num(value="1")
+          ],
+          CatchBlock=(
+            CatchParam=(Id(value="e")),
+            Block=[
+              LambdaExpression=(
+                Captured=(
+                  Id(value="x")
+                ),
+                Params=(),
+                Body=[
+                  Id(value="x")
+                ]
+              )
+            ]
+          )
+        )
+      ]
+    )
+  )
+]
+    )"
+  );
+
+  // 10. the catch parameter is not visible in the try block
+  BASIC_AST_TEST(
+    R"(
+      decl e = 0
+      decl a = lambda(p) {
+        try {
+          lambda() { e }
+        } catch (e) {
+          1
+        }
+      }
+    )",
+    R"(
+Block=[
+  Decl(
+    Name="e",
+    Init=Num(value="0")
+  ),
+  Decl(
+    Name="a",
+    Init=LambdaExpression=(
+      Captured=(
+        Id(value="e")
+      ),
+      Params=(
+        Id(value="p")
+      ),
+      Body=[
+        TryBlock=(
+          Block=[
+            LambdaExpression=(
+              Captured=(
+                Id(value="e")
+              ),
+              Params=(),
+              Body=[
+                Id(value="e")
+              ]
+            )
+          ],
+          CatchBlock=(
+            CatchParam=(Id(value="e")),
+            Block=[
+              Num(value="1")
+            ]
+          )
+        )
+      ]
+    )
+  )
+]
+    )"
+  );
+
+  // 11. the catch parameter is not visible after the catch block
+  BASIC_AST_TEST(
+    R"(
+      decl e = 0
+      decl a = lambda(p) {
+        try {
+          1
+        } catch (e) {
+          1
+        }
+        lambda() { e }
+      }
+    )",
+    R"(
+Block=[
+  Decl(
+    Name="e",
+    Init=Num(value="0")
+  ),
+  Decl(
+    Name="a",
+    Init=LambdaExpression=(
+      Captured=(
+        Id(value="e")
+      ),
+      Params=(
+        Id(value="p")
+      ),
+      Body=[
+        TryBlock=(
+          Block=[
+            Num(value="1")
+          ],
+          CatchBlock=(
+            CatchParam=(Id(value="e")),
+            Block=[
+              Num(value="1")
+            ]
+          )
+        ),
+        LambdaExpression=(
+          Captured=(
+            Id(value="e")
+          ),
+          Params=(),
+          Body=[
+            Id(value="e")
+          ]
+        )
+      ]
+    )
+  )
+]
+    )"
+  );
+
+  // 12. the catch parameter shadows an outer variable of the same name
+  // HOWEVER, it should still be captured and the runtime decides its value by the runtime lookup by the level.
+  BASIC_AST_TEST(
+    R"(
+      decl e = 0
+      decl a = lambda(p) {
+        try {
+          1
+        } catch (e) {
+          lambda() { e }
+        }
+      }
+    )",
+    R"(
+Block=[
+  Decl(
+    Name="e",
+    Init=Num(value="0")
+  ),
+  Decl(
+    Name="a",
+    Init=LambdaExpression=(
+      Captured=(
+        Id(value="e")
+      ),
+      Params=(
+        Id(value="p")
+      ),
+      Body=[
+        TryBlock=(
+          Block=[
+            Num(value="1")
+          ],
+          CatchBlock=(
+            CatchParam=(Id(value="e")),
+            Block=[
+              LambdaExpression=(
+                Captured=(
+                  Id(value="e")
+                ),
+                Params=(),
+                Body=[
+                  Id(value="e")
+                ]
+              )
+            ]
+          )
+        )
+      ]
+    )
+  )
+]
+    )"
+  );
+
+  // 13. two catch blocks with the same parameter name
+  BASIC_AST_TEST(
+    R"(
+      decl a = lambda(p) {
+        try {
+          1
+        } catch (e) {
+          lambda() { e }
+        }
+        try {
+          1
+        } catch (e) {
+          lambda() { e }
+        }
+      }
+    )",
+    R"(
+Block=[
+  Decl(
+    Name="a",
+    Init=LambdaExpression=(
+      Captured=(),
+      Params=(
+        Id(value="p")
+      ),
+      Body=[
+        TryBlock=(
+          Block=[
+            Num(value="1")
+          ],
+          CatchBlock=(
+            CatchParam=(Id(value="e")),
+            Block=[
+              LambdaExpression=(
+                Captured=(
+                  Id(value="e")
+                ),
+                Params=(),
+                Body=[
+                  Id(value="e")
+                ]
+              )
+            ]
+          )
+        ),
+        TryBlock=(
+          Block=[
+            Num(value="1")
+          ],
+          CatchBlock=(
+            CatchParam=(Id(value="e")),
+            Block=[
+              LambdaExpression=(
+                Captured=(
+                  Id(value="e")
+                ),
+                Params=(),
+                Body=[
+                  Id(value="e")
+                ]
+              )
+            ]
+          )
+        )
+      ]
+    )
+  )
+]
+    )"
+  );
+
+  // 14. a decl in a block shadows a parameter of the enclosing lambda
+  BASIC_AST_TEST(
+    R"(
+      decl a = lambda(x) {
+        if (1) {
+          decl x = 2
+          lambda() { x }
+        }
+      }
+    )",
+    R"(
+Block=[
+  Decl(
+    Name="a",
+    Init=LambdaExpression=(
+      Captured=(),
+      Params=(
+        Id(value="x")
+      ),
+      Body=[
+        ConditionalSequence=[
+          IfBlock=(
+            Condition=(Num(value="1"))
+            Block=[
+              Decl(
+                Name="x",
+                Init=Num(value="2")
+              ),
+              LambdaExpression=(
+                Captured=(
+                  Id(value="x")
+                ),
+                Params=(),
+                Body=[
+                  Id(value="x")
+                ]
+              )
+            ]
+          )
+        ]
+      ]
+    )
+  )
+]
+    )"
+  );
+
+  // 15. a decl in a block shadows an outer variable that is also used after the block
+  // KEEP IN MIND, it should still be captured and the runtime decides its value by the runtime lookup by the level.
+  BASIC_AST_TEST(
+    R"(
+      decl d = 0
+      decl a = lambda(p) {
+        if (1) {
+          decl d = 1
+          lambda() { d }
+        }
+        d
+      }
+    )",
+    R"(
+Block=[
+  Decl(
+    Name="d",
+    Init=Num(value="0")
+  ),
+  Decl(
+    Name="a",
+    Init=LambdaExpression=(
+      Captured=(
+        Id(value="d")
+      ),
+      Params=(
+        Id(value="p")
+      ),
+      Body=[
+        ConditionalSequence=[
+          IfBlock=(
+            Condition=(Num(value="1"))
+            Block=[
+              Decl(
+                Name="d",
+                Init=Num(value="1")
+              ),
+              LambdaExpression=(
+                Captured=(
+                  Id(value="d")
+                ),
+                Params=(),
+                Body=[
+                  Id(value="d")
+                ]
+              )
+            ]
+          )
+        ],
+        Id(value="d")
+      ]
+    )
+  )
+]
+    )"
+  );
+
+  // 16. a lambda parameter shadows a block variable
+  BASIC_AST_TEST(
+    R"(
+      decl a = lambda(p) {
+        if (1) {
+          decl x = 1
+          lambda(x) { x }
+        }
+      }
+    )",
+    R"(
+Block=[
+  Decl(
+    Name="a",
+    Init=LambdaExpression=(
+      Captured=(),
+      Params=(
+        Id(value="p")
+      ),
+      Body=[
+        ConditionalSequence=[
+          IfBlock=(
+            Condition=(Num(value="1"))
+            Block=[
+              Decl(
+                Name="x",
+                Init=Num(value="1")
+              ),
+              LambdaExpression=(
+                Captured=(),
+                Params=(
+                  Id(value="x")
+                ),
+                Body=[
+                  Id(value="x")
+                ]
+              )
+            ]
+          )
+        ]
+      ]
+    )
+  )
+]
+    )"
+  );
+
+  // 17. block variable carried through a middle lambda
+  BASIC_AST_TEST(
+    R"(
+      decl a = lambda(p) {
+        if (1) {
+          decl m = 1
+          lambda() {
+            lambda() { m }
+          }
+        }
+      }
+    )",
+    R"(
+Block=[
+  Decl(
+    Name="a",
+    Init=LambdaExpression=(
+      Captured=(),
+      Params=(
+        Id(value="p")
+      ),
+      Body=[
+        ConditionalSequence=[
+          IfBlock=(
+            Condition=(Num(value="1"))
+            Block=[
+              Decl(
+                Name="m",
+                Init=Num(value="1")
+              ),
+              LambdaExpression=(
+                Captured=(
+                  Id(value="m")
+                ),
+                Params=(),
+                Body=[
+                  LambdaExpression=(
+                    Captured=(
+                      Id(value="m")
+                    ),
+                    Params=(),
+                    Body=[
+                      Id(value="m")
+                    ]
+                  )
+                ]
+              )
+            ]
+          )
+        ]
+      ]
+    )
+  )
+]
+    )"
+  );
+
+  // 18. a block variable and an outer variable in one inner lambda: order of first use
+  BASIC_AST_TEST(
+    R"(
+      decl t = 0
+      decl a = lambda(p) {
+        while (1) {
+          decl b = 1
+          lambda() { b; t }
+        }
+      }
+    )",
+    R"(
+Block=[
+  Decl(
+    Name="t",
+    Init=Num(value="0")
+  ),
+  Decl(
+    Name="a",
+    Init=LambdaExpression=(
+      Captured=(
+        Id(value="t")
+      ),
+      Params=(
+        Id(value="p")
+      ),
+      Body=[
+        WhileBlock=(
+          Condition=(Num(value="1"))
+          Block=[
+            Decl(
+              Name="b",
+              Init=Num(value="1")
+            ),
+            LambdaExpression=(
+              Captured=(
+                Id(value="b"),
+                Id(value="t")
+              ),
+              Params=(),
+              Body=[
+                Id(value="b"),
+                Id(value="t")
+              ]
+            )
+          ]
+        )
+      ]
+    )
+  )
+]
+    )"
+  );
+
+  // 19. while condition uses an outer variable, body declares its own
+  BASIC_AST_TEST(
+    R"(
+      decl c = 1
+      decl a = lambda(p) {
+        while (c) {
+          decl c = 0
+          lambda() { c }
+        }
+      }
+    )",
+    R"(
+Block=[
+  Decl(
+    Name="c",
+    Init=Num(value="1")
+  ),
+  Decl(
+    Name="a",
+    Init=LambdaExpression=(
+      Captured=(
+        Id(value="c")
+      ),
+      Params=(
+        Id(value="p")
+      ),
+      Body=[
+        WhileBlock=(
+          Condition=(Id(value="c"))
+          Block=[
+            Decl(
+              Name="c",
+              Init=Num(value="0")
+            ),
+            LambdaExpression=(
+              Captured=(
+                Id(value="c")
+              ),
+              Params=(),
+              Body=[
+                Id(value="c")
+              ]
+            )
+          ]
+        )
+      ]
+    )
+  )
+]
+    )"
+  );
+
+  // 20. top level block (no enclosing lambda): if
+  BASIC_AST_TEST(
+    R"(
+      if (1) {
+        decl x = 1
+        lambda() { x }
+      }
+    )",
+    R"(
+Block=[
+  ConditionalSequence=[
+    IfBlock=(
+      Condition=(Num(value="1"))
+      Block=[
+        Decl(
+          Name="x",
+          Init=Num(value="1")
+        ),
+        LambdaExpression=(
+          Captured=(
+            Id(value="x")
+          ),
+          Params=(),
+          Body=[
+            Id(value="x")
+          ]
+        )
+      ]
+    )
+  ]
+]
+    )"
+  );
+
+  // 21. top level block (no enclosing lambda): while
+  BASIC_AST_TEST(
+    R"(
+      while (1) {
+        decl i = 1
+        lambda() { i }
+      }
+    )",
+    R"(
+Block=[
+  WhileBlock=(
+    Condition=(Num(value="1"))
+    Block=[
+      Decl(
+        Name="i",
+        Init=Num(value="1")
+      ),
+      LambdaExpression=(
+        Captured=(
+          Id(value="i")
+        ),
+        Params=(),
+        Body=[
+          Id(value="i")
+        ]
+      )
+    ]
+  )
+]
+    )"
+  );
+
+  // 22. top level block (no enclosing lambda): catch parameter
+  BASIC_AST_TEST(
+    R"(
+      decl e = 0
+      try {
+        1
+      } catch (e) {
+        lambda() { e }
+      }
+      lambda() { e }
+    )",
+    R"(
+Block=[
+  Decl(
+    Name="e",
+    Init=Num(value="0")
+  ),
+  TryBlock=(
+    Block=[
+      Num(value="1")
+    ],
+    CatchBlock=(
+      CatchParam=(Id(value="e")),
+      Block=[
+        LambdaExpression=(
+          Captured=(
+            Id(value="e")
+          ),
+          Params=(),
+          Body=[
+            Id(value="e")
+          ]
+        )
+      ]
+    )
+  ),
+  LambdaExpression=(
+    Captured=(
+      Id(value="e")
+    ),
+    Params=(),
+    Body=[
+      Id(value="e")
+    ]
+  )
+]
+    )"
+  );
+
+  }
 
     }
 

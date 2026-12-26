@@ -6213,6 +6213,539 @@ TEST_BLOCK("Lambda | Recursion") {
 
 }
 
+TEST_BLOCK("Lambda | VM | Block Scopes") {
+
+  // 1. the reported case: a lambda created in a catch captures the catch parameter
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl safe = lambda(f) {
+      try {
+        return f()
+      } catch (e) {
+        return lambda() {
+          return e
+        }
+      }
+    }
+
+    decl ok = lambda() {
+      return 1
+    }
+
+    decl bad = lambda() {
+      throw 5
+    }
+
+    decl later = safe(bad)
+
+    array(safe(ok), later())
+  )", make_arr({num(1), num(5)}), compareValues);
+
+  // 2. a decl in an if block, captured in the block, called after the function returned
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl a = lambda(p) {
+      if (1) {
+        decl x = 7
+        return lambda() {
+          return x
+        }
+      }
+    }
+
+    decl f = a(0)
+    f()
+  )", makeNumber(7), compareValues);
+
+  // 3. a decl in a while block: every iteration's lambda keeps its own value
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl a = lambda(p) {
+      decl fs = array()
+      decl i = 0
+
+      while (i < 3) {
+        decl x = i * 10
+        fs.push(lambda() {
+          return x
+        })
+        i = i + 1
+      }
+
+      return fs
+    }
+
+    decl fs = a(0)
+    array(fs[0](), fs[1](), fs[2]())
+  )", make_arr({num(0), num(10), num(20)}), compareValues);
+
+  // 4. a decl in a try block
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl a = lambda(p) {
+      try {
+        decl x = 5
+        return lambda() {
+          return x
+        }
+      } catch (e) {
+        return 0
+      }
+    }
+
+    decl f = a(0)
+    f()
+  )", makeNumber(5), compareValues);
+
+  // 5. a decl in a catch block next to the catch parameter
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl a = lambda(p) {
+      try {
+        throw 3
+      } catch (e) {
+        decl y = e + 10
+        return array(
+          lambda() {
+            return y
+          },
+          lambda() {
+            return e
+          }
+        )
+      }
+    }
+
+    decl r = a(0)
+    array(r[0](), r[1]())
+  )", make_arr({num(13), num(3)}), compareValues);
+
+  // 6. the catch parameter reached from an if nested in the catch
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl a = lambda(p) {
+      try {
+        throw 4
+      } catch (e) {
+        if (1) {
+          return lambda() {
+            return e
+          }
+        }
+      }
+    }
+
+    decl f = a(0)
+    f()
+  )", makeNumber(4), compareValues);
+
+  // 7. deeply nested: if in try in while, and if in catch in while
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl a = lambda(p) {
+      decl out = array()
+      decl n = 0
+
+      while (n < 1) {
+        decl w = 1
+
+        try {
+          decl t = 2
+          if (1) {
+            decl i = 3
+            out.push(lambda() {
+              return i * 100 + t * 10 + w
+            })
+            throw 0
+          }
+        } catch (e) {
+          decl c = 4
+          if (1) {
+            out.push(lambda() {
+              return c * 100 + e * 10 + w
+            })
+          }
+        }
+
+        n = n + 1
+      }
+
+      return out
+    }
+
+    decl r = a(0)
+    array(r[0](), r[1]())
+  )", make_arr({num(321), num(401)}), compareValues);
+
+  // 8. a decl in a sibling block does not leak: the later lambda sees the outer x
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl x = 100
+
+    decl a = lambda(p) {
+      if (1) {
+        decl x = 1
+        x
+      }
+      return lambda() {
+        return x
+      }
+    }
+
+    decl f = a(0)
+    f()
+  )", makeNumber(100), compareValues);
+
+  // 9. a decl in a try block is not visible in the catch block
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl x = 100
+
+    decl a = lambda(p) {
+      try {
+        decl x = 1
+        throw 0
+      } catch (e) {
+        return lambda() {
+          return x
+        }
+      }
+    }
+
+    decl f = a(0)
+    f()
+  )", makeNumber(100), compareValues);
+
+  // 10. the catch parameter is not visible in the try block
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl e = 100
+
+    decl a = lambda(p) {
+      try {
+        return lambda() {
+          return e
+        }
+      } catch (e) {
+        return 0
+      }
+    }
+
+    decl f = a(0)
+    f()
+  )", makeNumber(100), compareValues);
+
+  // 11. the same, but the throw happens after the lambda is created
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl e = 100
+
+    decl a = lambda(p) {
+      decl f = 0
+
+      try {
+        f = lambda() {
+          return e
+        }
+        throw 7
+      } catch (e) {
+        return array(f(), e)
+      }
+    }
+
+    a(0)
+  )", make_arr({num(100), num(7)}), compareValues);
+
+  // 12. the catch parameter is not visible after the catch block
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl e = 100
+
+    decl a = lambda(p) {
+      try {
+        throw 1
+      } catch (e) {
+        e
+      }
+      return lambda() {
+        return e
+      }
+    }
+
+    decl f = a(0)
+    f()
+  )", makeNumber(100), compareValues);
+
+  // 13. the catch parameter shadows an outer variable of the same name
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl e = 100
+
+    decl a = lambda(p) {
+      try {
+        throw 8
+      } catch (e) {
+        return lambda() {
+          return e
+        }
+      }
+    }
+
+    decl f = a(0)
+    f()
+  )", makeNumber(8), compareValues);
+
+  // 14. two catch blocks with the same parameter name
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl a = lambda(p) {
+      decl r = array()
+
+      try {
+        throw 1
+      } catch (e) {
+        r.push(lambda() {
+          return e
+        })
+      }
+
+      try {
+        throw 2
+      } catch (e) {
+        r.push(lambda() {
+          return e
+        })
+      }
+
+      return r
+    }
+
+    decl r = a(0)
+    array(r[0](), r[1]())
+  )", make_arr({num(1), num(2)}), compareValues);
+
+  // 15. a block decl shadows a parameter; after the block the parameter is visible again
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl a = lambda(x) {
+      if (1) {
+        decl x = 2
+        return lambda() {
+          return x
+        }
+      }
+    }
+
+    decl b = lambda(x) {
+      if (1) {
+        decl x = 2
+        x
+      }
+      return lambda() {
+        return x
+      }
+    }
+
+    decl fa = a(1)
+    decl fb = b(1)
+
+    array(fa(), fb())
+  )", make_arr({num(2), num(1)}), compareValues);
+
+  // 16. a block decl shadows an outer variable that is also used after the block
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl d = 100
+
+    decl a = lambda(p) {
+      decl f = 0
+
+      if (1) {
+        decl d = 1
+        f = lambda() {
+          return d
+        }
+      }
+
+      return array(f(), d)
+    }
+
+    a(0)
+  )", make_arr({num(1), num(100)}), compareValues);
+
+  // 17. a lambda parameter shadows a block variable
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl a = lambda(p) {
+      if (1) {
+        decl x = 1
+        decl f = lambda(x) {
+          return x + 1
+        }
+        return f(10)
+      }
+    }
+
+    a(0)
+  )", makeNumber(11), compareValues);
+
+  // 18. a block variable carried through a middle lambda
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl a = lambda(p) {
+      if (1) {
+        decl m = 5
+        return lambda() {
+          return lambda() {
+            return m
+          }
+        }
+      }
+    }
+
+    decl f = a(0)
+    decl g = f()
+    g()
+  )", makeNumber(5), compareValues);
+
+  // 19. a block variable and an outer variable in one inner lambda
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl t = 100
+
+    decl a = lambda(p) {
+      while (1) {
+        decl b = 1
+        return lambda() {
+          return b * 1000 + t
+        }
+      }
+    }
+
+    decl f = a(0)
+    f()
+  )", makeNumber(1100), compareValues);
+
+  // 20. a while body declares a variable named like the condition's outer variable
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl c = 1
+
+    decl a = lambda(p) {
+      decl f = 0
+
+      while (c) {
+        decl c = 5
+        f = lambda() {
+          return c
+        }
+        break
+      }
+
+      return f()
+    }
+
+    a(0)
+  )", makeNumber(5), compareValues);
+
+  // 21. a top level if block (no enclosing lambda)
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl r = 0
+
+    if (1) {
+      decl x = 7
+      r = lambda() {
+        return x
+      }
+    }
+
+    r()
+  )", makeNumber(7), compareValues);
+
+  // 22. a top level while block: one lambda per iteration
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl fs = array()
+    decl i = 0
+
+    while (i < 3) {
+      decl x = i + 1
+      fs.push(lambda() {
+        return x
+      })
+      i = i + 1
+    }
+
+    array(fs[0](), fs[1](), fs[2]())
+  )", make_arr({num(1), num(2), num(3)}), compareValues);
+
+  // 23. a top level catch: the catch parameter and the outer variable of the same name
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl e = 100
+    decl f = 0
+
+    try {
+      throw 1
+    } catch (e) {
+      f = lambda() {
+        return e
+      }
+    }
+
+    decl g = lambda() {
+      return e
+    }
+
+    array(f(), g())
+  )", make_arr({num(1), num(100)}), compareValues);
+
+  // 24. the scope stack is back to normal afterwards: a function called after all these blocks
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl run = lambda() {
+      decl out = array()
+      decl i = 0
+
+      while (i < 4) {
+        try {
+          if (i == 2) {
+            throw i
+          }
+          decl ok = i
+          out.push(lambda() {
+            return ok
+          })
+        } catch (e) {
+          decl bad = e * 10
+          out.push(lambda() {
+            return bad
+          })
+        }
+        i = i + 1
+      }
+
+      return out
+    }
+
+    decl r = run()
+    array(r[0](), r[1](), r[2](), r[3](), run()[0]())
+  )", make_arr({num(0), num(1), num(20), num(3), num(0)}), compareValues);
+
+  // The catch parameter shadows an outer variable of the same name
+  // HOWEVER, it should still be captured and the runtime decides its value by the runtime lookup by the level.
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+      decl arr = array()
+      decl e = 0
+      decl a = lambda(p) {
+        try {
+          throw 1
+        } catch (e) {
+          arr.push(
+            lambda() { return e }
+          )
+        }
+      }
+      a(1)
+
+      arr[0]()
+  )", makeNumber(1), compareValues);
+
+  // Lambda Captures the local value OK
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+      decl arr = array()
+
+      decl d = 0
+      decl a = lambda(p) {
+        if (1) {
+          decl d = 1
+          arr.push(lambda() { return d })
+        }
+        return d
+      }
+
+      array(a(null), arr[0]())
+  )", make_arr({ num(0), num(1) }), compareValues);
+
+}
+
     /*
     // TODO: Move these somewhere else
     TEST_BLOCK("Heavier Tests") {
