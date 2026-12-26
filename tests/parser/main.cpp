@@ -4738,6 +4738,74 @@ Block=[
       )"
     );
 
+
+    // Variable Captured all the way up the nested lambda definition tree
+    BASIC_AST_TEST(
+      R"(
+        decl d = 0;
+
+        lambda (d1, d2) {
+
+          return lambda (a, b) {
+
+              return lambda(a1, b2) {
+                  return d
+              }
+          }
+
+        }
+
+      )",
+      R"(
+Block=[
+  Decl(
+    Name="d",
+    Init=Num(value="0")
+  ),
+  LambdaExpression=(
+    Captured=(
+      Id(value="d")
+    ),
+    Params=(
+      Id(value="d1"),
+      Id(value="d2")
+    ),
+    Body=[
+      Return(
+        expr=LambdaExpression=(
+          Captured=(
+            Id(value="d")
+          ),
+          Params=(
+            Id(value="a"),
+            Id(value="b")
+          ),
+          Body=[
+            Return(
+              expr=LambdaExpression=(
+                Captured=(
+                  Id(value="d")
+                ),
+                Params=(
+                  Id(value="a1"),
+                  Id(value="b2")
+                ),
+                Body=[
+                  Return(
+                    expr=Id(value="d")
+                  )
+                ]
+              )
+            )
+          ]
+        )
+      )
+    ]
+  )
+]
+      )"
+    );
+
     // The "d" variable captured OK
     BASIC_AST_TEST(
       R"(

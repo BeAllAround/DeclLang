@@ -5938,6 +5938,23 @@ TEST_BLOCK("Order of Evaluation | Calls, Members, Subscripts, Stores") {
 
 TEST_BLOCK("Lambda | VM") {
 
+  // Variable Captured all the way up the nested lambda definition tree
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl d = 10;
+
+    decl my_l = lambda (d1, d2) {
+
+      return lambda (a, b) {
+        return lambda(a1, b2) {
+          return d
+        }
+      }
+
+    }
+
+    my_l(1, 2)(3, 4)(5, 6)
+  )", makeNumber(10), compareValues);
+
   // Immediately invoked lambda function expression OK
   TEST_DECL_PROGRAM_AND_COMPARE(R"(
     decl c = 1
