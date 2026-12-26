@@ -1623,6 +1623,7 @@ void DeclAlloc<T>::deallocate(T* p, std::size_t /* n = 0 */) noexcept
 
     class ObjLambda : public ObjBase {
         protected:
+            // Snapshot of captures
             container_of_captures captures;
             ByteCodeGenerator::ByteCodeSection* lambda_section {nullptr};
 
