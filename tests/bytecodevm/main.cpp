@@ -7041,6 +7041,33 @@ TEST_DECL_CIRCULAR_PROGRAM_AND_COMPARE(R"(
 
 TEST_BLOCK("Lambdas | Circular") {
 
+  /*
+  // NOTE: Won't work due to the decl keyword declaring from right to left
+  // Lambda Capturing itself and calling recursion
+  TEST_DECL_CIRCULAR_PROGRAM_AND_COMPARE(R"(
+
+
+
+    decl factorial = lambda (n) {
+      return (n <= 1) ? 1 : n * factorial(n - 1);
+    }
+
+    factorial(5)
+  )", makeNumber(120), compareValues);
+  */
+
+  TEST_DECL_CIRCULAR_PROGRAM_AND_COMPARE(R"(
+    decl arr = array(0)
+
+    arr[0] = lambda (n) {
+      return (n <= 1) ? 1 : n * arr[0](n - 1);
+    }
+
+    decl factorial = arr[0]
+
+    factorial(5)
+  )", makeNumber(120), compareValues);
+
   // A reference cycle through a lambda: o -> lambda -> o (collector test)
   TEST_DECL_CIRCULAR_PROGRAM_AND_COMPARE(R"(
     decl o = array()

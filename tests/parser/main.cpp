@@ -6857,6 +6857,38 @@ Block=[
     )"
   );
 
+
+  // Lambda Captures itself from the decl OK
+  // Lambda Recursion use case
+  // HOWEVER, This won't work due to the decl keyword declaring from right to left
+  BASIC_AST_TEST(
+    R"(
+      decl a = lambda(p) {
+          return a
+      }
+    )",
+    R"(
+Block=[
+  Decl(
+    Name="a",
+    Init=LambdaExpression=(
+      Captured=(
+        Id(value="a")
+      ),
+      Params=(
+        Id(value="p")
+      ),
+      Body=[
+        Return(
+          expr=Id(value="a")
+        )
+      ]
+    )
+  )
+]
+    )"
+  );
+
   }
 
     }
