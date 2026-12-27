@@ -60,3 +60,25 @@ my_instance.set_i(10)
 
 my_instance.invoke_i()
 
+
+
+decl iii = 0
+
+
+func d3() {
+  sys.stdout(iii)
+  return iii
+}
+
+
+func d4() {
+  sys.stdout("d4()");
+
+  decl iii = 1
+
+  d3()
+
+}
+
+d4()
+

@@ -28,6 +28,7 @@ namespace ByteCodeGenerator {
 
   enum class InstructionOpCode {
     LoadVar,
+    LoadGlobalVar,
     LoadNumConst,
     LoadStrConst,
 
@@ -56,6 +57,7 @@ namespace ByteCodeGenerator {
     Return,
 
     Assign,
+    GlobalAssign,
 
     Decl,
 
@@ -123,6 +125,7 @@ namespace ByteCodeGenerator {
 
     MAKE_LAMBDA,
     CaptureVar,
+    CaptureGlobalVar,
 
     Invalid,
   };
@@ -132,6 +135,9 @@ namespace ByteCodeGenerator {
     switch(op_code) {
       case InstructionOpCode::LoadVar: {
         return "LoadVar";
+      }
+      case InstructionOpCode::LoadGlobalVar: {
+        return "LoadGlobalVar";
       }
       case InstructionOpCode::LoadNumConst: {
         return "LoadNumConst";
@@ -174,6 +180,9 @@ namespace ByteCodeGenerator {
       }
       case InstructionOpCode::Assign: {
         return "Assign";
+      }
+      case InstructionOpCode::GlobalAssign: {
+        return "GlobalAssign";
       }
       case InstructionOpCode::Decl: {
         return "Decl";
@@ -310,6 +319,10 @@ namespace ByteCodeGenerator {
         return "CaptureVar";
       }
 
+      case InstructionOpCode::CaptureGlobalVar: {
+        return "CaptureGlobalVar";
+      }
+
       default: {
         return ""; // nullptr
       }
@@ -332,6 +345,7 @@ namespace ByteCodeGenerator {
     ASTNode* ast_node {nullptr};
 
 
+    Instruction() = default;
 
     Instruction(InstructionOpCode code, offset_type offset) : code {code}, offset{offset} {}
 
@@ -1572,7 +1586,13 @@ namespace ByteCodeGenerator {
 
             size_t offset = bytecode.size();
 
-            Instruction instr = Instruction(InstructionOpCode::LoadVar, offset);
+            Instruction instr;
+
+            if(node_id->look_up_type == VarLookUpType::GLOBAL) {
+              instr = Instruction(InstructionOpCode::LoadGlobalVar, offset);
+            } else {
+              instr = Instruction(InstructionOpCode::LoadVar, offset);
+            }
 
             instr.set_ast_node(node_id);
 
@@ -1744,9 +1764,18 @@ namespace ByteCodeGenerator {
               NodeType::CONST_ID
             );
 
+            NodeId* node_id = node_cast<NodeId*>(node_assignment->left.get());
+
             offset_type offset = bytecode.size();
 
-            Instruction instr = Instruction(InstructionOpCode::Assign, offset);
+            Instruction instr;
+
+            if(node_id->look_up_type == VarLookUpType::GLOBAL) {
+              instr = Instruction(InstructionOpCode::GlobalAssign, offset);
+            }
+            else {
+              instr = Instruction(InstructionOpCode::Assign, offset);
+            }
 
 
             instr.set_ast_node(node_assignment);
@@ -1754,7 +1783,7 @@ namespace ByteCodeGenerator {
             bytecode.push_back(std::move(instr));
 
 
-            // In Decl, (a=1) evaluates to 1 so that's why explicit discarding is needed
+            // In Decl, (a = 1) evaluates to 1 so that's why explicit discarding is needed
             IF_DISCARD_EXPR;
 
             return ByteCodeEntry();
@@ -1902,7 +1931,13 @@ namespace ByteCodeGenerator {
 
               size_t offset = bytecode.size();
 
-              Instruction instr = Instruction(InstructionOpCode::CaptureVar, offset);
+              Instruction instr;
+              
+              if(node_id->look_up_type == VarLookUpType::GLOBAL) {
+                instr = Instruction(InstructionOpCode::CaptureGlobalVar, offset);
+              } else {
+                instr = Instruction(InstructionOpCode::CaptureVar, offset);
+              }
 
               instr.set_ast_node(node_id);
 

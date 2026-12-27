@@ -10,29 +10,17 @@ function array(...args) {
 
 let source = `
 
-    decl h = array(0)
+    decl n = 1000
 
-    h[0] = lambda(n) {
-      if (n < 1) {
-        throw 0
-      }
-      try {
-        h[0](n - 1)
-      } catch (e) {
-        throw e + 1
-      }
+    func f(n) {
+      return n * 2
     }
 
-    decl r = 0
-
-    try {
-      h[0](20)
-    } catch (e) {
-      r = e
+    func g() {
+      return n
     }
 
-    r
-
+    array(f(3), g(), f(g()))
 
 `;
 

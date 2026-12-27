@@ -74,6 +74,28 @@ int main() {
         2 + 2
 */
 
+/*
+
+
+        2 + 2
+
+        decl dd = 1
+
+        decl dd1 = 2
+
+        decl dd2 = 2
+
+        lambda (a, b) {
+          lambda(b, d) {
+            b + d + dd + dd1 + dd2
+          }
+          return a + b
+        }
+        
+        1 + 1
+
+*/
+
       // const std::string &source_code = R"(1 * 2 + 3 * 6 + d)";
       const std::string &source_code = R"(
 
@@ -116,24 +138,17 @@ int main() {
 
 
 
-        2 + 2
+        decl d = 1
 
-        decl dd = 1
+        func func() {
 
-        decl dd1 = 2
-
-        decl dd2 = 2
-
-        lambda (a, b) {
-          lambda(b, d) {
-            b + d + dd + dd1 + dd2
+          lambda() {
+            lambda() {
+              return d
+            }
           }
-          return a + b
+
         }
-        
-        1 + 1
-
-
 
 
       )";

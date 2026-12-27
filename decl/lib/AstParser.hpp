@@ -223,12 +223,19 @@ namespace AstParser {
   }
 
 
+  enum class VarLookUpType {
+    LOCAL,
+    GLOBAL,
+  };
+
   class NodeId : public ASTNode
   {
 
   public:
 
     size_t symbol_ref {0}; // NOTE: If symbol_ref is zero, that means it is NOT ASSIGNED SINCE THE SYMBOL INCREMENTAL STARTS FROM 1
+
+    VarLookUpType look_up_type {VarLookUpType::LOCAL}; // Local By Default
 
     // TODO: Token&& for performance
     NodeId(const Token& token) : ASTNode(NodeType::CONST_ID, token) {}
@@ -2335,8 +2342,11 @@ namespace AstParser {
     SmartASTNode parse() {
       assert(context != nullptr);
 
+
+      BlockFrame top_level_frame = BlockFrame(BlockType::TOP_LEVEL);
+
       block_stack.push_back(
-        BlockFrame(BlockType::TOP_LEVEL)
+        std::move(top_level_frame)
       );
 
       SmartASTNode node = parse_block(false);
@@ -2663,7 +2673,7 @@ namespace AstParser {
 
               lexer.eat_peekable(param_name);
 
-              SmartASTNode param_id = make_node_id(param_name.token);
+              SmartASTNode param_id = make_node_id(param_name.token, VarLookUpType::LOCAL);
 
               NodeId* raw_node_id = node_cast<NodeId*>(param_id.get());
 
@@ -2830,10 +2840,24 @@ namespace AstParser {
 
               NodeFunction *raw_func_node = node_cast<NodeFunction *>(func_node.get());
 
+              size_t function_name_sym = context->insert_if_not_and_get_symbol_offset(function_name);
+
               raw_func_node->set_function_name(function_name);
               raw_func_node->set_symbol_ref(
-                context->insert_if_not_and_get_symbol_offset(function_name)
+                function_name_sym
               );
+
+              if(
+                block_stack.size() != 0
+              ) {
+                assert(
+                  block_stack.back().block_type == BlockType::TOP_LEVEL
+                );
+
+                block_stack.back().insert_var(function_name_sym);
+              }
+
+
 
               BlockFrame block_frame = BlockFrame(BlockType::FUNC);
 
@@ -2911,7 +2935,7 @@ namespace AstParser {
 
                   lexer.eat_peekable(param_name);
 
-                  SmartASTNode param_id = make_node_id(param_name.token);
+                  SmartASTNode param_id = make_node_id(param_name.token, VarLookUpType::LOCAL);
 
                   NodeId* raw_node_id = node_cast<NodeId*>(param_id.get());
 
@@ -3064,7 +3088,7 @@ namespace AstParser {
             BlockFrame& block_frame = block_stack.back();
 
             // Since node_id must be moved - create another NodeId for the lambda capture
-            SmartASTNode node_id = make_node_id(decl_name.token);
+            SmartASTNode node_id = make_node_id(decl_name.token, VarLookUpType::LOCAL);
 
             NodeId* raw_node_id = node_cast<NodeId*>(node_id.get());
 
@@ -4061,25 +4085,60 @@ namespace AstParser {
 
         const std::string& id_string = raw_node_id->token.get_val();
 
-        raw_node_id->set_symbol_ref(
-          context->insert_if_not_and_get_symbol_offset(id_string)
-        );
+        const size_t var_sym = context->insert_if_not_and_get_symbol_offset(id_string);
 
-        lambda_add_captured_id(node_id);
+        raw_node_id->set_symbol_ref(var_sym);
+
 
         /*
-        if(p_token.get_val() == "while") {
-          std::string err_message = "Reserved keyword: " + p_token.get_val()
-            + " at LINE: " + std::to_string(p_token.get_line()) 
-            + " Column: " + std::to_string(p_token.get_col());
-          error_queue.push_back(
-            SyntaxError(
-              std::move(err_message)
-            )
-          );
+        // Name resolution (also called identifier resolution or variable lookup)
 
+        // Terms level/scope/block are interchangable in this context.
+        // Terms top/global are synonymous.
+
+        decl d = 1 // d found at the top/global level!
+
+        while (1) { // d not found - move up a level
+            decl d1 = 2
+
+            if(1) { // d not found - move up a level
+              decl d2 = 3
+              lambda(d3) { // d not found - move up a level
+                return d3
+              }
+
+            }
+       }
+
+      */
+
+        BlockFrame* top_level_block_frame = nullptr;
+
+        for(size_t i = block_stack.size(); i > 0; i--) {
+            BlockFrame& block_frame =  block_stack[i - 1];
+
+            if(block_frame.block_type != BlockType::TOP_LEVEL) {
+                // DURING THE NAME RESOLUTION, HARD STOP IF THE VAR FOUND IN THE SCOPE/BLOCK/LEVEL THAT IS NOT TOP_LEVEL
+                if(block_frame.is_var_defined(var_sym)) {
+                  break;
+                }
+            }
+
+            if(block_frame.block_type == BlockType::TOP_LEVEL) {
+              top_level_block_frame = &block_frame;
+              break;
+            }
         }
-        */
+
+
+        if(
+          top_level_block_frame != nullptr &&
+          top_level_block_frame->is_var_defined(var_sym)
+        ) {
+          raw_node_id->look_up_type = VarLookUpType::GLOBAL;
+        }
+
+        lambda_add_captured_id(node_id);
 
         lexer.eat_peekable(p_token);
         return node_id;
@@ -4329,7 +4388,7 @@ namespace AstParser {
 
                   lexer.eat_peekable(param_name);
 
-                  SmartASTNode param_id = make_node_id(param_name.token);
+                  SmartASTNode param_id = make_node_id(param_name.token, VarLookUpType::LOCAL);
 
                   NodeId* raw_node_id = node_cast<NodeId*>(param_id.get());
 
@@ -4410,9 +4469,13 @@ namespace AstParser {
           node_id.get()->node_type == NodeType::CONST_ID // MUST BE A NODEID
         );
 
+        VarLookUpType look_up_type = node_cast<NodeId*>(node_id.get())->look_up_type;
+
         SmartASTNode copied_node_id = make_node<NodeId>(node_id.get()->token);
 
         NodeId* raw_node_id = node_cast<NodeId*>(copied_node_id.get());
+
+        raw_node_id->look_up_type = look_up_type;
 
         const std::string& id_string = raw_node_id->token.get_val();
 
@@ -4423,7 +4486,7 @@ namespace AstParser {
         return copied_node_id;
     }
 
-    SmartASTNode make_node_id(const LexAnalysis::Token& token) {
+    SmartASTNode make_node_id(const LexAnalysis::Token& token, VarLookUpType look_up_type) {
 
       assert(
         token.get_type() == TokenType::CONST_IDENF
@@ -4432,6 +4495,8 @@ namespace AstParser {
       SmartASTNode node_id = make_node<NodeId>(token);
 
       NodeId* raw_node_id = node_cast<NodeId*>(node_id.get());
+
+      raw_node_id->look_up_type = look_up_type;
 
       const std::string& id_string = raw_node_id->token.get_val();
 
@@ -4578,7 +4643,9 @@ namespace AstParser {
             is_defined
           ) {
 
-            SmartASTNode node_id_to_capture = make_node_id(node_id->token);
+            SmartASTNode node_id_to_capture = make_node_id(
+                                                node_id->token,
+                                                node_id->look_up_type);
 
             parent_lambda->add_captured(
               std::move(node_id_to_capture)

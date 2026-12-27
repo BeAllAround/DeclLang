@@ -540,6 +540,298 @@ int main() {
       )", makeNumber(3), compareValues);
 
 
+      TEST_BLOCK("Function Scope: Lexical Scope | Globals") {
+
+        // Lookup the global variable - doesn't rely on the name resolution
+        TEST_DECL_PROGRAM_AND_COMPARE(R"(
+          decl x = 1
+
+          func f() {
+            return x
+          }
+
+          func g() {
+            decl x = 2
+            return f()
+          }
+
+          g()
+        )", makeNumber(1), compareValues);
+
+
+        // Global Variable Overriden
+        TEST_DECL_PROGRAM_AND_COMPARE(R"(
+          decl x = 1
+
+          func f() {
+            x = 4
+            return x
+          }
+
+          func g() {
+            decl x = 2
+            return f()
+          }
+
+          array(g(), x)
+        )", make_arr({ num(4), num(4) }), compareValues);
+
+
+  // 1. a function reads the global, not the caller's local of the same name
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl x = 1
+
+    func f() {
+      return x
+    }
+
+    func g() {
+      decl x = 2
+      return f()
+    }
+
+    g()
+  )", makeNumber(1), compareValues);
+
+  // 2. a function NAME is not shadowed by a local of the same name in some caller
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    func f() {
+      return 1
+    }
+
+    func g() {
+      return f()
+    }
+
+    func h() {
+      decl f = 99
+      return g()
+    }
+
+    h()
+  )", makeNumber(1), compareValues);
+
+  // 3. assigning a global from a function while the caller has a local of the same name
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl count = 0
+
+    func inc() {
+      count = count + 1
+    }
+
+    func run() {
+      decl count = 100
+      inc()
+      inc()
+      return count
+    }
+
+    array(run(), count)
+  )", make_arr({num(100), num(2)}), compareValues);
+
+  // 4. a block at the top level declares the same name: the function still reads the global
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl x = 1
+    decl r = 0
+
+    func f() {
+      return x
+    }
+
+    if (1) {
+      decl x = 2
+      while (1) {
+        decl x = 3
+        r = f()
+        break
+      }
+    }
+
+    r
+  )", makeNumber(1), compareValues);
+
+  // 5. the global is declared after the function is defined
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    func f() {
+      return x
+    }
+
+    decl x = 7
+
+    f()
+  )", makeNumber(7), compareValues);
+
+  // 6. a parameter shadows the global; the global is untouched
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl x = 100
+
+    func f(x) {
+      return x + 1
+    }
+
+    array(f(5), x)
+  )", make_arr({num(6), num(100)}), compareValues);
+
+  // 7. a local in a function shadows the global only inside that function
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl x = 100
+
+    func f() {
+      decl x = 2
+      return x
+    }
+
+    array(f(), x)
+  )", make_arr({num(2), num(100)}), compareValues);
+
+  // 8. a local of the same name in every frame of a recursion; a helper still reads the global
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl depth = 1000
+
+    func read_depth() {
+      return depth
+    }
+
+    func down(n) {
+      decl depth = n
+      if (n < 1) {
+        return read_depth()
+      }
+      return down(n - 1)
+    }
+
+    down(3)
+  )", makeNumber(1000), compareValues);
+
+  // 9. a lambda created inside a function captures the global, not the caller's local
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl x = 1
+
+    func make() {
+      return lambda() {
+        return x
+      }
+    }
+
+    func run() {
+      decl x = 2
+      decl f = make()
+      return f()
+    }
+
+    run()
+  )", makeNumber(1), compareValues);
+
+  // 10. a lambda calls a global function while a caller has a local of the same name
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    func helper() {
+      return 1
+    }
+
+    decl h = lambda() {
+      return helper()
+    }
+
+    func run() {
+      decl helper = 5
+      return h()
+    }
+
+    run()
+  )", makeNumber(1), compareValues);
+
+  // 11. a global array is mutated through a function while the caller has its own array of the same name
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl log = array()
+
+    func add(v) {
+      log.push(v)
+    }
+
+    func run() {
+      decl log = array()
+      add(1)
+      log.push(2)
+      return log
+    }
+
+    array(run(), log)
+  )", make_arr({ make_arr({ num(2) }), make_arr({ num(1) }) }), compareValues);
+
+  // 12. a catch parameter named like a global does not change what a called function reads
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl e = 100
+    decl r = 0
+
+    func show() {
+      return e
+    }
+
+    try {
+      throw 1
+    } catch (e) {
+      r = show()
+    }
+
+    array(r, e)
+  )", make_arr({num(100), num(100)}), compareValues);
+
+  // 13. a function reads a global that a caller's block shadows, three frames up
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl v = 10
+
+    func leaf() {
+      return v
+    }
+
+    func mid() {
+      decl v = 20
+      if (1) {
+        decl v = 30
+        return leaf()
+      }
+    }
+
+    func top() {
+      decl v = 40
+      return mid()
+    }
+
+    top()
+  )", makeNumber(10), compareValues);
+
+  // 14. the same global read by many frames in a recursion, each with a different parameter
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl base = 5
+
+    func sum(n) {
+      if (n < 1) {
+        return base
+      }
+      return n + sum(n - 1)
+    }
+
+    sum(4)
+  )", makeNumber(15), compareValues);
+
+  // 15. a function and a global variable that happen to share parameter and global names
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl n = 1000
+
+    func f(n) {
+      return n * 2
+    }
+
+    func g() {
+      return n
+    }
+
+    array(f(3), g(), f(g()))
+  )", make_arr({num(6), num(1000), num(2000)}), compareValues);
+
+      }
+
+
       TEST_BLOCK("Function Calls and Recursion Tests") {
 
         // Simple Recursion
@@ -5964,6 +6256,15 @@ TEST_BLOCK("Order of Evaluation | Calls, Members, Subscripts, Stores") {
 }
 
 TEST_BLOCK("Lambda | VM") {
+
+  // Lambda can access built-ins
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl my_l = lambda() {
+      return array(1, 2, 3)
+    }
+
+    my_l()
+  )", make_arr({ num(1), num(2), num(3) }), compareValues);
 
   // Variable Captured all the way up the nested lambda definition tree
   TEST_DECL_PROGRAM_AND_COMPARE(R"(

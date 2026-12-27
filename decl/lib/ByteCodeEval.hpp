@@ -1645,7 +1645,7 @@ namespace ByteCodeEval {
                     );
 
                     runtime_scope_frame.set_bytecode_instruction(
-                        current_vmframe->current_bytecode_pos
+                        bytecode_instruction
                     );
 
                     scope_stack.push_back(
@@ -1673,7 +1673,7 @@ namespace ByteCodeEval {
 
                    case InstructionOpCode::TRY_NO_THROW_JUMP: {
 
-                    size_t jump_to = current_vmframe->current_bytecode_pos->jump_to;
+                    size_t jump_to = bytecode_instruction->jump_to;
 
                     assert_dbg(jump_to != 0);
 
@@ -1912,7 +1912,11 @@ namespace ByteCodeEval {
 
                    // Assignment Expression evaluated from right to left.
                    case InstructionOpCode::Assign: {
-                    ASTNode* node = current_vmframe->current_bytecode_pos->ast_node;
+                    assert_dbg(
+                        bytecode_instruction->ast_node != nullptr
+                    );
+
+                    ASTNode* node = bytecode_instruction->ast_node;
                     NodeAssignment* node_assign = node_cast<NodeAssignment*>(node);
 
                     NodeId* node_id = node_cast<NodeId*>(node_assign->left.get());
@@ -1949,6 +1953,60 @@ namespace ByteCodeEval {
 
                     // NOTE: Throwing "NOT DEFINED" at runtime. However, we are looking to move the variable lookup to happen during the static compilation stage (at compile-time).
                     if(!var_found) {
+                        // TODO: Use node_id to construct this message
+                        std::string message = node_id->token.get_val() + " Variable Not defined at " + node_id->token.get_loc();
+                        std::cout << message << std::endl;
+                        throw RuntimeException(
+                            std::move(message)
+                        );
+                    }
+
+
+
+                    break;
+                   }
+
+                   case InstructionOpCode::GlobalAssign: {
+
+                    assert_dbg(
+                        bytecode_instruction->ast_node != nullptr
+                    );
+
+                    ASTNode* node = bytecode_instruction->ast_node;
+
+                    NodeAssignment* node_assign = node_cast<NodeAssignment*>(node);
+
+                    NodeId* node_id = node_cast<NodeId*>(node_assign->left.get());
+
+                    assert_dbg(
+                        scope_stack.size() != 0
+                    );
+
+                    RuntimeScopeFrame& runtime_scope = scope_stack[0];
+
+                    assert_dbg(
+                        runtime_scope.scope_whence == RuntimeScopeWhence::TOP_LEVEL
+                    );
+
+                    scope_table::iterator def_entry = runtime_scope.find(node_id->symbol_ref);
+                    // The first variable found wins.
+                    if(def_entry != runtime_scope.out_of_reach()) {
+
+                        Value val = stack_machine->pop_and_ret();
+
+                        // OK Since it returns the EntryPointer pair :)
+                        def_entry->second = val;
+
+
+                        // Assignment is an expression and needs to be pushed onto the top as it evaluates to the Value assigned.
+                        stack_machine->push(
+                            std::move(
+                                val
+                            )
+                        );
+
+                    }
+                    else {
                         // TODO: Use node_id to construct this message
                         std::string message = node_id->token.get_val() + " Variable Not defined at " + node_id->token.get_loc();
                         std::cout << message << std::endl;
@@ -2151,6 +2209,7 @@ namespace ByteCodeEval {
                         break;
                     }
 
+                    // START: VARIABLE LOAD AND LOOKUP
                     case InstructionOpCode::LoadVar: {
                         NodeId* node_id = node_cast<NodeId *> (
                             bytecode_instruction->ast_node
@@ -2160,7 +2219,18 @@ namespace ByteCodeEval {
 
                         break;
                     }
+                    case InstructionOpCode::LoadGlobalVar: {
+                        NodeId* node_id = node_cast<NodeId *> (
+                            bytecode_instruction->ast_node
+                        );
 
+                        global_load_var(
+                            node_id->symbol_ref,
+                            node_id->token
+                        );
+
+                        break;
+                    }
                     case InstructionOpCode::CaptureVar: {
                         NodeId* node_id = node_cast<NodeId *> (
                             bytecode_instruction->ast_node
@@ -2170,9 +2240,22 @@ namespace ByteCodeEval {
 
                         break;
                     }
+                    case InstructionOpCode::CaptureGlobalVar: {
+                        NodeId* node_id = node_cast<NodeId *> (
+                            bytecode_instruction->ast_node
+                        );
+
+                        global_load_var(
+                            node_id->symbol_ref,
+                            node_id->token
+                        );
+
+                        break;
+                    }
+                    // END: VARIABLE LOAD AND LOOKUP
+
 
                     // START: OPERATIONS
-
                     case InstructionOpCode::EqualsTo: {
 
                         Value right = stack_machine->pop_and_ret();
@@ -2503,9 +2586,41 @@ namespace ByteCodeEval {
 
     }
 
+    void global_load_var(size_t sym_ref, const LexAnalysis::Token& token)
+    {
+        assert_dbg(
+            scope_stack.size() != 0
+        );
+
+        RuntimeScopeFrame &runtime_scope = scope_stack[0];
+
+        assert_dbg(
+            runtime_scope.scope_whence == RuntimeScopeWhence::TOP_LEVEL
+        );
+
+        scope_table::iterator def_entry = runtime_scope.find(sym_ref);
+
+
+        if(def_entry != runtime_scope.out_of_reach()) {
+            stack_machine->push(
+                // Preserve the object pointer/state by reference-counting it
+                // This is an optimization for Strings
+                copyAsReference(
+                    def_entry->second));
+        }
+        else {
+            std::string message = token.get_val() + " Variable Not defined at " + token.get_loc();
+            std::cout << message << std::endl;
+            throw RuntimeException(
+                std::move(message));
+        }
+
+    }
+
     void load_var(size_t sym_ref, const LexAnalysis::Token& token)
     {
         /*
+        // Approach: Name resolution (also called identifier resolution or variable lookup)
         // Walking up the levels
         {
             let a;
