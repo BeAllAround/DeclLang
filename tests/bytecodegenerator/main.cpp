@@ -199,8 +199,16 @@ int main() {
 
         std::cout << "section ." << section_name << std::endl;
 
+        size_t i = 0;
         for(auto instruction = bytecode.begin(); instruction != bytecode.end(); instruction++) {
           std::cout << instruction->to_string_readable() << std::endl;
+
+          assertm(
+            "Offset must be index based in order",
+            instruction->offset == i
+          );
+
+          i++;
         }
 
       }
