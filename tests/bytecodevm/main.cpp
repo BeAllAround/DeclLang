@@ -40,7 +40,7 @@ void displayByteCode(ProgramSegment& program_segment) {
       std::cout << instruction->to_string_readable() << std::endl;
 
       assertm(
-        "Offset must be index based in order",
+        "Offset must be index-based in order",
         instruction->offset == i
       );
 
