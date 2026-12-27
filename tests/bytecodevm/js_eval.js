@@ -7,20 +7,31 @@ function array(...args) {
 } 
 */
 
+
 let source = `
 
+    decl h = array(0)
 
-    decl log = array()
-
-    func t(v) {
-      log.push(v)
-      return v
+    h[0] = lambda(n) {
+      if (n < 1) {
+        throw 0
+      }
+      try {
+        h[0](n - 1)
+      } catch (e) {
+        throw e + 1
+      }
     }
 
-    t(0) ? t(1) : t(0) ? t(2) : t(0) ? t(3) : t(4)
-    t(0) ? t(1) : t(7) ? t(8) : t(9)
+    decl r = 0
 
-    log
+    try {
+      h[0](20)
+    } catch (e) {
+      r = e
+    }
+
+    r
 
 
 `;
@@ -30,6 +41,7 @@ let source = `
 
 source = source.replace(/\bdecl\b/gi, "let");
 source = source.replace(/\bfunc\b/gi, "function");
+source = source.replace(/\blambda\b/gi, "function");
 
 const array = (...items) => {
   Object.defineProperty(items, "push", {

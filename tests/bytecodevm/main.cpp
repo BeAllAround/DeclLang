@@ -779,6 +779,7 @@ TEST_BLOCK("Nested Calls") {
     log
   )", make_arr({num(33)}), compareValues);
 
+  // #112: Temporaries cleared on the stack while a funciton throws through them
   TEST_DECL_PROGRAM_AND_COMPARE(R"(
     func boom() { throw 1 }
 
@@ -794,6 +795,22 @@ TEST_BLOCK("Nested Calls") {
 
     i
   )", num(10), compareValues);
+
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    func boom () {
+      throw 7
+    }
+
+    decl r = 0
+
+    try {
+      r = array(1, 2, 3, boom(), 5)
+    } catch (e) {
+      r = e + 3
+    }
+
+    r + 3 // Normal execution continued
+  )", makeNumber(13), compareValues);
 
   TEST_DECL_PROGRAM_AND_COMPARE(R"(
     func boom() { throw 1 }
@@ -7204,8 +7221,6 @@ TEST_BLOCK("Lambdas | Circular") {
 
     decl r = h[0](0)
 
-    sys.stdout("AAAA")
-
     array(r, out)
   )", make_arr({makeNull(), make_arr({num(0), num(1), num(2), num(3), num(4)})}), compareValues);
 
@@ -7369,7 +7384,6 @@ array(n, my_instance.get_i())
 
     h[0](1000)
   )", makeNumber(500500), compareValues);
-}
 
   // 20. a throw 50 frames deep, then the same lambda still works
   TEST_DECL_CIRCULAR_PROGRAM_AND_COMPARE(R"(
@@ -7433,6 +7447,8 @@ array(n, my_instance.get_i())
 
     r
   )", makeNumber(20), compareValues);
+
+  }
 
 }
 
