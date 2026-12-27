@@ -1483,6 +1483,10 @@ void DeclAlloc<T>::deallocate(T* p, std::size_t /* n = 0 */) noexcept
             return namespace_table.find(key);
         }
 
+        namespace_look_up_table::iterator begin() {
+            return namespace_table.begin();
+        }
+
         namespace_look_up_table::iterator end() {
             return namespace_table.end();
         }
@@ -1624,35 +1628,40 @@ void DeclAlloc<T>::deallocate(T* p, std::size_t /* n = 0 */) noexcept
     class ObjLambda : public ObjBase {
         protected:
             // Snapshot of captures
-            container_of_captures captures;
+            SharedPtr captures;
             ByteCodeGenerator::ByteCodeSection* lambda_section {nullptr};
 
         public:
             /* NOTE: In the beginning, there was an idea to use global Context* in order to avoid Context* member alignment of each instance. However, this does become difficult to maintain and error and bug-prone. */
             // Context* context {nullptr};
 
-            ObjLambda(ByteCodeGenerator::ByteCodeSection* lambda_section) : 
-                ObjBase(),
-                    captures {DeclAlloc<std::pair<size_t, Value>>(this)}
-            {
-                this->lambda_section = lambda_section;
+            // obj_cast<ObjNamespace*>(scope.get_ptr())->end();
+            ObjLambda(ByteCodeGenerator::ByteCodeSection* lambda_section, Context*);
+
+
+            void insert(size_t key, const Value& value) {
+                obj_cast<ObjNamespace*>(captures.get_ptr())->insert(key, value);
+                // return captures[key] = value;
             }
 
-
-            Value& insert(size_t key, const Value& value) {
-                return captures[key] = value;
+            namespace_look_up_table::iterator begin() {
+                return obj_cast<ObjNamespace*>(captures.get_ptr())->begin();
             }
 
-            container_of_captures::iterator begin() {
-                return captures.begin();
-            }
-
-            container_of_captures::iterator end() {
-                return captures.end();
+            namespace_look_up_table::iterator end() {
+                return obj_cast<ObjNamespace*>(captures.get_ptr())->end();
             }
 
             ByteCodeGenerator::ByteCodeSection* get_lambda_section() const {
                 return lambda_section;
+            }
+
+            void set_captures(const SharedPtr& _captures) {
+                captures = _captures;
+            }
+
+            const SharedPtr& get_captures() const {
+                return captures;
             }
 
             // Due to the reference counting mechanism, these Objects are never moved, or copied by design - only their pointers (if that's even needed).
@@ -1890,6 +1899,8 @@ void DeclAlloc<T>::deallocate(T* p, std::size_t /* n = 0 */) noexcept
     // TODO: template<class T> _Context<T> ?
 
     // START: NAMESPACE DEF
+            // obj_cast<ObjNamespace*>(scope.get_ptr())->end();
+
 
 
     template<>
@@ -1921,6 +1932,14 @@ void DeclAlloc<T>::deallocate(T* p, std::size_t /* n = 0 */) noexcept
         );
     }
     // END: NAMESPACE DEF
+
+    ObjLambda::ObjLambda(ByteCodeGenerator::ByteCodeSection* lambda_section, Context* context) : 
+            ObjBase()
+        {
+            this->attach_context(context);
+            this->lambda_section = lambda_section;
+            captures = this->context->makeSharedNamespace();
+        }
 
 
     // START: STRING DEF
@@ -2152,7 +2171,7 @@ make: *** [Makefile:22: run_api_tests] Error 1
         Context* current_context = this;
 
 
-        ObjLambda* lambda_ptr = this->custom_new<ObjLambda>(lambda_section);
+        ObjLambda* lambda_ptr = this->custom_new<ObjLambda>(lambda_section, current_context);
 
         lambda_ptr->attach_context(current_context);
 
