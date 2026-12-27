@@ -144,7 +144,7 @@ int main() {
 
           lambda() {
             lambda() {
-              return d
+              return array()
             }
           }
 

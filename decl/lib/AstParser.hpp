@@ -2345,9 +2345,19 @@ namespace AstParser {
 
       BlockFrame top_level_frame = BlockFrame(BlockType::TOP_LEVEL);
 
+      Context::BuiltIns& builtins = context->builtins;
+      // Treat builtin variables as global variables for fast lookup that gets around the name resolution performance handicap
+      for(auto start = builtins.scope.begin(); start != builtins.scope.end(); start++) {
+        size_t global_builtin_sym = start->first;
+
+        top_level_frame.insert_var(global_builtin_sym);
+      }
+
+
       block_stack.push_back(
         std::move(top_level_frame)
       );
+
 
       SmartASTNode node = parse_block(false);
 

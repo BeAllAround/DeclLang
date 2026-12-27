@@ -829,6 +829,17 @@ int main() {
     array(f(3), g(), f(g()))
   )", make_arr({num(6), num(1000), num(2000)}), compareValues);
 
+  // Ensure No Conflicts | Overriding builtins in a local scope OK
+  // TODO: Maybe we forbid this at compile time?
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    func g() {
+      decl array = 1
+      return array
+    }
+
+    array(g()) // Can still make an array
+  )", make_arr({ num(1) }), compareValues);
+
       }
 
 
