@@ -145,5 +145,5 @@ decl d = lambda(a, b) {
   return a + b
 }
 
-sys.stdout(d, d(5, 4))
+sys.stdout(d, d(5, 4), hash_table())
 
