@@ -2134,7 +2134,7 @@ make: *** [Makefile:11: run_api_tests] Error 1
             assertm(
                 "Function Returned",
                 sys_stdout.type == ValueType::Function &&
-                sys_stdout.func->get_func_ptr() == NamespaceFunctions::_sys_stdout
+                sys_stdout.func->get_func_ptr() == NamespaceFunctions::sys_stdout
             );
 
             Value v = callFunc(

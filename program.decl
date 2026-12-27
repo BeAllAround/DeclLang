@@ -147,3 +147,5 @@ decl d = lambda(a, b) {
 
 sys.stdout(d, d(5, 4), hash_table())
 
+
+print(1, 2 , 100, 1)

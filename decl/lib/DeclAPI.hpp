@@ -2215,7 +2215,7 @@ make: *** [Makefile:22: run_api_tests] Error 1
         }
 
 
-        Value _sys_stdout(ObjFunction* _this, func_args args) {
+        Value sys_stdout(ObjFunction* _this, func_args args) {
             for(size_t i = 0; i < args.size(); i++) {
                 const Value& item = DECL_ARGS_GET(args, i);
                 printValue(std::cout, item);
@@ -2518,7 +2518,7 @@ make: *** [Makefile:22: run_api_tests] Error 1
 
         builtins.add_func(
             "stdout",
-            context->makeSharedFunction(NamespaceFunctions::_sys_stdout)
+            context->makeSharedFunction(NamespaceFunctions::sys_stdout)
         );
 
         builtins.add_func(
@@ -2612,6 +2612,13 @@ make: *** [Makefile:22: run_api_tests] Error 1
             context->insert_if_not_and_get_symbol_offset("function_that_throws"),
             obj_cast<ObjFunction*>(
                 builtins.get_func("function_that_throws").get_ptr()
+            )
+        );
+
+        builtins.add_sym(
+            context->insert_if_not_and_get_symbol_offset("print"),
+            obj_cast<ObjFunction*>(
+                builtins.get_func("stdout").get_ptr()
             )
         );
 
