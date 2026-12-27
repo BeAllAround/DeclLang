@@ -871,8 +871,10 @@ namespace ByteCodeEval {
         this->instruction = instruction;
       }
 
-      ~RuntimeScopeFrame() {
         /*
+       // Commenting this out so that we satify the criteria for the implicit move generation of C++11
+      // See https://github.com/BeAllAround/DeclLang/blob/develop/Material/README.md
+      ~RuntimeScopeFrame() {
         for(auto start = scope.begin(); start != scope.end(); start++) {
             start->second.~Value();
 
@@ -880,8 +882,8 @@ namespace ByteCodeEval {
             start->second.~Value();
             start->second.~Value();
         }
-        */
       }
+        */
 
   };
 
