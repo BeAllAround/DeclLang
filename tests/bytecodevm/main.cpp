@@ -32,9 +32,19 @@ void displayByteCode(ProgramSegment& program_segment) {
     const std::string& section_name = start->first;
     ByteCodeBuffer& bytecode = start->second.bytecode;
     
+    // While displying the bytecode, also assert the index-based instruction offset
+    size_t i = 0;
     std::cout << "section ." << section_name << std::endl;
     for(auto instruction = bytecode.begin(); instruction != bytecode.end(); instruction++) {
+
       std::cout << instruction->to_string_readable() << std::endl;
+
+      assertm(
+        "Offset must be index based in order",
+        instruction->offset == i
+      );
+
+      i++;
     }
 
   }
@@ -5992,6 +6002,18 @@ TEST_BLOCK("Lambda | VM") {
     }
   )", makeNull(), [](const Value&, const Value&) { return true; });
 
+  // Lambda doesn't capture the outer variable with the same name
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl c = 1
+
+    decl my_l = lambda(c) {
+
+      return c
+
+    }
+
+    my_l(20)
+  )", makeNumber(20), compareValues);
 
   // 1. captures a top level variable and uses its own parameters
   TEST_DECL_PROGRAM_AND_COMPARE(R"(
