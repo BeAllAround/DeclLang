@@ -4578,14 +4578,7 @@ namespace AstParser {
             is_defined
           ) {
 
-            SmartASTNode node_id_to_capture = make_node<NodeId>(node_id->token);
-            NodeId* raw_node_id_to_capture = node_cast<NodeId*>(node_id_to_capture.get());
-
-            const std::string& id_string = raw_node_id_to_capture->token.get_val();
-
-            raw_node_id_to_capture->set_symbol_ref(
-              context->insert_if_not_and_get_symbol_offset(id_string)
-            );
+            SmartASTNode node_id_to_capture = make_node_id(node_id->token);
 
             parent_lambda->add_captured(
               std::move(node_id_to_capture)
