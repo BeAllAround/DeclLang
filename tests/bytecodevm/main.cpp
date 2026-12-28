@@ -736,7 +736,7 @@ int main() {
     down(3)
   )", makeNumber(1000), compareValues);
 
-  // 9. a lambda created inside a function captures the global, not the caller's local
+  // 9. a lambda created inside a function loads the global, not the caller's local
   TEST_DECL_PROGRAM_AND_COMPARE(R"(
     decl x = 1
 
@@ -6465,18 +6465,22 @@ TEST_BLOCK("Lambda | VM") {
 
   // 6. shared state through a captured array, seen by two lambdas
   TEST_DECL_PROGRAM_AND_COMPARE(R"(
-    decl c = array(0)
+    func func1() {
+      decl c = array(0)
 
-    decl inc = lambda() {
-      c[0] = c[0] + 1
-      return c[0]
+      decl inc = lambda() {
+        c[0] = c[0] + 1
+        return c[0]
+      }
+
+      decl get = lambda() {
+        return c[0]
+      }
+
+      return array(inc(), inc(), get(), inc(), get())
     }
-
-    decl get = lambda() {
-      return c[0]
-    }
-
-    array(inc(), inc(), get(), inc(), get())
+    
+    func1()
   )", make_arr({num(1), num(2), num(2), num(3), num(3)}), compareValues);
 
   // 7. every factory call makes its own array
@@ -6498,16 +6502,22 @@ TEST_BLOCK("Lambda | VM") {
   // 8. the captured array outlives the function that created it
   //    and the outside code sees the lambda's writes
   TEST_DECL_PROGRAM_AND_COMPARE(R"(
-    decl a = array()
 
-    decl push = lambda(v) {
-      a.push(v)
+    func func1() {
+      decl a = array()
+
+      decl push = lambda(v) {
+        a.push(v)
+      }
+
+      push(1)
+      push(2)
+      push(3)
+
+      return a
     }
-
-    push(1)
-    push(2)
-    push(3)
-    a
+    
+    func1()
   )", make_arr({num(1), num(2), num(3)}), compareValues);
 
   // 9. a lambda passed to and returned from another lambda
@@ -6683,7 +6693,7 @@ TEST_BLOCK("Lambda | VM | Block Scopes") {
   TEST_DECL_PROGRAM_AND_COMPARE(R"(
     decl arr = array(0)
 
-    decl e = 1 // Making sure this is not captured!
+    decl e = 1 // Making sure the global is not captured or loaded (if within the scope with the shadow variable (name))!
 
     decl safe = lambda(f) {
       try {
@@ -7245,21 +7255,25 @@ TEST_BLOCK("Lambda | VM | Block Scopes") {
   // The catch parameter shadows an outer variable of the same name
   // HOWEVER, it should still be captured and the runtime decides its value by the runtime lookup by the level.
   TEST_DECL_PROGRAM_AND_COMPARE(R"(
-      decl arr = array()
-      decl e = 0
-      decl a = lambda(p) {
-        try {
-          throw 1
-        } catch (e) {
-          arr.push(
-            lambda() { return e }
-          )
+      func func1() {
+        decl arr = array()
+        decl e = 0
+        decl a = lambda(p) {
+          try {
+            throw 1
+          } catch (e) {
+            arr.push(
+              lambda() { return e }
+            )
+          }
         }
-      }
-      a(1)
+        a(1)
 
-      arr[0]()
-  )", makeNumber(1), compareValues);
+        return array(arr[0](), e)
+      }
+
+      func1();
+  )", make_arr({ num(1), num(0) }), compareValues);
 
   // Lambda Captures the local value OK
   TEST_DECL_PROGRAM_AND_COMPARE(R"(
@@ -7275,6 +7289,25 @@ TEST_BLOCK("Lambda | VM | Block Scopes") {
       }
 
       array(a(null), arr[0]())
+  )", make_arr({ num(0), num(1) }), compareValues);
+
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+      func func1() {
+        decl arr = array()
+
+        decl d = 0
+        decl a = lambda(p) {
+          if (1) {
+            decl d = 1
+            arr.push(lambda() { return d })
+          }
+          return d
+        }
+
+        return array(a(null), arr[0]())
+      }
+
+      func1()
   )", make_arr({ num(0), num(1) }), compareValues);
 
 }
@@ -7319,7 +7352,7 @@ TEST_BLOCK("Lambda | VM | Globals Are Not Captured") {
   )", make_arr({num(1), num(2), num(2), num(3), num(3)}), compareValues);
 
   // 4. a top level lambda calls itself directly (the name is a global, so no holder is needed)
-  // NOTE: This is made possible because the lambda doesn't capture the global/top level variables
+  // NOTE: This is made possible because the lambda doesn't capture the global/top level variables so the the following lambda cannot capture itself resulting in "Variable Not Defined" since the decl [id] = expr() evalutes from right to left. First, we evaluate the expression and, then, store it into the runtime scope.
   TEST_DECL_PROGRAM_AND_COMPARE(R"(
     decl fact = lambda(n) {
       if (n < 2) {

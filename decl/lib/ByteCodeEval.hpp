@@ -2240,7 +2240,7 @@ namespace ByteCodeEval {
 
 
                         // Insert in reverse order due to the "8. a duplicate key: the last one wins" unittest/rule
-                        // This is done because we need to evaluate keys first and then values (left to right).
+                        // This is done because we need to evaluate keys first and, then, values (left to right).
                         for(auto start = v.rbegin(); start != v.rend(); start++) {
                             Value value = *start;
                             start++;

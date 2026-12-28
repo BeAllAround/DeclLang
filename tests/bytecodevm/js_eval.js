@@ -10,12 +10,20 @@ function array(...args) {
 
 let source = `
 
-    decl h = {1 : "a", 1 : 2, 2 : 3, 2 : "b"}
+    decl out = array()
+    decl h = array(0)
 
-    array(h[1], h[2])
+    h[0] = lambda(n) {
+      if (n < 5) {
+        out.push(n)
+        h[0](n + 1)
+      }
+    }
 
 
+    decl r = h[0](0)
 
+    array(r, out)
 
 `;
 
