@@ -7,21 +7,14 @@ function array(...args) {
 } 
 */
 
+
 let source = `
 
-    decl add_to = lambda(base) {
-      return lambda(n) {
-        if (n < 1) {
-          return base
-        }
-        return n + add_to(base)(n - 1)
-      }
-    }
+    decl h = {1 : "a", 1 : 2, 2 : 3, 2 : "b"}
 
-    decl f = add_to(100)
-    decl g = add_to(0)
+    array(h[1], h[2])
 
-    array(f(0), f(3), g(3))
+
 
 
 `;

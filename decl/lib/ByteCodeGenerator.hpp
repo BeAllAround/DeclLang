@@ -126,6 +126,8 @@ namespace ByteCodeGenerator {
     MAKE_LAMBDA,
     CaptureVar,
 
+    MAKE_HASH_TABLE_EXPR,
+
     Invalid,
   };
 
@@ -317,6 +319,11 @@ namespace ByteCodeGenerator {
       case InstructionOpCode::CaptureVar: {
         return "CaptureVar";
       }
+
+      case InstructionOpCode::MAKE_HASH_TABLE_EXPR: {
+        return "MAKE_HASH_TABLE_EXPR";
+      }
+
 
       default: {
         return ""; // nullptr
@@ -1966,6 +1973,48 @@ namespace ByteCodeGenerator {
             }
 
             current_program_segment = previous_segment; // Reset to the previous segment
+
+
+            IF_DISCARD_EXPR;
+
+            return ByteCodeEntry();
+          }
+
+          case NodeType::HashTableExpr: {
+            NodeHashTableExpression* node_expr = node_cast<NodeHashTableExpression* >(node);
+
+            ListType* keys_list = node_expr->keys.get();
+            ListType* values_list = node_expr->values.get();
+
+
+            assert(
+              keys_list->size() == values_list->size()
+            );
+
+            for(size_t i = 0; i < keys_list->size(); i++) {
+
+              generateByteCode(
+                keys_list->at(i).get(),
+                false
+              );
+
+              generateByteCode(
+                values_list->at(i).get(),
+                false
+              );
+
+            }
+
+            Instruction instr = Instruction(
+                InstructionOpCode::MAKE_HASH_TABLE_EXPR,
+                bytecode.size()
+            );
+
+            instr.set_ast_node(node_expr);
+
+            bytecode.push_back(
+              std::move(instr)
+            );
 
 
             IF_DISCARD_EXPR;

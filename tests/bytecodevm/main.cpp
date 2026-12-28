@@ -7646,7 +7646,13 @@ TEST_BLOCK("Lambda | VM | Globals Are Not Captured") {
     array(f(0), f(3), g(3))
   )", make_arr({num(100), num(106), num(6)}), compareValues);
 
+
 }
+
+  // TODO: DO THIS FOR THE REST OF THE TESTS
+  #include "builtin_expressions.hpp"
+
+
     /*
     // TODO: Move these somewhere else
     TEST_BLOCK("Heavier Tests") {
@@ -7856,6 +7862,15 @@ TEST_DECL_CIRCULAR_PROGRAM_AND_COMPARE(R"(
 
   7
 )", makeNumber(7), compareValues);
+
+  // 22. a table that contains itself (collector test)
+  TEST_DECL_CIRCULAR_PROGRAM_AND_COMPARE(R"(
+    decl t = {1 : 1}
+
+    t[2] = t
+
+    t[2][2][2][1]
+  )", makeNumber(1), compareValues);
 
 // Circular-Reference Stress (Heavy) tests OK
 // With the the objected nested 20000+, and 200000+ deep, we are facing heap and stack overflows since the destructors (~Value()) are invoked recurively based on the nested values (RAII clean up) problem.

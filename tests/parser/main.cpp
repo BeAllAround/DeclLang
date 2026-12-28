@@ -7133,6 +7133,67 @@ Block=[
   }
 
 
+  TEST_BLOCK("Hash Table Expressions") {
+
+  BASIC_AST_TEST(
+    R"(
+      {1: 2}
+    )",
+    R"(
+Block=[
+  HashTableExpr(
+    Keys=(
+      Num(value="1")
+    ), 
+    Values=(
+      Num(value="2")
+    )
+]
+    )"
+  );
+     BASIC_AST_TEST(
+    R"(
+      {1: 2,}
+    )",
+    R"(
+Block=[
+  HashTableExpr(
+    Keys=(
+      Num(value="1")
+    ), 
+    Values=(
+      Num(value="2")
+    )
+]
+    )"
+  );
+
+  BASIC_AST_TEST(
+    R"(
+      {1: 2, "A": 1 + 1}
+    )",
+    R"(
+Block=[
+  HashTableExpr(
+    Keys=(
+      Num(value="1"),
+      String(value="A")
+    ), 
+    Values=(
+      Num(value="2"),
+      Add(
+        left=Num(value="1"), 
+        right=Num(value="1")
+      )
+    )
+]
+    )"
+  );
+     
+
+  }
+
+
 
 
 

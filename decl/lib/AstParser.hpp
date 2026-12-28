@@ -159,6 +159,8 @@ namespace AstParser {
 
     LAMBDA,
 
+    HashTableExpr,
+
 
     INVALID,
 
@@ -1197,6 +1199,29 @@ namespace AstParser {
 
   };
 
+  class NodeHashTableExpression : public ASTNode
+  {
+    public:
+
+      SharedParamNode keys;
+      SharedParamNode values;
+
+      NodeHashTableExpression(const Token& token) : ASTNode(NodeType::HashTableExpr, token)
+      {
+        keys = make_node<ListType>();
+        values = make_node<ListType>();
+      }
+
+      void push_key(SmartASTNode&& key) {
+        keys.get()->push_back(std::move(key));
+      }
+
+      void push_value(SmartASTNode&& value) {
+        values.get()->push_back(std::move(value));
+      }
+
+  };
+
   class NodeParser
   {
   public:
@@ -2222,6 +2247,40 @@ namespace AstParser {
         // Closing backwards indent_count - indent_level
         _result += "\n" + repeat_string(" ", indent_count - indent_level);
         _result += ")";
+
+        result += _result;
+
+        break;
+      }
+
+      case NodeType::HashTableExpr:
+      {
+        NodeHashTableExpression* node_expr = node_cast<NodeHashTableExpression*>(node_ptr);
+
+        std::string _result = "HashTableExpr(";
+
+        std::string indent_string = repeat_string(" ", indent_count);
+
+
+        assert(
+          node_expr->keys.get()->size() == node_expr->values.get()->size()
+        );
+
+        _result += "\n" + indent_string;
+
+        _result += list_to_string(
+          node_expr->keys.get(),
+          indent_count + indent_level,
+          "Keys"
+        );
+        _result += ", \n" + indent_string;
+
+
+        _result += list_to_string(
+          node_expr->values.get(),
+          indent_count + indent_level,
+          "Values"
+        );
 
         result += _result;
 
@@ -4297,6 +4356,57 @@ namespace AstParser {
         SmartASTNode node_null = make_node<NodeNull>(p_token.token);
 
         return node_null;
+      }
+      case TokenType::SYM_OPEN_B: {
+        lexer.eat_peekable(p_token);
+        
+        SmartASTNode node_expr = make_node<NodeHashTableExpression>(p_token.token);
+        NodeHashTableExpression* raw_node_expr = node_cast<NodeHashTableExpression*>(node_expr.get());
+
+
+        while(1) {
+          Lexer::Peekable next_token = lexer.peek_token(TokenGroup::SYMBOL);
+
+          if(next_token.get_type() == TokenType::SYM_CLOSE_B) {
+            lexer.eat_peekable(next_token);
+            break;
+          }
+
+          SmartASTNode key_expr = assignment_expression();
+
+          Lexer::Peekable colon_token = lexer.peek_token(TokenGroup::SYMBOL);
+
+          if(colon_token.get_type() == TokenType::COLON) {
+            lexer.eat_peekable(colon_token);
+
+            SmartASTNode value_expr = assignment_expression();
+
+            raw_node_expr->push_key(std::move(key_expr));
+            raw_node_expr->push_value(std::move(value_expr));
+
+          } else {
+            error_queue.push_back(
+              SyntaxError("Error HASH #1")
+            );
+          }
+
+          Lexer::Peekable closing_token = lexer.peek_token(TokenGroup::SYMBOL);
+
+          if(closing_token.get_type() == TokenType::SYM_COMMA) {
+            lexer.eat_peekable(closing_token);
+            continue;
+          } else if(closing_token.get_type() != TokenType::SYM_CLOSE_B) {
+            error_queue.push_back(
+              SyntaxError("Error HASH #2")
+            );
+            break; // while(1)
+          }
+
+
+        }
+
+        return node_expr;
+
       }
       case TokenType::KEYWORD_LAMBDA: {
           // Consume the LAMBDA keyword

@@ -2211,6 +2211,52 @@ namespace ByteCodeEval {
                         break;
                     }
 
+                    // START: Expression Literals
+                    case InstructionOpCode::MAKE_HASH_TABLE_EXPR: {
+                        assert_dbg(
+                            bytecode_instruction->ast_node != nullptr
+                        );
+
+                        NodeHashTableExpression* node_expr = node_cast<NodeHashTableExpression*>(
+                            bytecode_instruction->ast_node
+                        );
+
+                        HashTable hash_table = context->makeHashTable();
+
+                        ObjHashTable* obj_hash_table = obj_cast<ObjHashTable* >(hash_table.obj.get_ptr());
+
+                        std::vector<Value> v;
+
+                        v.reserve(node_expr->keys.get()->size() * 2); // => keys.size() + values.size()
+
+                        for(size_t i = 0; i < node_expr->keys.get()->size(); i++) {
+                            Value value = stack_machine->pop_and_ret();
+                            Value key = stack_machine->pop_and_ret();
+
+
+                            v.push_back(key);
+                            v.push_back(value);
+                        }
+
+
+                        // Insert in reverse order due to the "8. a duplicate key: the last one wins" unittest/rule
+                        // This is done because we need to evaluate keys first and then values (left to right).
+                        for(auto start = v.rbegin(); start != v.rend(); start++) {
+                            Value value = *start;
+                            start++;
+                            Value key = *start;
+                            obj_hash_table->insert(key, value);
+                        }
+
+                        stack_machine->push(
+                            std::move(hash_table)
+                        );
+
+
+                        break;
+                    }
+                    // END: Expression Literals
+
                     // START: VARIABLE LOAD AND LOOKUP
                     case InstructionOpCode::LoadVar: {
                         NodeId* node_id = node_cast<NodeId *> (

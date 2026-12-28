@@ -96,6 +96,23 @@ int main() {
 
 */
 
+/*
+
+        decl d = 1
+
+        func func() {
+          decl d = 2
+
+          lambda() {
+            lambda() {
+              d
+              return array()
+            }
+          }
+
+        }
+*/
+
       // const std::string &source_code = R"(1 * 2 + 3 * 6 + d)";
       const std::string &source_code = R"(
 
@@ -137,20 +154,7 @@ int main() {
         // 1 || 2
 
 
-
-        decl d = 1
-
-        func func() {
-          decl d = 2
-
-          lambda() {
-            lambda() {
-              d
-              return array()
-            }
-          }
-
-        }
+        {1: 2, "A": 1, 2+2: 43}
 
 
       )";
