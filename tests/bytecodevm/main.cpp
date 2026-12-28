@@ -6327,6 +6327,26 @@ TEST_BLOCK("Lambda | VM") {
     my_l(1, 2)(3, 4)(5, 6)
   )", makeNumber(10), compareValues);
 
+  // Local Variables merge with parent lambdas up the lambda tree
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    func func1() {
+      decl d = 10;
+
+      decl my_l = lambda (d1, d2) {
+        return lambda (a, b) {
+          return lambda(a1, b2) {
+            return d
+          }
+        }
+
+      }
+
+      return my_l
+    }
+
+    func1()(1, 2)(3, 4)(5, 6)
+  )", makeNumber(10), compareValues);
+
   // Immediately invoked lambda function expression OK
   TEST_DECL_PROGRAM_AND_COMPARE(R"(
     decl c = 1
@@ -6711,6 +6731,47 @@ TEST_BLOCK("Lambda | VM | Block Scopes") {
 
     array( arr[0](), arr[1]() )
   )", make_arr({ num(1), num(0) }), compareValues);
+
+  // Lambda parent merged with all the children
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+      func func1() {
+        decl a = 1;
+        decl b = 2;
+        decl c = 3;
+        decl d = 4;
+
+        decl main_lambda = lambda() {
+
+          decl l1 = lambda() {
+            return a
+          }
+
+          decl l2 = lambda() {
+            return b
+          }
+
+          decl l3 = lambda() {
+            return c
+          }
+
+          decl l4 = lambda() {
+            return d
+          }
+
+          return array(l1, l2, l3, l4)
+
+        }
+
+        return main_lambda
+      }
+
+      decl l_generate = func1()
+
+      decl arr = l_generate()
+
+      array( arr[0](), arr[1](), arr[2](), arr[3]() )
+
+  )", make_arr({ num(1), num(2), num(3), num(4) }), compareValues);
 
   // 2. a decl in an if block, captured in the block, called after the function returned
   TEST_DECL_PROGRAM_AND_COMPARE(R"(
