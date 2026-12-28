@@ -8,6 +8,9 @@
 
 #include <string>
 
+#include <climits>
+#include <cmath>
+
 
 #define assertm(msg, exp) assert((void(msg), exp))
 
@@ -132,6 +135,21 @@ std::string escaped(const std::string& s) {
   return out + "\"";
 }
 
+
+bool try_double_to_int(double val, int *out) {
+    // 1. Check for NaN, infinity, and int overflow bounds
+    if (!std::isfinite(val) || val < static_cast<double>(INT_MIN) || val > static_cast<double>(INT_MAX)) {
+        return false;
+    }
+
+    // 2. Check if there is no fractional part
+    if (trunc(val) != val) {
+        return false;
+    }
+
+    *out = static_cast<int>(val);
+    return true;
+}
 
 #endif
 

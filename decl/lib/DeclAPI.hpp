@@ -2284,12 +2284,6 @@ make: *** [Makefile:22: run_api_tests] Error 1
             }
             const Value& value = DECL_ARGS_GET(args, 0);
 
-            if(value.type == ValueType::Number) {
-                return _this->context->makeString(String(
-                    std::to_string(value.num.n)
-                ));
-            }
-
             return _this->context->makeString(String(
                 ValueToStdString(value)
             ));
@@ -3459,7 +3453,16 @@ namespace DeclAPI {
         switch(t) {
             case ValueType::Number: {
 
-                O << value.num.n;
+                int result;
+
+                // This is the temporary fix for the 1e+08 notation.
+
+                if(try_double_to_int(value.num.n, &result)) {
+                    O << result;
+                } else {
+                    O << std::to_string(value.num.n);
+                }
+
                 break;
 
             }
