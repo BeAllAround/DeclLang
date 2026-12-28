@@ -6689,6 +6689,28 @@ TEST_BLOCK("Lambda | VM | Block Scopes") {
   )", makeNumber(5), compareValues);
 
 
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+
+    decl arr = array()
+
+    func func1() {
+      decl e = 0
+      try {
+        throw 1
+      } catch (e) {
+        arr.push(
+          lambda() { return e }
+        )
+      }
+      arr.push(
+        lambda() { return e }
+      )
+    }
+
+    func1()
+
+    array( arr[0](), arr[1]() )
+  )", make_arr({ num(1), num(0) }), compareValues);
 
   // 2. a decl in an if block, captured in the block, called after the function returned
   TEST_DECL_PROGRAM_AND_COMPARE(R"(
