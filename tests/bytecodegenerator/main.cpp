@@ -141,9 +141,11 @@ int main() {
         decl d = 1
 
         func func() {
+          decl d = 2
 
           lambda() {
             lambda() {
+              d
               return array()
             }
           }

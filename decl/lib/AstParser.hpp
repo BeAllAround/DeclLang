@@ -1154,6 +1154,21 @@ namespace AstParser {
       }
 
       void add_captured(SmartASTNode&& ast_node) {
+
+        assert(
+          ast_node.get()->node_type == NodeType::CONST_ID
+        );
+
+        NodeId* node_id = node_cast<NodeId*>(ast_node.get());
+
+        assert(
+          node_id->symbol_ref != 0
+        );
+
+        if(is_captured(node_id->symbol_ref)) {
+          return;
+        }
+
         (captured.get())->push_back(
           std::move(ast_node)
         );
@@ -4129,6 +4144,8 @@ namespace AstParser {
 
             if(block_frame.block_type != BlockType::TOP_LEVEL) {
                 // DURING THE NAME RESOLUTION, HARD STOP IF THE VAR FOUND IN THE SCOPE/BLOCK/LEVEL THAT IS NOT TOP_LEVEL
+                // This also resolves the conflict between the global and local variable assignment.
+                // See the "Global Assign does not conflict with the local assign" unit test
                 if(block_frame.is_var_defined(var_sym)) {
                   break;
                 }
@@ -4554,7 +4571,7 @@ namespace AstParser {
 
             assert(i != 0);
 
-            bool is_defined = false;
+            bool is_captureable = false;
             // Walking up the block frame
             // Consume the current lambda block (up to that point) (with i - 1) to continue walking up the block scope tree
             for(size_t find_i = i - 1; find_i > 0; find_i--) {
@@ -4563,28 +4580,38 @@ namespace AstParser {
               assert(&block_frame != lambda_block_frame); // MUST SKIP THE CURRENT BLOCK SCOPE
 
               if(block_frame.is_var_defined(l_raw_node_id->symbol_ref)) {
-                is_defined = true;
-                break; // First Defined in the outer scope wins!
+                // Global Variables are not "captureable" because there is the optimized lookup for the top/global level variables - determined at compile time
+                // So, there is no such thing as capturing a global variable for a lambda
+                // This is a very clear optimization to eliminate the overhead of the name resolution wherever we can.
+                is_captureable = block_frame.block_type != BlockType::TOP_LEVEL;
+                break; // First Defined in the outer scope wins
               }
             }
 
-            /*
-            // The rule is "capture in a lambda if defined in the first outside scope found"
-            decl c = 1
 
-            lambda(a) {
-              lambda (b) {
-                return lambda() {
-                    return c // DEFINED AT decl c = 1. 
+            /*
+            // The rule is "capture in a lambda if defined in the first outside scope found" THAT IS NOT THE GLOBAL/TOP LEVEL.
+            // Since there is no need to capture global/top variables due to the global lookup determined at compile time.
+
+            func func1() {
+              decl c = 1
+
+              lambda(a) {
+                lambda (b) {
+                  return lambda() {
+                     return c // DEFINED AT decl c = 1. 
+                  }
                 }
               }
             }
+            // The only problem with this is the following:
+            See, the problem with that optimization is that if we're in a different file, we still gotta capture what's at the global level of that file. Because otherwise, if we look it up by the levels, it's a whole different problem. I think the entire file needs to be wrapped in a namespace so that or in a function so that that call doesn't treat it like a global variable lookup, because it's going to be a different file.
+            But that's a different problem for another day. I'm just, looking at all the possible outcomes.
             */
 
             if(
-               !node_lambda->is_captured(l_raw_node_id->symbol_ref) && 
                !lambda_block_frame->is_var_defined(l_raw_node_id->symbol_ref) &&
-               is_defined // GLOBAL DEFINITION (Up the current lambda scope tree)
+               is_captureable
             ) {
               node_lambda->add_captured(std::move(l_node_id));
             }
@@ -4633,7 +4660,7 @@ namespace AstParser {
 
           assert(i != 0);
 
-          bool is_defined = false;
+          bool is_captureable = false;
           // Walking up the block frame
           // Consume the current lambda block (up to that point) (with i - 1) to continue walking up the block scope tree
           for(size_t find_i = i - 1; find_i > 0; find_i--) {
@@ -4642,15 +4669,17 @@ namespace AstParser {
             assert(&block_frame != parent_lambda_block); // MUST SKIP THE CURRENT BLOCK SCOPE
 
             if(block_frame.is_var_defined(node_id->symbol_ref)) {
-              is_defined = true;
+              // Global Variables are not "captureable" because there is the optimized lookup for the top/global level variables - determined at compile time
+              // So, there is no such thing as capturing a global variable for a lambda
+              // This is a very clear optimization to eliminate the overhead of the name resolution wherever we can.
+              is_captureable = block_frame.block_type != BlockType::TOP_LEVEL;
               break; // First Defined in the outer scope wins!
             }
           }
 
           if(
-            !parent_lambda->is_captured(node_id->symbol_ref) &&
             !parent_lambda_block->is_var_defined(node_id->symbol_ref) &&
-            is_defined
+            is_captureable
           ) {
 
             SmartASTNode node_id_to_capture = make_node_id(

@@ -481,6 +481,20 @@ int main() {
         c
       )", makeNumber(3), compareValues);
 
+      // Global Assign does not conflict with the local assign
+      TEST_DECL_PROGRAM_AND_COMPARE(R"(
+        decl c = 2;
+
+        if(c == 2) {
+          decl c = 3
+
+          c = 1
+
+        }
+
+        c
+      )", makeNumber(2), compareValues);
+
       TEST_DECL_PROGRAM_AND_COMPARE(R"(
         decl c = 2;
 
@@ -6277,7 +6291,7 @@ TEST_BLOCK("Lambda | VM") {
     my_l()
   )", make_arr({ num(1), num(2), num(3) }), compareValues);
 
-  // Variable Captured all the way up the nested lambda definition tree
+  // Global Variable lookup from within the lambda 
   TEST_DECL_PROGRAM_AND_COMPARE(R"(
     decl d = 10;
 
@@ -6332,19 +6346,18 @@ TEST_BLOCK("Lambda | VM") {
   )", makeNull(), [](const Value&, const Value&) { return true; });
 
   // Lambda doesn't capture the outer variable with the same name
+  // Variable in the first scope in the name resolution is not shadowed.
   TEST_DECL_PROGRAM_AND_COMPARE(R"(
     decl c = 1
 
     decl my_l = lambda(c) {
-
       return c
-
     }
 
     my_l(20)
   )", makeNumber(20), compareValues);
 
-  // 1. captures a top level variable and uses its own parameters
+  // 1. Looks up a top level variable and uses its own parameters
   TEST_DECL_PROGRAM_AND_COMPARE(R"(
     decl d = 1
 
@@ -6627,6 +6640,36 @@ TEST_BLOCK("Lambda | VM | Block Scopes") {
 
     array(safe(ok), later())
   )", make_arr({num(1), num(5)}), compareValues);
+
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl arr = array(0)
+
+    decl e = 1 // Making sure this is not captured!
+
+    decl safe = lambda(f) {
+      try {
+        return f()
+      } catch (e) {
+        arr[0] = lambda() {
+          return e
+        }
+      }
+    }
+
+    decl ok = lambda() {
+      return 1
+    }
+
+    decl bad = lambda() {
+      throw 5
+    }
+
+    safe(bad)
+
+    arr[0]()
+  )", makeNumber(5), compareValues);
+
+
 
   // 2. a decl in an if block, captured in the block, called after the function returned
   TEST_DECL_PROGRAM_AND_COMPARE(R"(

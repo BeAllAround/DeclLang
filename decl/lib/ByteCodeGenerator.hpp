@@ -125,7 +125,6 @@ namespace ByteCodeGenerator {
 
     MAKE_LAMBDA,
     CaptureVar,
-    CaptureGlobalVar,
 
     Invalid,
   };
@@ -317,10 +316,6 @@ namespace ByteCodeGenerator {
 
       case InstructionOpCode::CaptureVar: {
         return "CaptureVar";
-      }
-
-      case InstructionOpCode::CaptureGlobalVar: {
-        return "CaptureGlobalVar";
       }
 
       default: {
@@ -1931,13 +1926,7 @@ namespace ByteCodeGenerator {
 
               size_t offset = bytecode.size();
 
-              Instruction instr;
-              
-              if(node_id->look_up_type == VarLookUpType::GLOBAL) {
-                instr = Instruction(InstructionOpCode::CaptureGlobalVar, offset);
-              } else {
-                instr = Instruction(InstructionOpCode::CaptureVar, offset);
-              }
+              Instruction instr = Instruction(InstructionOpCode::CaptureVar, offset);
 
               instr.set_ast_node(node_id);
 

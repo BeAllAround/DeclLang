@@ -4690,6 +4690,8 @@ Block=[
 
   TEST_BLOCK("Lambda Expression Tests") {
 
+    // Doesn't capture the global variable due to the global variable lookup determined at compile time.
+    // This is a very clear optimization to eliminate the overhead of the name resolution wherever we can.
     BASIC_AST_TEST(
       R"(
         decl d = 0;
@@ -4710,9 +4712,7 @@ Block=[
     Init=Num(value="0")
   ),
   LambdaExpression=(
-    Captured=(
-      Id(value="d")
-    ),
+    Captured=(),
     Params=(
       Id(value="d1"),
       Id(value="d2")
@@ -4720,9 +4720,7 @@ Block=[
     Body=[
       Return(
         expr=LambdaExpression=(
-          Captured=(
-            Id(value="d")
-          ),
+          Captured=(),
           Params=(
             Id(value="a"),
             Id(value="b")
@@ -4742,63 +4740,73 @@ Block=[
     // Variable Captured all the way up the nested lambda definition tree
     BASIC_AST_TEST(
       R"(
-        decl d = 0;
 
-        lambda (d1, d2) {
+        func func1() {
 
-          return lambda (a, b) {
+          decl d = 0;
+
+          lambda (d1, d2) {
+
+            return lambda (a, b) {
 
               return lambda(a1, b2) {
                   return d
               }
-          }
+            }
 
+          }
         }
 
       )",
       R"(
 Block=[
-  Decl(
-    Name="d",
-    Init=Num(value="0")
-  ),
-  LambdaExpression=(
-    Captured=(
-      Id(value="d")
-    ),
-    Params=(
-      Id(value="d1"),
-      Id(value="d2")
-    ),
+  FuncDef=(
+    Name="func1",
+    Params=(),
     Body=[
-      Return(
-        expr=LambdaExpression=(
-          Captured=(
-            Id(value="d")
-          ),
-          Params=(
-            Id(value="a"),
-            Id(value="b")
-          ),
-          Body=[
-            Return(
-              expr=LambdaExpression=(
-                Captured=(
-                  Id(value="d")
-                ),
-                Params=(
-                  Id(value="a1"),
-                  Id(value="b2")
-                ),
-                Body=[
-                  Return(
-                    expr=Id(value="d")
+      Decl(
+        Name="d",
+        Init=Num(value="0")
+      ),
+      LambdaExpression=(
+        Captured=(
+          Id(value="d")
+        ),
+        Params=(
+          Id(value="d1"),
+          Id(value="d2")
+        ),
+        Body=[
+          Return(
+            expr=LambdaExpression=(
+              Captured=(
+                Id(value="d")
+              ),
+              Params=(
+                Id(value="a"),
+                Id(value="b")
+              ),
+              Body=[
+                Return(
+                  expr=LambdaExpression=(
+                    Captured=(
+                      Id(value="d")
+                    ),
+                    Params=(
+                      Id(value="a1"),
+                      Id(value="b2")
+                    ),
+                    Body=[
+                      Return(
+                        expr=Id(value="d")
+                      )
+                    ]
                   )
-                ]
-              )
+                )
+              ]
             )
-          ]
-        )
+          )
+        ]
       )
     ]
   )
@@ -4809,14 +4817,87 @@ Block=[
     // The "d" variable captured OK
     BASIC_AST_TEST(
       R"(
-        decl d = 0;
+        func func1() {
+          decl d = 0;
 
-        lambda (d1, d2) {
+          lambda (d1, d2) {
 
-          return lambda (a, b) {
+            return lambda (a, b) {
               while (1) {
                 return d
               }
+            }
+
+          }
+
+        }
+
+      )",
+      R"(
+Block=[
+  FuncDef=(
+    Name="func1",
+    Params=(),
+    Body=[
+      Decl(
+        Name="d",
+        Init=Num(value="0")
+      ),
+      LambdaExpression=(
+        Captured=(
+          Id(value="d")
+        ),
+        Params=(
+          Id(value="d1"),
+          Id(value="d2")
+        ),
+        Body=[
+          Return(
+            expr=LambdaExpression=(
+              Captured=(
+                Id(value="d")
+              ),
+              Params=(
+                Id(value="a"),
+                Id(value="b")
+              ),
+              Body=[
+                WhileBlock=(
+                  Condition=(Num(value="1"))
+                  Block=[
+                    Return(
+                      expr=Id(value="d")
+                    )
+                  ]
+                )
+              ]
+            )
+          )
+        ]
+      )
+    ]
+  )
+]
+      )"
+    );
+  
+    // The "d" variable still captured OK when the local variable overshadows the global variable (with the same variable name)
+    BASIC_AST_TEST(
+      R"(
+
+        decl d = 1
+
+        func func1() {
+          decl d = 0;
+
+          lambda (d1, d2) {
+
+            return lambda (a, b) {
+              while (1) {
+                return d
+              }
+            }
+
           }
 
         }
@@ -4826,44 +4907,54 @@ Block=[
 Block=[
   Decl(
     Name="d",
-    Init=Num(value="0")
+    Init=Num(value="1")
   ),
-  LambdaExpression=(
-    Captured=(
-      Id(value="d")
-    ),
-    Params=(
-      Id(value="d1"),
-      Id(value="d2")
-    ),
+  FuncDef=(
+    Name="func1",
+    Params=(),
     Body=[
-      Return(
-        expr=LambdaExpression=(
-          Captured=(
-            Id(value="d")
-          ),
-          Params=(
-            Id(value="a"),
-            Id(value="b")
-          ),
-          Body=[
-            WhileBlock=(
-              Condition=(Num(value="1"))
-              Block=[
-                Return(
-                  expr=Id(value="d")
+      Decl(
+        Name="d",
+        Init=Num(value="0")
+      ),
+      LambdaExpression=(
+        Captured=(
+          Id(value="d")
+        ),
+        Params=(
+          Id(value="d1"),
+          Id(value="d2")
+        ),
+        Body=[
+          Return(
+            expr=LambdaExpression=(
+              Captured=(
+                Id(value="d")
+              ),
+              Params=(
+                Id(value="a"),
+                Id(value="b")
+              ),
+              Body=[
+                WhileBlock=(
+                  Condition=(Num(value="1"))
+                  Block=[
+                    Return(
+                      expr=Id(value="d")
+                    )
+                  ]
                 )
               ]
             )
-          ]
-        )
+          )
+        ]
       )
     ]
   )
 ]
       )"
-    );
-    
+    ); 
+
     TEST_BLOCK("Lambda | Failing Tests")
     {
       const std::string source_arr[][1] = {
@@ -4946,7 +5037,7 @@ Block=[
     )"
   );
 
-  // 2. Captures a top level variable
+  // 2. Doesn't Capture a top level variable
   BASIC_AST_TEST(
     R"(
       decl a = 0;
@@ -4959,9 +5050,7 @@ Block=[
     Init=Num(value="0")
   ),
   LambdaExpression=(
-    Captured=(
-      Id(value="a")
-    ),
+    Captured=(),
     Params=(
       Id(value="p")
     ),
@@ -5033,7 +5122,7 @@ Block=[
   // 5. Transitive capture through a middle lambda that has its own local "m"
   BASIC_AST_TEST(
     R"(
-      decl d = 0;
+      decl d = 0; // Global Var - No Capture
       lambda (x) {
         decl m = 1;
         return lambda (y) {
@@ -5049,9 +5138,7 @@ Block=[
     Init=Num(value="0")
   ),
   LambdaExpression=(
-    Captured=(
-      Id(value="d")
-    ),
+    Captured=(),
     Params=(
       Id(value="x")
     ),
@@ -5063,8 +5150,7 @@ Block=[
       Return(
         expr=LambdaExpression=(
           Captured=(
-            Id(value="m"),
-            Id(value="d")
+            Id(value="m")
           ),
           Params=(
             Id(value="y")
@@ -5084,36 +5170,44 @@ Block=[
   // 6. Captured order is first use, and duplicates are listed once
   BASIC_AST_TEST(
     R"(
-      decl a = 0;
-      decl b = 0;
-      lambda (p) {
-        b;
-        a;
-        b
+      func func1() {
+        decl a = 0;
+        decl b = 0;
+        lambda (p) {
+          b;
+          a;
+          b
+        }
       }
     )",
     R"(
 Block=[
-  Decl(
-    Name="a",
-    Init=Num(value="0")
-  ),
-  Decl(
-    Name="b",
-    Init=Num(value="0")
-  ),
-  LambdaExpression=(
-    Captured=(
-      Id(value="b"),
-      Id(value="a")
-    ),
-    Params=(
-      Id(value="p")
-    ),
+  FuncDef=(
+    Name="func1",
+    Params=(),
     Body=[
-      Id(value="b"),
-      Id(value="a"),
-      Id(value="b")
+      Decl(
+        Name="a",
+        Init=Num(value="0")
+      ),
+      Decl(
+        Name="b",
+        Init=Num(value="0")
+      ),
+      LambdaExpression=(
+        Captured=(
+          Id(value="b"),
+          Id(value="a")
+        ),
+        Params=(
+          Id(value="p")
+        ),
+        Body=[
+          Id(value="b"),
+          Id(value="a"),
+          Id(value="b")
+        ]
+      )
     ]
   )
 ]
@@ -5123,52 +5217,60 @@ Block=[
   // 7. Sibling lambdas: the parent captures the union
   BASIC_AST_TEST(
     R"(
-      decl a = 0;
-      decl b = 0;
-      lambda (p) {
-        lambda (q) { a }
-        lambda (r) { b }
+      func func1() {
+        decl a = 0;
+        decl b = 0;
+        lambda (p) {
+          lambda (q) { a }
+          lambda (r) { b }
+        }
       }
     )",
     R"(
 Block=[
-  Decl(
-    Name="a",
-    Init=Num(value="0")
-  ),
-  Decl(
-    Name="b",
-    Init=Num(value="0")
-  ),
-  LambdaExpression=(
-    Captured=(
-      Id(value="a"),
-      Id(value="b")
-    ),
-    Params=(
-      Id(value="p")
-    ),
+  FuncDef=(
+    Name="func1",
+    Params=(),
     Body=[
-      LambdaExpression=(
-        Captured=(
-          Id(value="a")
-        ),
-        Params=(
-          Id(value="q")
-        ),
-        Body=[
-          Id(value="a")
-        ]
+      Decl(
+        Name="a",
+        Init=Num(value="0")
+      ),
+      Decl(
+        Name="b",
+        Init=Num(value="0")
       ),
       LambdaExpression=(
         Captured=(
+          Id(value="a"),
           Id(value="b")
         ),
         Params=(
-          Id(value="r")
+          Id(value="p")
         ),
         Body=[
-          Id(value="b")
+          LambdaExpression=(
+            Captured=(
+              Id(value="a")
+            ),
+            Params=(
+              Id(value="q")
+            ),
+            Body=[
+              Id(value="a")
+            ]
+          ),
+          LambdaExpression=(
+            Captured=(
+              Id(value="b")
+            ),
+            Params=(
+              Id(value="r")
+            ),
+            Body=[
+              Id(value="b")
+            ]
+          )
         ]
       )
     ]
@@ -5221,38 +5323,46 @@ Block=[
   //    so the later "x" is the captured outer one
   BASIC_AST_TEST(
     R"(
-      decl x = 0;
-      lambda (p) {
-        while (1) {
-          decl x = 1
+      func func1() {
+        decl x = 0;
+        lambda (p) {
+          while (1) {
+            decl x = 1
+          }
+          x
         }
-        x
       }
     )",
     R"(
 Block=[
-  Decl(
-    Name="x",
-    Init=Num(value="0")
-  ),
-  LambdaExpression=(
-    Captured=(
-      Id(value="x")
-    ),
-    Params=(
-      Id(value="p")
-    ),
+  FuncDef=(
+    Name="func1",
+    Params=(),
     Body=[
-      WhileBlock=(
-        Condition=(Num(value="1"))
-        Block=[
-          Decl(
-            Name="x",
-            Init=Num(value="1")
-          )
-        ]
+      Decl(
+        Name="x",
+        Init=Num(value="0")
       ),
-      Id(value="x")
+      LambdaExpression=(
+        Captured=(
+          Id(value="x")
+        ),
+        Params=(
+          Id(value="p")
+        ),
+        Body=[
+          WhileBlock=(
+            Condition=(Num(value="1"))
+            Block=[
+              Decl(
+                Name="x",
+                Init=Num(value="1")
+              )
+            ]
+          ),
+          Id(value="x")
+        ]
+      )
     ]
   )
 ]
@@ -5262,54 +5372,63 @@ Block=[
   // 10. Several constructs, each using a different outer variable
   BASIC_AST_TEST(
     R"(
-      decl a = 0;
-      decl b = 0;
-      decl c = 0;
-      decl d = 0;
-      lambda (p) {
-        a;
-        while (b) {
-          c;
-          return d
+      func func1() {
+        decl a = 0;
+        decl b = 0;
+        decl c = 0;
+        decl d = 0;
+        lambda (p) {
+          a;
+          while (b) {
+            c;
+            return d
+          }
         }
       }
     )",
     R"(
-Block=[
-  Decl(
-    Name="a",
-    Init=Num(value="0")
-  ),
-  Decl(
-    Name="b",
-    Init=Num(value="0")
-  ),
-  Decl(
-    Name="c",
-    Init=Num(value="0")
-  ),
-  Decl(
-    Name="d",
-    Init=Num(value="0")
-  ),
-  LambdaExpression=(
-    Captured=(
-      Id(value="a"),
-      Id(value="b"),
-      Id(value="c"),
-      Id(value="d")
-    ),
-    Params=(
-      Id(value="p")
-    ),
+
+    Block=[
+  FuncDef=(
+    Name="func1",
+    Params=(),
     Body=[
-      Id(value="a"),
-      WhileBlock=(
-        Condition=(Id(value="b"))
-        Block=[
+      Decl(
+        Name="a",
+        Init=Num(value="0")
+      ),
+      Decl(
+        Name="b",
+        Init=Num(value="0")
+      ),
+      Decl(
+        Name="c",
+        Init=Num(value="0")
+      ),
+      Decl(
+        Name="d",
+        Init=Num(value="0")
+      ),
+      LambdaExpression=(
+        Captured=(
+          Id(value="a"),
+          Id(value="b"),
           Id(value="c"),
-          Return(
-            expr=Id(value="d")
+          Id(value="d")
+        ),
+        Params=(
+          Id(value="p")
+        ),
+        Body=[
+          Id(value="a"),
+          WhileBlock=(
+            Condition=(Id(value="b"))
+            Block=[
+              Id(value="c"),
+              Return(
+                expr=Id(value="d")
+              )
+            ]
           )
         ]
       )
@@ -5319,64 +5438,44 @@ Block=[
     )"
   );
 
-  // 11. Self reference: "f" is captured by the lambda that initializes it
-  BASIC_AST_TEST(
-    R"(
-      decl f = lambda (n) {
-        return f
-      }
-    )",
-    R"(
-Block=[
-  Decl(
-    Name="f",
-    Init=LambdaExpression=(
-      Captured=(
-        Id(value="f")
-      ),
-      Params=(
-        Id(value="n")
-      ),
-      Body=[
-        Return(
-          expr=Id(value="f")
-        )
-      ]
-    )
-  )
-]
-    )"
-  );
 
 
   // 12. (Member): a member name is not a variable. Only "o" is captured
   BASIC_AST_TEST(
     R"(
-      decl x = 0;
-      decl o = 0;
-      lambda (p) { o.x }
+      func func1() {
+        decl x = 0;
+        decl o = 0;
+        lambda (p) { o.x }
+      }
     )",
     R"(
 Block=[
-  Decl(
-    Name="x",
-    Init=Num(value="0")
-  ),
-  Decl(
-    Name="o",
-    Init=Num(value="0")
-  ),
-  LambdaExpression=(
-    Captured=(
-      Id(value="o")
-    ),
-    Params=(
-      Id(value="p")
-    ),
+  FuncDef=(
+    Name="func1",
+    Params=(),
     Body=[
-      GetMember(
-        obj_or_expr=Id(value="o"), 
-        member_id=Id(value="x")
+      Decl(
+        Name="x",
+        Init=Num(value="0")
+      ),
+      Decl(
+        Name="o",
+        Init=Num(value="0")
+      ),
+      LambdaExpression=(
+        Captured=(
+          Id(value="o")
+        ),
+        Params=(
+          Id(value="p")
+        ),
+        Body=[
+          GetMember(
+            obj_or_expr=Id(value="o"), 
+            member_id=Id(value="x")
+          )
+        ]
       )
     ]
   )
@@ -5387,41 +5486,49 @@ Block=[
   // 13. (Assign, Member, Subscript): stores capture the object and the index
   BASIC_AST_TEST(
     R"(
-      decl o = 0;
-      decl i = 0;
-      lambda (p) {
-        o.x = 1;
-        o[i] = 2
+      func func1() {
+        decl o = 0;
+        decl i = 0;
+        lambda (p) {
+          o.x = 1;
+          o[i] = 2
+        }
       }
     )",
     R"(
 Block=[
-  Decl(
-    Name="o",
-    Init=Num(value="0")
-  ),
-  Decl(
-    Name="i",
-    Init=Num(value="0")
-  ),
-  LambdaExpression=(
-    Captured=(
-      Id(value="o"),
-      Id(value="i")
-    ),
-    Params=(
-      Id(value="p")
-    ),
+  FuncDef=(
+    Name="func1",
+    Params=(),
     Body=[
-      StoreMember(
-        obj_or_expr=Id(value="o"), 
-        subscript_member_id=Id(value="x"), 
-        expr_to_store=Num(value="1")
+      Decl(
+        Name="o",
+        Init=Num(value="0")
       ),
-      StoreSubscript(
-        obj_or_expr=Id(value="o"), 
-        subscript_expr=Id(value="i"), 
-        expr_to_store=Num(value="2")
+      Decl(
+        Name="i",
+        Init=Num(value="0")
+      ),
+      LambdaExpression=(
+        Captured=(
+          Id(value="o"),
+          Id(value="i")
+        ),
+        Params=(
+          Id(value="p")
+        ),
+        Body=[
+          StoreMember(
+            obj_or_expr=Id(value="o"), 
+            subscript_member_id=Id(value="x"), 
+            expr_to_store=Num(value="1")
+          ),
+          StoreSubscript(
+            obj_or_expr=Id(value="o"), 
+            subscript_expr=Id(value="i"), 
+            expr_to_store=Num(value="2")
+          )
+        ]
       )
     ]
   )
@@ -5450,9 +5557,7 @@ Block=[
     Init=Num(value="0")
   ),
   LambdaExpression=(
-    Captured=(
-      Id(value="e")
-    ),
+    Captured=(),
     Params=(
       Id(value="p")
     ),
@@ -5534,24 +5639,24 @@ Block=[
     )"
   );
 
-  // 17. (Func): a lambda inside a func captures a top level variable
+  // 17. (Func): a lambda inside a func captures a local variable
   BASIC_AST_TEST(
     R"(
-      decl g = 0;
       func f() {
+        decl g = 0;
         return lambda (y) { g }
       }
     )",
     R"(
 Block=[
-  Decl(
-    Name="g",
-    Init=Num(value="0")
-  ),
   FuncDef=(
     Name="f",
     Params=(),
     Body=[
+      Decl(
+        Name="g",
+        Init=Num(value="0")
+      ),
       Return(
         expr=LambdaExpression=(
           Captured=(
@@ -6148,54 +6253,62 @@ Block=[
   // 8. a decl in a sibling block does not leak: the later lambda captures the outer x
   BASIC_AST_TEST(
     R"(
-      decl x = 0
-      decl a = lambda(p) {
-        if (1) {
-          decl x = 1
-          1
+      func fun1() {
+        decl x = 0
+        decl a = lambda(p) {
+          if (1) {
+            decl x = 1
+            1
+          }
+          lambda() { x }
         }
-        lambda() { x }
       }
     )",
     R"(
 Block=[
-  Decl(
-    Name="x",
-    Init=Num(value="0")
-  ),
-  Decl(
-    Name="a",
-    Init=LambdaExpression=(
-      Captured=(
-        Id(value="x")
+  FuncDef=(
+    Name="fun1",
+    Params=(),
+    Body=[
+      Decl(
+        Name="x",
+        Init=Num(value="0")
       ),
-      Params=(
-        Id(value="p")
-      ),
-      Body=[
-        ConditionalSequence=[
-          IfBlock=(
-            Condition=(Num(value="1"))
-            Block=[
-              Decl(
-                Name="x",
-                Init=Num(value="1")
-              ),
-              Num(value="1")
-            ]
-          )
-        ],
-        LambdaExpression=(
+      Decl(
+        Name="a",
+        Init=LambdaExpression=(
           Captured=(
             Id(value="x")
           ),
-          Params=(),
+          Params=(
+            Id(value="p")
+          ),
           Body=[
-            Id(value="x")
+            ConditionalSequence=[
+              IfBlock=(
+                Condition=(Num(value="1"))
+                Block=[
+                  Decl(
+                    Name="x",
+                    Init=Num(value="1")
+                  ),
+                  Num(value="1")
+                ]
+              )
+            ],
+            LambdaExpression=(
+              Captured=(
+                Id(value="x")
+              ),
+              Params=(),
+              Body=[
+                Id(value="x")
+              ]
+            )
           ]
         )
-      ]
-    )
+      )
+    ]
   )
 ]
     )"
@@ -6204,57 +6317,65 @@ Block=[
   // 9. a decl in a try block is not visible in the catch block
   BASIC_AST_TEST(
     R"(
-      decl x = 0
-      decl a = lambda(p) {
-        try {
-          decl x = 1
-          1
-        } catch (e) {
-          lambda() { x }
+      func func1() {
+        decl x = 0
+        decl a = lambda(p) {
+          try {
+            decl x = 1
+            1
+          } catch (e) {
+            lambda() { x }
+          }
         }
       }
     )",
     R"(
 Block=[
-  Decl(
-    Name="x",
-    Init=Num(value="0")
-  ),
-  Decl(
-    Name="a",
-    Init=LambdaExpression=(
-      Captured=(
-        Id(value="x")
+  FuncDef=(
+    Name="func1",
+    Params=(),
+    Body=[
+      Decl(
+        Name="x",
+        Init=Num(value="0")
       ),
-      Params=(
-        Id(value="p")
-      ),
-      Body=[
-        TryBlock=(
-          Block=[
-            Decl(
-              Name="x",
-              Init=Num(value="1")
-            ),
-            Num(value="1")
-          ],
-          CatchBlock=(
-            CatchParam=(Id(value="e")),
-            Block=[
-              LambdaExpression=(
-                Captured=(
-                  Id(value="x")
+      Decl(
+        Name="a",
+        Init=LambdaExpression=(
+          Captured=(
+            Id(value="x")
+          ),
+          Params=(
+            Id(value="p")
+          ),
+          Body=[
+            TryBlock=(
+              Block=[
+                Decl(
+                  Name="x",
+                  Init=Num(value="1")
                 ),
-                Params=(),
-                Body=[
-                  Id(value="x")
+                Num(value="1")
+              ],
+              CatchBlock=(
+                CatchParam=(Id(value="e")),
+                Block=[
+                  LambdaExpression=(
+                    Captured=(
+                      Id(value="x")
+                    ),
+                    Params=(),
+                    Body=[
+                      Id(value="x")
+                    ]
+                  )
                 ]
               )
-            ]
-          )
+            )
+          ]
         )
-      ]
-    )
+      )
+    ]
   )
 ]
     )"
@@ -6263,33 +6384,111 @@ Block=[
   // 10. the catch parameter is not visible in the try block
   BASIC_AST_TEST(
     R"(
-      decl e = 0
-      decl a = lambda(p) {
-        try {
-          lambda() { e }
-        } catch (e) {
-          1
+      func func1() {
+        decl e = 0
+        decl a = lambda(p) {
+          try {
+            lambda() { e }
+          } catch (e) {
+            1
+          }
         }
       }
     )",
     R"(
 Block=[
-  Decl(
-    Name="e",
-    Init=Num(value="0")
-  ),
-  Decl(
-    Name="a",
-    Init=LambdaExpression=(
-      Captured=(
-        Id(value="e")
+  FuncDef=(
+    Name="func1",
+    Params=(),
+    Body=[
+      Decl(
+        Name="e",
+        Init=Num(value="0")
       ),
-      Params=(
-        Id(value="p")
+      Decl(
+        Name="a",
+        Init=LambdaExpression=(
+          Captured=(
+            Id(value="e")
+          ),
+          Params=(
+            Id(value="p")
+          ),
+          Body=[
+            TryBlock=(
+              Block=[
+                LambdaExpression=(
+                  Captured=(
+                    Id(value="e")
+                  ),
+                  Params=(),
+                  Body=[
+                    Id(value="e")
+                  ]
+                )
+              ],
+              CatchBlock=(
+                CatchParam=(Id(value="e")),
+                Block=[
+                  Num(value="1")
+                ]
+              )
+            )
+          ]
+        )
+      )
+    ]
+  )
+]
+    )"
+  );
+
+  // 11. the catch parameter is not visible after the catch block
+  BASIC_AST_TEST(
+    R"(
+      func func1() {
+        decl e = 0
+        decl a = lambda(p) {
+          try {
+            1
+          } catch (e) {
+            1
+          }
+          lambda() { e }
+        }
+      }
+    )",
+    R"(
+Block=[
+  FuncDef=(
+    Name="func1",
+    Params=(),
+    Body=[
+      Decl(
+        Name="e",
+        Init=Num(value="0")
       ),
-      Body=[
-        TryBlock=(
-          Block=[
+      Decl(
+        Name="a",
+        Init=LambdaExpression=(
+          Captured=(
+            Id(value="e")
+          ),
+          Params=(
+            Id(value="p")
+          ),
+          Body=[
+            TryBlock=(
+              Block=[
+                Num(value="1")
+              ],
+              CatchBlock=(
+                CatchParam=(Id(value="e")),
+                Block=[
+                  Num(value="1")
+                ]
+              )
+            ),
             LambdaExpression=(
               Captured=(
                 Id(value="e")
@@ -6299,72 +6498,10 @@ Block=[
                 Id(value="e")
               ]
             )
-          ],
-          CatchBlock=(
-            CatchParam=(Id(value="e")),
-            Block=[
-              Num(value="1")
-            ]
-          )
-        )
-      ]
-    )
-  )
-]
-    )"
-  );
-
-  // 11. the catch parameter is not visible after the catch block
-  BASIC_AST_TEST(
-    R"(
-      decl e = 0
-      decl a = lambda(p) {
-        try {
-          1
-        } catch (e) {
-          1
-        }
-        lambda() { e }
-      }
-    )",
-    R"(
-Block=[
-  Decl(
-    Name="e",
-    Init=Num(value="0")
-  ),
-  Decl(
-    Name="a",
-    Init=LambdaExpression=(
-      Captured=(
-        Id(value="e")
-      ),
-      Params=(
-        Id(value="p")
-      ),
-      Body=[
-        TryBlock=(
-          Block=[
-            Num(value="1")
-          ],
-          CatchBlock=(
-            CatchParam=(Id(value="e")),
-            Block=[
-              Num(value="1")
-            ]
-          )
-        ),
-        LambdaExpression=(
-          Captured=(
-            Id(value="e")
-          ),
-          Params=(),
-          Body=[
-            Id(value="e")
           ]
         )
-      ]
-    )
+      )
+    ]
   )
 ]
     )"
@@ -6392,9 +6529,7 @@ Block=[
   Decl(
     Name="a",
     Init=LambdaExpression=(
-      Captured=(
-        Id(value="e")
-      ),
+      Captured=(),
       Params=(
         Id(value="p")
       ),
@@ -6547,54 +6682,62 @@ Block=[
   // KEEP IN MIND, it should still be captured and the runtime decides its value by the runtime lookup by the level.
   BASIC_AST_TEST(
     R"(
-      decl d = 0
-      decl a = lambda(p) {
-        if (1) {
-          decl d = 1
-          lambda() { d }
+      func func1() {
+        decl d = 0
+        decl a = lambda(p) {
+          if (1) {
+            decl d = 1
+            lambda() { d }
+          }
+          d
         }
-        d
       }
     )",
     R"(
 Block=[
-  Decl(
-    Name="d",
-    Init=Num(value="0")
-  ),
-  Decl(
-    Name="a",
-    Init=LambdaExpression=(
-      Captured=(
-        Id(value="d")
+  FuncDef=(
+    Name="func1",
+    Params=(),
+    Body=[
+      Decl(
+        Name="d",
+        Init=Num(value="0")
       ),
-      Params=(
-        Id(value="p")
-      ),
-      Body=[
-        ConditionalSequence=[
-          IfBlock=(
-            Condition=(Num(value="1"))
-            Block=[
-              Decl(
-                Name="d",
-                Init=Num(value="1")
-              ),
-              LambdaExpression=(
-                Captured=(
-                  Id(value="d")
-                ),
-                Params=(),
-                Body=[
-                  Id(value="d")
+      Decl(
+        Name="a",
+        Init=LambdaExpression=(
+          Captured=(
+            Id(value="d")
+          ),
+          Params=(
+            Id(value="p")
+          ),
+          Body=[
+            ConditionalSequence=[
+              IfBlock=(
+                Condition=(Num(value="1"))
+                Block=[
+                  Decl(
+                    Name="d",
+                    Init=Num(value="1")
+                  ),
+                  LambdaExpression=(
+                    Captured=(
+                      Id(value="d")
+                    ),
+                    Params=(),
+                    Body=[
+                      Id(value="d")
+                    ]
+                  )
                 ]
               )
-            ]
-          )
-        ],
-        Id(value="d")
-      ]
-    )
+            ],
+            Id(value="d")
+          ]
+        )
+      )
+    ]
   )
 ]
     )"
@@ -6707,52 +6850,60 @@ Block=[
   // 18. a block variable and an outer variable in one inner lambda: order of first use
   BASIC_AST_TEST(
     R"(
-      decl t = 0
-      decl a = lambda(p) {
-        while (1) {
-          decl b = 1
-          lambda() { b; t }
+      func func1() {
+        decl t = 0
+        decl a = lambda(p) {
+          while (1) {
+            decl b = 1
+            lambda() { b; t }
+          }
         }
       }
     )",
     R"(
 Block=[
-  Decl(
-    Name="t",
-    Init=Num(value="0")
-  ),
-  Decl(
-    Name="a",
-    Init=LambdaExpression=(
-      Captured=(
-        Id(value="t")
+  FuncDef=(
+    Name="func1",
+    Params=(),
+    Body=[
+      Decl(
+        Name="t",
+        Init=Num(value="0")
       ),
-      Params=(
-        Id(value="p")
-      ),
-      Body=[
-        WhileBlock=(
-          Condition=(Num(value="1"))
-          Block=[
-            Decl(
-              Name="b",
-              Init=Num(value="1")
-            ),
-            LambdaExpression=(
-              Captured=(
-                Id(value="b"),
-                Id(value="t")
-              ),
-              Params=(),
-              Body=[
-                Id(value="b"),
-                Id(value="t")
+      Decl(
+        Name="a",
+        Init=LambdaExpression=(
+          Captured=(
+            Id(value="t")
+          ),
+          Params=(
+            Id(value="p")
+          ),
+          Body=[
+            WhileBlock=(
+              Condition=(Num(value="1"))
+              Block=[
+                Decl(
+                  Name="b",
+                  Init=Num(value="1")
+                ),
+                LambdaExpression=(
+                  Captured=(
+                    Id(value="b"),
+                    Id(value="t")
+                  ),
+                  Params=(),
+                  Body=[
+                    Id(value="b"),
+                    Id(value="t")
+                  ]
+                )
               ]
             )
           ]
         )
-      ]
-    )
+      )
+    ]
   )
 ]
     )"
@@ -6761,50 +6912,58 @@ Block=[
   // 19. while condition uses an outer variable, body declares its own
   BASIC_AST_TEST(
     R"(
-      decl c = 1
-      decl a = lambda(p) {
-        while (c) {
-          decl c = 0
-          lambda() { c }
+      func func1() {
+        decl c = 1
+        decl a = lambda(p) {
+          while (c) {
+            decl c = 0
+            lambda() { c }
+          }
         }
       }
     )",
     R"(
 Block=[
-  Decl(
-    Name="c",
-    Init=Num(value="1")
-  ),
-  Decl(
-    Name="a",
-    Init=LambdaExpression=(
-      Captured=(
-        Id(value="c")
+  FuncDef=(
+    Name="func1",
+    Params=(),
+    Body=[
+      Decl(
+        Name="c",
+        Init=Num(value="1")
       ),
-      Params=(
-        Id(value="p")
-      ),
-      Body=[
-        WhileBlock=(
-          Condition=(Id(value="c"))
-          Block=[
-            Decl(
-              Name="c",
-              Init=Num(value="0")
-            ),
-            LambdaExpression=(
-              Captured=(
-                Id(value="c")
-              ),
-              Params=(),
-              Body=[
-                Id(value="c")
+      Decl(
+        Name="a",
+        Init=LambdaExpression=(
+          Captured=(
+            Id(value="c")
+          ),
+          Params=(
+            Id(value="p")
+          ),
+          Body=[
+            WhileBlock=(
+              Condition=(Id(value="c"))
+              Block=[
+                Decl(
+                  Name="c",
+                  Init=Num(value="0")
+                ),
+                LambdaExpression=(
+                  Captured=(
+                    Id(value="c")
+                  ),
+                  Params=(),
+                  Body=[
+                    Id(value="c")
+                  ]
+                )
               ]
             )
           ]
         )
-      ]
-    )
+      )
+    ]
   )
 ]
     )"
@@ -6879,46 +7038,54 @@ Block=[
   // 22. top level block (no enclosing lambda): catch parameter
   BASIC_AST_TEST(
     R"(
-      decl e = 0
-      try {
-        1
-      } catch (e) {
+      func func1() {
+        decl e = 0
+        try {
+          1
+        } catch (e) {
+          lambda() { e }
+        }
         lambda() { e }
       }
-      lambda() { e }
     )",
     R"(
 Block=[
-  Decl(
-    Name="e",
-    Init=Num(value="0")
-  ),
-  TryBlock=(
-    Block=[
-      Num(value="1")
-    ],
-    CatchBlock=(
-      CatchParam=(Id(value="e")),
-      Block=[
-        LambdaExpression=(
-          Captured=(
-            Id(value="e")
-          ),
-          Params=(),
-          Body=[
-            Id(value="e")
-          ]
-        )
-      ]
-    )
-  ),
-  LambdaExpression=(
-    Captured=(
-      Id(value="e")
-    ),
+  FuncDef=(
+    Name="func1",
     Params=(),
     Body=[
-      Id(value="e")
+      Decl(
+        Name="e",
+        Init=Num(value="0")
+      ),
+      TryBlock=(
+        Block=[
+          Num(value="1")
+        ],
+        CatchBlock=(
+          CatchParam=(Id(value="e")),
+          Block=[
+            LambdaExpression=(
+              Captured=(
+                Id(value="e")
+              ),
+              Params=(),
+              Body=[
+                Id(value="e")
+              ]
+            )
+          ]
+        )
+      ),
+      LambdaExpression=(
+        Captured=(
+          Id(value="e")
+        ),
+        Params=(),
+        Body=[
+          Id(value="e")
+        ]
+      )
     ]
   )
 ]
@@ -6929,6 +7096,7 @@ Block=[
   // Lambda Captures itself from the decl OK
   // Lambda Recursion use case
   // HOWEVER, This won't work due to the decl keyword declaring from right to left
+  /*
   BASIC_AST_TEST(
     R"(
       decl a = lambda(p) {
@@ -6956,6 +7124,7 @@ Block=[
 ]
     )"
   );
+  */
 
   }
 

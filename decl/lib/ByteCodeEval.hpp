@@ -2242,18 +2242,6 @@ namespace ByteCodeEval {
 
                         break;
                     }
-                    case InstructionOpCode::CaptureGlobalVar: {
-                        NodeId* node_id = node_cast<NodeId *> (
-                            bytecode_instruction->ast_node
-                        );
-
-                        global_load_var(
-                            node_id->symbol_ref,
-                            node_id->token
-                        );
-
-                        break;
-                    }
                     // END: VARIABLE LOAD AND LOOKUP
 
 
