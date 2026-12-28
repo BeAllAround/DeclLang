@@ -7,20 +7,22 @@ function array(...args) {
 } 
 */
 
-
 let source = `
 
-    decl n = 1000
-
-    func f(n) {
-      return n * 2
+    decl add_to = lambda(base) {
+      return lambda(n) {
+        if (n < 1) {
+          return base
+        }
+        return n + add_to(base)(n - 1)
+      }
     }
 
-    func g() {
-      return n
-    }
+    decl f = add_to(100)
+    decl g = add_to(0)
 
-    array(f(3), g(), f(g()))
+    array(f(0), f(3), g(3))
+
 
 `;
 

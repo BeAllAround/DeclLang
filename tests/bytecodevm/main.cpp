@@ -496,6 +496,25 @@ int main() {
       )", makeNumber(2), compareValues);
 
       TEST_DECL_PROGRAM_AND_COMPARE(R"(
+
+        decl arr = array()
+
+        decl c = 2;
+
+        if(c == 2) {
+          decl c = 3
+
+          c = 1
+          arr.push(c)
+
+        }
+
+        arr.push(c)
+
+        arr
+      )", make_arr({ num(1), num(2) }), compareValues);
+
+      TEST_DECL_PROGRAM_AND_COMPARE(R"(
         decl c = 2;
 
         c = 3 + 2
@@ -7177,6 +7196,374 @@ TEST_BLOCK("Lambda | VM | Block Scopes") {
 
 }
 
+TEST_BLOCK("Lambda | VM | Globals Are Not Captured") {
+
+  // 1. a lambda reads the global live: the later assignment is visible
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl x = 1
+
+    decl f = lambda() {
+      return x
+    }
+
+    decl before = f()
+    x = 2
+    array(before, f())
+  )", make_arr({num(1), num(2)}), compareValues);
+
+  // 2. a lambda assigns the global
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl x = 1
+
+    decl set = lambda() {
+      x = 5
+    }
+
+    set()
+    x
+  )", makeNumber(5), compareValues);
+
+  // 3. a global counter changed by a lambda, read inside and outside
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl count = 0
+
+    decl inc = lambda() {
+      count = count + 1
+      return count
+    }
+
+    array(inc(), inc(), count, inc(), count)
+  )", make_arr({num(1), num(2), num(2), num(3), num(3)}), compareValues);
+
+  // 4. a top level lambda calls itself directly (the name is a global, so no holder is needed)
+  // NOTE: This is made possible because the lambda doesn't capture the global/top level variables
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl fact = lambda(n) {
+      if (n < 2) {
+        return 1
+      }
+      return n * fact(n - 1)
+    }
+
+    array(fact(0), fact(1), fact(5), fact(10))
+  )", make_arr({num(1), num(1), num(120), num(3628800)}), compareValues);
+
+  // 5. fibonacci, two recursive calls per frame
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl fib = lambda(n) {
+      if (n < 2) {
+        return n
+      }
+      return fib(n - 1) + fib(n - 2)
+    }
+
+    array(fib(0), fib(1), fib(2), fib(10), fib(15))
+  )", make_arr({num(0), num(1), num(1), num(55), num(610)}), compareValues);
+
+  // 6. mutual recursion between two top level lambdas; the first one is created before the second exists
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl is_even = lambda(n) {
+      if (n < 1) {
+        return 1
+      }
+      return is_odd(n - 1)
+    }
+
+    decl is_odd = lambda(n) {
+      if (n < 1) {
+        return 0
+      }
+      return is_even(n - 1)
+    }
+
+    array(is_even(0), is_even(1), is_even(10), is_even(7), is_odd(7))
+  )", make_arr({num(1), num(0), num(1), num(0), num(1)}), compareValues);
+
+  // 7. the global is declared after the lambda that reads it
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl f = lambda() {
+      return later
+    }
+
+    decl later = 7
+
+    f()
+  )", makeNumber(7), compareValues);
+
+  // 8. a local that shadows a global is captured: the later change of the global does not reach it
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl x = 100
+
+    decl make = lambda() {
+      decl x = 1
+      return lambda() {
+        return x
+      }
+    }
+
+    decl f = make()
+    x = 200
+    array(f(), x)
+  )", make_arr({num(1), num(200)}), compareValues);
+
+  // 9. a parameter that shadows a global is captured by the inner lambda
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl x = 100
+
+    decl mk = lambda(x) {
+      return lambda() {
+        return x
+      }
+    }
+
+    decl g = mk(5)
+    x = 7
+    array(g(), x)
+  )", make_arr({num(5), num(7)}), compareValues);
+
+  // 10. one lambda uses a captured local and a live global
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl g = 1
+
+    decl mk = lambda(l) {
+      return lambda() {
+        return l * 100 + g
+      }
+    }
+
+    decl f = mk(5)
+    decl before = f()
+    g = 2
+    array(before, f())
+  )", make_arr({num(501), num(502)}), compareValues);
+
+  // 11. the global is read three lambdas deep, and a local is carried through the middle one
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl g = 10
+
+    decl outer = lambda() {
+      decl m = 1
+      return lambda() {
+        return lambda() {
+          return m + g
+        }
+      }
+    }
+
+    decl mid = outer()
+    decl inner = mid()
+    decl before = inner()
+    g = 20
+    array(before, inner())
+  )", make_arr({num(11), num(21)}), compareValues);
+
+  // 12. a top level block variable is a local: captured, even though a global of that name is declared later
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl r = 0
+
+    if (1) {
+      decl x = 7
+      r = lambda() {
+        return x
+      }
+    }
+
+    decl x = 100
+
+    decl s = lambda() {
+      return x
+    }
+
+    x = 200
+    array(r(), s())
+  )", make_arr({num(7), num(200)}), compareValues);
+
+  // 13. top level while: a captured block variable per iteration and a live global shared by all
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl total = 0
+    decl fs = array()
+    decl i = 0
+
+    while (i < 3) {
+      decl x = i + 1
+      fs.push(lambda() {
+        total = total + x
+        return total
+      })
+      i = i + 1
+    }
+
+    array(fs[0](), fs[1](), fs[2](), total)
+  )", make_arr({num(1), num(3), num(6), num(6)}), compareValues);
+
+  // 14. a catch parameter shadows a global; the lambda made after the catch sees the live global
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl e = 100
+    decl f = 0
+
+    try {
+      throw 1
+    } catch (e) {
+      f = lambda() {
+        return e
+      }
+    }
+
+    decl g = lambda() {
+      return e
+    }
+
+    e = 200
+    array(f(), g())
+  )", make_arr({num(1), num(200)}), compareValues);
+
+  // 15. a global holding a function is replaced; a lambda that calls it uses the new one
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl h = lambda() {
+      return 1
+    }
+
+    decl call = lambda() {
+      return h()
+    }
+
+    decl r = array()
+    r.push(call())
+
+    h = lambda() {
+      return 2
+    }
+
+    r.push(call())
+    r
+  )", make_arr({num(1), num(2)}), compareValues);
+
+  // 16. a func and a lambda share a global that both change
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl n = 0
+
+    func bump() {
+      n = n + 1
+    }
+
+    decl twice = lambda() {
+      bump()
+      bump()
+      return n
+    }
+
+    array(twice(), twice(), n)
+  )", make_arr({num(2), num(4), num(4)}), compareValues);
+
+  // 17. a lambda parameter named like a global lambda: the parameter wins inside, the global outside
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl f = lambda() {
+      return 1
+    }
+
+    decl call = lambda(f) {
+      return f()
+    }
+
+    array(call(lambda() {
+      return 2
+    }), f())
+  )", make_arr({num(2), num(1)}), compareValues);
+
+  // 18. a lambda made inside a func: the func's parameter is captured, the global stays live
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl base = 1000
+
+    func mk(a) {
+      return lambda() {
+        return a + base
+      }
+    }
+
+    decl f = mk(5)
+    decl r = array()
+    r.push(f())
+    base = 2000
+    r.push(f())
+    r
+  )", make_arr({num(1005), num(2005)}), compareValues);
+
+  // 19. a caller's local of the same name does not matter to a lambda that reads the global
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl v = 1
+
+    decl rd = lambda() {
+      return v
+    }
+
+    func run() {
+      decl v = 2
+      return rd()
+    }
+
+    array(run(), v)
+  )", make_arr({num(1), num(1)}), compareValues);
+
+  // 20. a throw through a directly recursive top level lambda, a try at every level
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl go = lambda(n) {
+      if (n < 1) {
+        throw 0
+      }
+      try {
+        go(n - 1)
+      } catch (e) {
+        throw e + 1
+      }
+    }
+
+    decl r = 0
+
+    try {
+      go(20)
+    } catch (e) {
+      r = e
+    }
+
+    r
+  )", makeNumber(20), compareValues);
+
+  // 21. a global array shared by two lambdas, with a local array of the same name inside one of them
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl log = array()
+
+    decl add = lambda(v) {
+      log.push(v)
+    }
+
+    decl local_log = lambda() {
+      decl log = array()
+      add(1)
+      log.push(2)
+      return log
+    }
+
+    array(local_log(), log)
+  )", make_arr({ make_arr({ num(2) }), make_arr({ num(1) }) }), compareValues);
+
+  // 22. a factory creates recursive lambdas with a local base value and the global recursion name
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl add_to = lambda(base) {
+      return lambda(n) {
+        if (n < 1) {
+          return base
+        }
+        return n + add_to(base)(n - 1)
+      }
+    }
+
+    decl f = add_to(100)
+    decl g = add_to(0)
+
+    array(f(0), f(3), g(3))
+  )", make_arr({num(100), num(106), num(6)}), compareValues);
+
+}
     /*
     // TODO: Move these somewhere else
     TEST_BLOCK("Heavier Tests") {
