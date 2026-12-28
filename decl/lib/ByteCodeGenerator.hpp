@@ -531,8 +531,12 @@ namespace ByteCodeGenerator {
   
   struct ByteCodeSection;
 
+  template<class K, class V>
+  using segment_table = std::unordered_map<K, V>;
+
+
   using ByteCodeBuffer = std::vector<Instruction>;
-  using ProgramSegment = std::unordered_map<std::string, ByteCodeSection>;
+  using ProgramSegment = segment_table<std::string, ByteCodeSection>;
 
   enum class ByteCodeSectionType{
     MAIN,
