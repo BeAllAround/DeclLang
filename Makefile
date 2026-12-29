@@ -30,6 +30,17 @@
 # ulimit -s 65536        # Or set to a specific size in KB (e.g., 64 MB)
 
 
+# CXX      := g++
+# INCLUDES := -I ~/Project -I./
+# WARN     := -Wunreachable-code -Wold-style-cast -Wall
+# STD      := --std=c++11
+
+OP_LEVEL = -O1
+SAN := -fsanitize=address,undefined,float-divide-by-zero,float-cast-overflow \
+       -fno-sanitize-recover=all \
+       -fno-omit-frame-pointer -fno-optimize-sibling-calls \
+       -g $(OP_LEVEL) -D_GLIBCXX_ASSERTIONS
+
 run_lexer_tests:
 	g++ tests/lexer/main.cpp -o out.out -I ~/Project -I./ -Wunreachable-code -Wold-style-cast -Wall -Werror --std=c++11 -O1 && ./out.out
 
@@ -59,7 +70,7 @@ valgrind_debug_bytecode_vm_tests:
 	g++ tests/bytecodevm/main.cpp -o out.out -I ~/Project -I./ -Wunreachable-code -Wold-style-cast -Wall -Wextra --std=c++11 -O0 && valgrind -s ./out.out
 
 debug_bytecode_vm_tests:
-	g++ tests/bytecodevm/main.cpp -o out.out -I ~/Project -I./ -Wunreachable-code -Wold-style-cast -fsanitize=address,undefined -Wall -Wextra --std=c++11 -O0 && ./out.out
+	g++ tests/bytecodevm/main.cpp -o out.out -I ~/Project -I./ -Wunreachable-code -Wold-style-cast $(SAN) -Wall -Wextra --std=c++11 && ./out.out
 
 depth_run_parser_tests:
 	g++ tests/parser/main.cpp -o out.out -I ~/Project -I./ -Wunreachable-code -Wold-style-cast -Wall -Werror --std=c++11 -O3 && ./out.out

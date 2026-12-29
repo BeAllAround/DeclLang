@@ -23,6 +23,13 @@ TEST_BLOCK("Hash Table Literal") {
   )", make_str("{1: 2}"), compareValues);
 
 
+  // Popped off the stack as discarded value
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    {1 : 2}
+  )", makeNull(), [](const Value& left, const Value&) {
+    return left.type == ValueType::HashTable;
+  });
+
   // Thrown
   TEST_DECL_PROGRAM_AND_COMPARE(R"(
       decl t = 0

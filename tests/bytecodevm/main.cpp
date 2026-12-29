@@ -3623,6 +3623,23 @@ TEST_BLOCK("Frames and operators") {
 
     )", make_str("This function cannot accept more than 1 argument."), compareValues);
 
+
+    // Member Function throws and it is caught
+    TEST_DECL_PROGRAM_AND_COMPARE(R"(
+      decl arr = array()
+
+      decl err = 0
+
+      try {
+        arr.push()
+      }
+      catch(e) {
+       err = e
+      }
+
+      array(arr.size(), err)
+    )", make_arr({ num(0), make_str("The push function at least takes 1 argument.") }), compareValues);
+
     // Zero arguments -> returns 0
     TEST_DECL_PROGRAM_AND_COMPARE(R"(
       function_that_throws()

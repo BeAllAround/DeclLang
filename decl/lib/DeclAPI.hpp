@@ -2296,13 +2296,12 @@ make: *** [Makefile:22: run_api_tests] Error 1
 
         Value array_push(const char* message, ObjBase* obj_base, func_args args) {
             if(args.size() != 1) {
-                // TODO: THROW message
-                assert(args.size() == 1);
+                throw RuntimeException("The push function at least takes 1 argument.");
             }
+
             const Value& item = DECL_ARGS_GET(args, 0);
 
             ObjArray* arr = obj_cast<ObjArray*>(obj_base);
-
 
             return arr->push(item);
 
@@ -2325,10 +2324,6 @@ make: *** [Makefile:22: run_api_tests] Error 1
         }
 
         Value array_size(const char* message, ObjBase* obj_base, func_args args) {
-            if(args.size() != 0) {
-                // TODO: THROW message
-                assert(1);
-            }
             ObjArray* arr = obj_cast<ObjArray*>(obj_base);
 
             // TODO: SIZE_T TYPE FOR THE VALUE CLASS
