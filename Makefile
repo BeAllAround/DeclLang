@@ -23,6 +23,7 @@
 
 # valgrind --leak-check=full --show-leak-kinds=all --errors-for-leak-kinds=all ./out.out
 
+# valgrind -q --leak-check=full --errors-for-leak-kinds=definite,indirect --error-exitcode=99 ./out.out
 
 # -fsplit-stack # Very poor practice and not supported by valgrind and ASan (sanitizer)
 
@@ -34,6 +35,8 @@
 # INCLUDES := -I ~/Project -I./
 # WARN     := -Wunreachable-code -Wold-style-cast -Wall
 # STD      := --std=c++11
+
+STATIC_COMPILE := -static-libstdc++ -static-libgcc -static
 
 OP_LEVEL = -O1
 SAN := -fsanitize=address,undefined,float-divide-by-zero,float-cast-overflow \
@@ -93,6 +96,9 @@ check_leak:
 
 _decl:
 	g++ decl.cpp -o decl.out -I ~/Project -I./ -Wunreachable-code -Wold-style-cast -Wall -Wextra --std=c++11 -O3 && valgrind -s ./decl.out program.decl
+
+_prod_decl:
+	g++ decl.cpp -o decl.out -I ~/Project -I./ -Wunreachable-code -Wold-style-cast -Wall -Wextra $(STATIC_COMPILE) --std=c++11 -O3 && valgrind -s ./decl.out program.decl
 
 
 _main_self_reference_leak_valgrind:
