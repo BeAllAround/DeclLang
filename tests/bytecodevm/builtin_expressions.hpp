@@ -17,6 +17,43 @@ TEST_BLOCK("Hash Table Literal") {
     to_str(t)
   )", make_str("{1: 2}"), compareValues);
 
+  // Popped off the stack as discarded value
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    to_str({1 : 2})
+  )", make_str("{1: 2}"), compareValues);
+
+
+  // Thrown
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+      decl t = 0
+      try {
+        throw {1 : 2}
+      } catch(e) {
+        t = e
+      }
+      to_str(t)
+  )", make_str("{1: 2}"), compareValues);
+
+
+  // #112 Issue: Stack Cleared after the throw within the expression
+  // Stack machine must be empty after the program execution.
+  // Meaning no instruction are left to pop/push via LIFO
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+      decl t = 0
+
+      func boom() {
+        throw 20
+      }
+
+      try {
+        decl c = {1 : 2, 2: 3, 3: 4, 4: 5, 5: 6, 6: boom(), 7: 8}
+      } catch(e) {
+        t = e + 1
+      }
+
+      t
+  )", makeNumber(21), compareValues);
+
   // 2. several entries, looked up
   TEST_DECL_PROGRAM_AND_COMPARE(R"(
     decl t = {1 : 10, 2 : 20, 3 : 30}
