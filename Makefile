@@ -23,6 +23,8 @@
 
 # valgrind --leak-check=full --show-leak-kinds=all --errors-for-leak-kinds=all ./out.out
 
+# g++ -g -O0 -fno-omit-frame-pointer
+# Adding -g generates symbol tables and metadata (typically in DWARF format on Linux) that allow debuggers like GDB or LLDB to map those machine instructions back to your original C or C++ source code.
 # valgrind -q --leak-check=full --errors-for-leak-kinds=definite,indirect --error-exitcode=99 ./out.out
 
 # -fsplit-stack # Very poor practice and not supported by valgrind and ASan (sanitizer)

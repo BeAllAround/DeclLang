@@ -81,7 +81,7 @@ n.b = namespace()
 // }
 
 
-sys.stdout(to_str(i), to_str(sys.get_clock()))
+sys.stdout(to_str(i), sys.get_now())
 
 // sys.stdout(10 / 4);
 

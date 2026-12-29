@@ -27,6 +27,8 @@
 
 #include <stack>
 
+#include <chrono>
+
 // #include <decl/lib/AstParserNamespace.hpp>
 
 // USED STRICTLY WHEN NOT IN THE TESTS/API/MAIN.CPP AS THE COMPILER DOES NOT KNOW HOW TO USE THE UNION CLASS AND WILL GENERATE WARNINGS FOR POTENTIAL UNINTIALIZED VALUES/MEMBERS
@@ -2274,8 +2276,21 @@ make: *** [Makefile:22: run_api_tests] Error 1
                 // TODO: Throw?
             }
             return makeNumber(
-                clock()
+                static_cast<double>(clock()) // (double)CLOCKS_PER_SEC
             );
+
+        }
+        Value get_now(ObjFunction* _this, func_args args) {
+            if(args.size() != 0) {
+                // TODO: Throw?
+            }
+            using namespace std::chrono;
+
+            return makeNumber(
+                duration_cast<nanoseconds>(
+                        system_clock::now().time_since_epoch()
+                    ).count()
+                );
         }
 
         Value to_str(ObjFunction* _this, func_args args) {
@@ -2516,6 +2531,11 @@ make: *** [Makefile:22: run_api_tests] Error 1
         );
 
         builtins.add_func(
+            "get_now",
+            context->makeSharedFunction(NamespaceFunctions::get_now)
+        );
+
+        builtins.add_func(
             "namespace",
             context->makeSharedFunction(NamespaceFunctions::create_namespace)
         );
@@ -2585,6 +2605,17 @@ make: *** [Makefile:22: run_api_tests] Error 1
                 builtins.get_func("get_clock").get_ptr()
             )
         );
+
+        // sys.get_now = () => {}
+        storeMember(
+            "LINE 1864",
+            sys,
+            context->insert_if_not_and_get_symbol_offset("get_now"),
+            obj_cast<ObjFunction*>(
+                builtins.get_func("get_now").get_ptr()
+            )
+        );
+
 
         // END: Sys namespace
 
