@@ -100,7 +100,7 @@ _decl:
 	g++ decl.cpp -o decl.out -I ~/Project -I./ -Wunreachable-code -Wold-style-cast -Wall -Wextra --std=c++11 -O3 && valgrind -s ./decl.out program.decl
 
 _san_decl:
-	g++ decl.cpp -o decl.out -I ~/Project -I./ -Wunreachable-code -Wold-style-cast $(SAN) -Wall -Wextra --std=c++11 && ./decl.out program.decl
+	g++ -g decl.cpp -o decl.out -I ~/Project -I./ -Wunreachable-code -Wold-style-cast $(SAN) -Wall -Wextra --std=c++11 && ./decl.out program.decl
 
 _prod_decl:
 	g++ decl.cpp -o decl.out -I ~/Project -I./ -Wunreachable-code -Wold-style-cast -Wall -Wextra $(STATIC_COMPILE) --std=c++11 -O3 && valgrind -s ./decl.out program.decl
