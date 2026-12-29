@@ -136,9 +136,9 @@ std::string escaped(const std::string& s) {
 }
 
 
-bool try_double_to_int(double val, int *out) {
+bool try_double_to_int(const double val, long int *out) { // TODO: LONG INT?
     // 1. Check for NaN, infinity, and int overflow bounds
-    if (!std::isfinite(val) || val < static_cast<double>(INT_MIN) || val > static_cast<double>(INT_MAX)) {
+    if (!std::isfinite(val) || val < static_cast<long>(LONG_MIN) || val > static_cast<double>(LONG_MAX)) {
         return false;
     }
 
@@ -147,7 +147,7 @@ bool try_double_to_int(double val, int *out) {
         return false;
     }
 
-    *out = static_cast<int>(val);
+    *out = static_cast<long>(val);
     return true;
 }
 

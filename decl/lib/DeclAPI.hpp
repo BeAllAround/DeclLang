@@ -3479,7 +3479,7 @@ namespace DeclAPI {
         switch(t) {
             case ValueType::Number: {
 
-                int result;
+                long result;
 
                 // This is the temporary fix for the 1e+08 notation.
 
