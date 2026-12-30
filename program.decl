@@ -149,3 +149,15 @@ sys.stdout(d, d(5, 4), hash_table())
 
 
 print(1, 2 , to_str(100000000), 1/2)
+
+
+decl i = 0
+
+decl start = sys.get_now()
+
+while(i < 1000000) {
+  i = i + 1
+} 
+
+
+print(sys.get_now() - start)
