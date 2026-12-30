@@ -215,6 +215,11 @@ namespace LexAnalysis
     return *s == '=';
   }
 
+  inline bool is_sum_assignment(const char *s)
+  {
+    return *s == '+' && *(s+1) == '=';
+  }
+
   inline bool is_dot(const char *s)
   {
     return *s == '.';
@@ -251,6 +256,7 @@ namespace LexAnalysis
     CONST_STRING,
     CONST_IDENF,
 
+
     // OPs
     OP_PLUS,
     OP_MINUS,
@@ -269,6 +275,7 @@ namespace LexAnalysis
     OP_LOGICAL_OR,
     OP_LOGICAL_NOT,
     OP_ASSIGNMENT,
+    SUM_ASSIGNMENT,
 
     // Symbols
     SYM_DOT,
@@ -873,6 +880,9 @@ namespace LexAnalysis
         if(is_assignment(stream.read_as_pointer())) {
           return constructToken("=", TokenType::OP_ASSIGNMENT);
         }
+        if(is_sum_assignment(stream.read_as_pointer())) {
+          return constructToken("+=", TokenType::SUM_ASSIGNMENT);
+        }
 
         if(is_logical_not(stream.read_as_pointer())) {
           return constructToken("!", TokenType::OP_LOGICAL_NOT);
@@ -1022,6 +1032,7 @@ TODO: Only the case for TokenGroup::ANY
         case TokenType::OP_NOT_EQUAL_TO:
         case TokenType::OP_LOGICAL_AND:
         case TokenType::OP_LOGICAL_OR:
+        case TokenType::SUM_ASSIGNMENT:
         {
           stream.advance(2);
           break;
