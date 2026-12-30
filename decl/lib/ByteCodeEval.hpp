@@ -324,14 +324,13 @@ namespace ByteCodeEval {
               break;
           }
           case ValueType::Number: {
-              if(right.type == ValueType::Null) {
-                // TODO: REFACTOR
-                return makeBoolean(true);
-              }
               if(right.type != ValueType::Number) {
+                 return makeBoolean(true);
+                 /*
                   throw RuntimeException(
                     "Right operand not a number at " + std::to_string(token.get_line()) // TODO: PUT TOGETHER A BETTER ERROR MESSAGE
                   );
+                 */
               }
 
               return makeBoolean(left.num.n != right.num.n);
