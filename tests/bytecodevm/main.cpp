@@ -390,6 +390,33 @@ int main() {
       )", makeNumber(4), compareValues);
       */
 
+      TEST_DECL_PROGRAM_AND_COMPARE(R"(
+
+        func lexical() {
+
+          decl arr = array(0, 0)
+          decl d = 1
+
+          arr[0] = lambda(a) {
+            d = a
+          }
+
+          arr[1] = lambda() {
+            return d
+          }
+
+          return arr
+
+        }
+        
+        decl obj = lexical()
+
+        obj[0](20)
+
+        obj[1]()
+      )", makeNumber(20), compareValues);
+
+      return 0;
 
 
     }

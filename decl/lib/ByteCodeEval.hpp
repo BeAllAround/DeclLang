@@ -845,18 +845,40 @@ namespace ByteCodeEval {
   class RuntimeScopeFrame {
     public:
       RuntimeScopeWhence scope_whence {RuntimeScopeWhence::Invalid};
-      scope_table scope;
+      SharedPtr scope;
+      // Context* context { nullptr };
 
       // Used for the while block to idenfity where we jump to once the break or continue keyword is executed. This method is highly ineffecient since it involves scope unwinding until we get to the first while block to break out of.
       ByteCodePtr instruction {nullptr};
 
-      RuntimeScopeFrame() = default;
+      RuntimeScopeFrame(Context* context = nullptr) {
+        /*
+        assert_dbg(
+            context != nullptr
+        );
 
-      RuntimeScopeFrame(RuntimeScopeWhence whence) : scope_whence{whence} {}
+        // this->context = context;
+
+        scope = context->makeSharedNamespace();
+        */
+      }
+
+      RuntimeScopeFrame(RuntimeScopeWhence whence, Context* context) : scope_whence{whence} {
+        assert_dbg(
+            context != nullptr
+        );
+
+        // this->context = context;
+
+        scope = context->makeSharedNamespace();
+      }
 
       // NO IS_DEFINED LOOKUP FUNCTION OR SIMILAR SINCE THIS WAY, WE ARE AVODING THE POTENTIAL DOUBLE-LOOK SO I JUST CHECK IF THE ENTRY IS OUT OF REACH WHEREEVER I NEED TO PERFORM THE LOOKUP
-      scope_table::iterator out_of_reach() {
-        return scope.end();
+      namespace_look_up_table::iterator out_of_reach() {
+
+        return obj_cast<ObjNamespace*>(scope.get_ptr())->end();
+
+        // return scope.end();
       }
 
       // MAYBE TODO: insert_def_entry(size_t, Value&&)
@@ -864,7 +886,7 @@ namespace ByteCodeEval {
 
       void insert_def_entry(size_t sym, const Value& value) {
         // TODO: Is scope.insert more efficient?
-        scope[sym] = value;
+        obj_cast<ObjNamespace*>(scope.get_ptr())->insert(sym, value);
       }
 
       /*
@@ -875,8 +897,8 @@ namespace ByteCodeEval {
       }
       */
 
-      scope_table::iterator find(size_t symbol_ref) {
-        return scope.find(symbol_ref);
+      namespace_look_up_table::iterator find(size_t symbol_ref) {
+        return obj_cast<ObjNamespace*>(scope.get_ptr())->find(symbol_ref);
       }
 
       void set_bytecode_instruction(ByteCodePtr instruction) {
@@ -1037,7 +1059,9 @@ namespace ByteCodeEval {
 
         // vm_stack.reserve(100); // See the CAUTION below
 
-        RuntimeScopeFrame main_runtime_scope_frame = RuntimeScopeFrame(RuntimeScopeWhence::TOP_LEVEL);
+        RuntimeScopeFrame main_runtime_scope_frame = RuntimeScopeFrame(RuntimeScopeWhence::TOP_LEVEL, context);
+
+
         VMFrame vmframe;
 
         vmframe.byte_code_section = main_section;
@@ -1252,7 +1276,8 @@ namespace ByteCodeEval {
                         // Building up the scope for the function called so that the function can look up its local variable
                         // e.g. func func1(arg1, arg2)
 
-                        RuntimeScopeFrame runtime_scope_frame = RuntimeScopeFrame(RuntimeScopeWhence::FUNCTION);
+                        RuntimeScopeFrame runtime_scope_frame = RuntimeScopeFrame(RuntimeScopeWhence::FUNCTION, context);
+
 
                         runtime_scope_frame.set_bytecode_instruction(
                             bytecode_instruction // CALL
@@ -1330,7 +1355,10 @@ namespace ByteCodeEval {
                         // e.g. func func1(arg1, arg2)
 
                         // Treat lambdas as regular function calls at runtime.
-                        RuntimeScopeFrame runtime_scope_frame = RuntimeScopeFrame(RuntimeScopeWhence::FUNCTION);
+                        RuntimeScopeFrame runtime_scope_frame = RuntimeScopeFrame(RuntimeScopeWhence::FUNCTION, context);
+
+
+                        runtime_scope_frame.scope = obj_lambda->get_captures();
 
                         runtime_scope_frame.set_bytecode_instruction(
                             bytecode_instruction // CALL
@@ -1351,6 +1379,7 @@ namespace ByteCodeEval {
 
                         }
 
+                        /*
                         // START: Lambda Scope CAPTURE INSERTION
                         // Copy and captured into the current lambda (function runtime) scope
                         for(auto start = obj_lambda->begin(); start != obj_lambda->end(); start++) {
@@ -1359,6 +1388,7 @@ namespace ByteCodeEval {
                                 start->second
                             );
                         }
+                        */
                         // END: Lambda Scope CAPTURE INSERTION
 
 
@@ -1439,7 +1469,20 @@ namespace ByteCodeEval {
 
                         ObjLambda* obj_lambda = obj_cast<ObjLambda*>(lambda_val.obj.get_ptr());
 
+                        RuntimeScopeFrame c;
+
+                        for(size_t i = scope_stack.size(); i > 0; i--) {
+                            RuntimeScopeFrame& frame = scope_stack[i - 1];
+
+                            if(frame.scope_whence == RuntimeScopeWhence::FUNCTION) {
+                                c = frame;
+                                break;
+                            }
+                        }
+
                         // START: LOAD CAPTURES OFF THE STACK | VARIABLE CAPTURES
+
+                        obj_lambda->set_captures(c.scope);
 
                         ListType* captured = node_lambda->captured.get();
                         for(auto it = captured->rbegin(); it != captured->rend(); it++) {
@@ -1456,7 +1499,7 @@ namespace ByteCodeEval {
                             );
 
                             // std::cout << "NODEID::: " << node_id->token.get_val() << std::endl;
-                            obj_lambda->insert(node_id->symbol_ref, captured_var);
+                            // obj_lambda->insert(node_id->symbol_ref, captured_var);
                         }
 
                         // END: LOAD CAPTURES OFF THE STACK | VARIABLE CAPTURES
@@ -1655,8 +1698,10 @@ namespace ByteCodeEval {
 
                    case InstructionOpCode::START_TRY_BLOCK: {
                     RuntimeScopeFrame runtime_scope_frame = RuntimeScopeFrame(
-                        RuntimeScopeWhence::TRY
+                        RuntimeScopeWhence::TRY,
+                        context
                     );
+
 
                     runtime_scope_frame.set_bytecode_instruction(
                         bytecode_instruction
@@ -1720,8 +1765,10 @@ namespace ByteCodeEval {
                    case InstructionOpCode::START_WHILE_BLOCK: {
 
                     RuntimeScopeFrame runtime_scope_frame = RuntimeScopeFrame(
-                        RuntimeScopeWhence::WHILE
+                        RuntimeScopeWhence::WHILE,
+                        context
                     );
+
 
                     runtime_scope_frame.set_bytecode_instruction(
                         current_vmframe->current_bytecode_pos
@@ -1865,10 +1912,10 @@ namespace ByteCodeEval {
 
                    // START: IF SCOPE
                    case InstructionOpCode::START_IF_BLOCK: {
+                    RuntimeScopeFrame runtime_scope_frame = RuntimeScopeFrame(RuntimeScopeWhence::IF, context);
+
                     scope_stack.push_back(
-                        RuntimeScopeFrame(
-                            RuntimeScopeWhence::IF
-                        )
+                        std::move(runtime_scope_frame)
                     );
                     break;
                    }
@@ -1942,7 +1989,7 @@ namespace ByteCodeEval {
                     for(size_t i = scope_stack.size(); i > 0; i--) {
                         RuntimeScopeFrame& runtime_scope = scope_stack[i - 1];
 
-                        scope_table::iterator def_entry = runtime_scope.find(node_id->symbol_ref);
+                        auto def_entry = runtime_scope.find(node_id->symbol_ref);
                         // The first variable found wins.
                         if(def_entry != runtime_scope.out_of_reach()) {
 
@@ -2002,7 +2049,7 @@ namespace ByteCodeEval {
                         runtime_scope.scope_whence == RuntimeScopeWhence::TOP_LEVEL
                     );
 
-                    scope_table::iterator def_entry = runtime_scope.find(node_id->symbol_ref);
+                    auto def_entry = runtime_scope.find(node_id->symbol_ref);
                     // The first variable found wins.
                     if(def_entry != runtime_scope.out_of_reach()) {
 
@@ -2646,7 +2693,7 @@ namespace ByteCodeEval {
             runtime_scope.scope_whence == RuntimeScopeWhence::TOP_LEVEL
         );
 
-        scope_table::iterator def_entry = runtime_scope.find(sym_ref);
+        auto def_entry = runtime_scope.find(sym_ref);
 
 
         if(def_entry != runtime_scope.out_of_reach()) {
@@ -2687,7 +2734,7 @@ namespace ByteCodeEval {
         for (size_t i = scope_stack.size(); i > 0; i--)
         {
             RuntimeScopeFrame &runtime_scope = scope_stack[i - 1];
-            scope_table::iterator def_entry = runtime_scope.find(sym_ref);
+            auto def_entry = runtime_scope.find(sym_ref);
 
             // The first variable found wins.
             if (def_entry != runtime_scope.out_of_reach())
@@ -2727,7 +2774,7 @@ namespace ByteCodeEval {
 
         size_t number_of_scopes_to_clear = 0;
 
-        RuntimeScopeFrame runtime_scope_frame_catch;
+        RuntimeScopeFrame runtime_scope_frame_catch (context);
         bool try_caught = false;
 
         std::vector<std::string> stack_trace;
@@ -2851,7 +2898,8 @@ namespace ByteCodeEval {
 
                 // START_CATCH_BLOCK
                 RuntimeScopeFrame runtime_scope_frame_of_catch = RuntimeScopeFrame(
-                    RuntimeScopeWhence::CATCH
+                    RuntimeScopeWhence::CATCH,
+                    context
                 );
 
                 runtime_scope_frame_of_catch.set_bytecode_instruction(
