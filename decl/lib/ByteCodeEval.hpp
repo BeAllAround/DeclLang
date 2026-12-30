@@ -293,8 +293,6 @@ namespace ByteCodeEval {
                 ObjString* str_a =  obj_cast<ObjString*>(left.obj.get_ptr());
                 ObjString* str_b =  obj_cast<ObjString*>(right.obj.get_ptr());
 
-                Context* context = str_a->context;
-
                 return makeBoolean(
                     str_a->base_string() == str_b->base_string()
                 );
@@ -326,6 +324,10 @@ namespace ByteCodeEval {
               break;
           }
           case ValueType::Number: {
+              if(right.type == ValueType::Null) {
+                // TODO: REFACTOR
+                return makeBoolean(true);
+              }
               if(right.type != ValueType::Number) {
                   throw RuntimeException(
                     "Right operand not a number at " + std::to_string(token.get_line()) // TODO: PUT TOGETHER A BETTER ERROR MESSAGE
@@ -335,7 +337,18 @@ namespace ByteCodeEval {
               return makeBoolean(left.num.n != right.num.n);
           }
           case ValueType::String: {
-              break;
+
+              if(right.type != ValueType::String) {
+                return makeBoolean(false);
+              }
+
+              ObjString* str_a = obj_cast<ObjString*>(left.obj.get_ptr());
+              ObjString* str_b = obj_cast<ObjString*>(right.obj.get_ptr());
+
+
+              return makeBoolean(
+                str_a->base_string() != str_b->base_string()
+            );
           }
           case ValueType::Array: {
               break;

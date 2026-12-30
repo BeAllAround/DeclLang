@@ -1,0 +1,115 @@
+
+
+
+// Infix to Postfix Converter written in Decl
+// Inspired by the Codewars kata: https://www.codewars.com/kata/52e864d1ffb6ac25db00017f
+
+// @author Alex Milenkovic
+// Copyright 2026, Alex Milenkovic. All rights reserved.
+// Use of this source code is governed by the MIT license
+// that can be found in the LICENSE file.
+//
+// SPDX-License-Identifier: MIT
+
+
+
+func to_postfix(infix) {
+
+  decl output = ""
+
+
+  decl op_stack = array()
+
+
+  // ooups
+  decl ops = {
+    "+": 2,
+    "-": 2,
+    "*": 3,
+    "/": 3,
+    "^": 4,
+    "(": 5,
+  }
+
+
+  decl s_i = infix.length()
+
+  decl i = 0
+
+
+
+  while(i < s_i) {
+
+    decl t = infix[i];
+
+
+    if(t.isdigit()) {
+      output = output + t
+      i = i + 1
+      continue
+    }
+
+    if(t == "(") {
+      op_stack.push(t)
+      i = i + 1
+      continue
+    }
+
+    if(t == ")") {
+      while(op_stack[op_stack.size()-1] != "(") {
+        output = output + op_stack.pop()
+      }
+      op_stack.pop()
+    }
+
+    // print(ops[t] != null)
+    if(ops[t] != null) {
+
+      if(op_stack.size() == 0) {
+        op_stack.push(t)
+        i = i + 1
+        continue
+      }
+
+      while( op_stack.size() != 0 && op_stack[op_stack.size()-1] != "(" &&
+          ( ops[op_stack[op_stack.size()-1]] > ops[t] ||
+            ( ops[op_stack[op_stack.size()-1]] == ops[t] && ops[t] != 4)) ) {
+          output = output + op_stack.pop();
+      }
+
+      // print(t)
+      op_stack.push(t)
+
+      i = i + 1
+      continue
+
+
+
+    }
+
+
+    i = i + 1
+  }
+
+  while( op_stack.size() != 0 ) {
+    output = output + op_stack.pop()
+  }
+
+
+  return output
+
+}
+
+
+
+// Should all evalute to true
+
+print(to_postfix("2+7*5") == "275*+" )
+
+print(to_postfix("3*3/(7+1)") == "33*71+/" )
+
+print(to_postfix("5+(6-2)*9+3^(7-1)") == "562-9*+371-^+" )
+
+print(to_postfix("(5-4-1)+9/5/2-7/1/7") == "54-1-95/2/+71/7/-" )
+
+print(to_postfix("1^2^3") == "123^^" )

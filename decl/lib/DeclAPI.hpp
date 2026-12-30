@@ -2280,6 +2280,7 @@ make: *** [Makefile:22: run_api_tests] Error 1
             );
 
         }
+
         Value get_now(ObjFunction* _this, func_args args) {
             if(args.size() != 0) {
                 // TODO: Throw?
@@ -2287,10 +2288,10 @@ make: *** [Makefile:22: run_api_tests] Error 1
             using namespace std::chrono;
 
             return makeNumber(
-                duration_cast<nanoseconds>(
-                        system_clock::now().time_since_epoch()
-                    ).count()
-                );
+                duration_cast<milliseconds>(
+                    system_clock::now().time_since_epoch()
+                ).count() / (long double)1000
+            );
         }
 
         Value to_str(ObjFunction* _this, func_args args) {
@@ -2423,6 +2424,28 @@ make: *** [Makefile:22: run_api_tests] Error 1
             ));
         }
 
+        Value string_is_digit(const char* message, ObjBase* obj_base, func_args args) {
+            if(args.size() != 0) {
+                // TODO: THROW message
+                assert(1);
+            }
+
+            ObjString* str = obj_cast<ObjString*>(obj_base);
+
+
+            const DeclString& _str = str->base_string();
+
+            for(char c : _str) {
+                if(!(c >= '0' && c <= '9')) {
+                    return makeBoolean(false);
+                }
+
+            }
+
+            return makeBoolean(true);
+
+        }
+
         Value string_length(const char* message, ObjBase* obj_base, func_args args) {
             if(args.size() != 0) {
                 // TODO: THROW message
@@ -2498,6 +2521,11 @@ make: *** [Makefile:22: run_api_tests] Error 1
         ASSIGN_STRING_MEMBER(
             length_sym_offset,
             MemberFunctionPointers::string_length
+        );
+
+        ASSIGN_STRING_MEMBER(
+            context->insert_if_not_and_get_symbol_offset("isdigit"),
+            MemberFunctionPointers::string_is_digit
         );
 
         ASSIGN_HASH_TABLE_MEMBER(
