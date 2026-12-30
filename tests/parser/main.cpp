@@ -7205,18 +7205,173 @@ Block=[
     )",
     R"(
 Block=[
-  HashTableExpr(
-    Keys=(
-      Num(value="1"),
-      String(value="A")
-    ), 
-    Values=(
-      Num(value="2"),
-      Add(
-        left=Num(value="1"), 
-        right=Num(value="1")
-      )
+  ConditionalSequence=[
+    IfBlock=(
+      Condition=(Num(value="1"))
+      Block=[]
+    ),
+    ElseIfBlock=(
+      Condition=(Num(value="2"))
+      Block=[]
+    ),
+    ElseBlock=(
+      Block=[]
     )
+  ]
+]
+    )"
+  );
+
+  BASIC_AST_TEST(
+    R"(
+        if(1) {
+        } else if(2) {
+        } else if(3) {
+        } else {
+        }
+    )",
+    R"(
+Block=[
+  ConditionalSequence=[
+    IfBlock=(
+      Condition=(Num(value="1"))
+      Block=[]
+    ),
+    ElseIfBlock=(
+      Condition=(Num(value="2"))
+      Block=[]
+    ),
+    ElseIfBlock=(
+      Condition=(Num(value="3"))
+      Block=[]
+    ),
+    ElseBlock=(
+      Block=[]
+    )
+  ]
+]
+    )"
+  );
+
+  BASIC_AST_TEST(
+    R"(
+        if(1) {
+        } else if(2) {
+        }
+    )",
+    R"(
+Block=[
+  ConditionalSequence=[
+    IfBlock=(
+      Condition=(Num(value="1"))
+      Block=[]
+    ),
+    ElseIfBlock=(
+      Condition=(Num(value="2"))
+      Block=[]
+    )
+  ]
+]
+    )"
+  );
+
+  // No Else in the chain
+  BASIC_AST_TEST(
+    R"(
+        if(1) {
+        } else if(2) {
+        } else if(3) {
+        }
+    )",
+    R"(
+Block=[
+  ConditionalSequence=[
+    IfBlock=(
+      Condition=(Num(value="1"))
+      Block=[]
+    ),
+    ElseIfBlock=(
+      Condition=(Num(value="2"))
+      Block=[]
+    ),
+    ElseIfBlock=(
+      Condition=(Num(value="3"))
+      Block=[]
+    )
+  ]
+]
+    )"
+  );
+
+  // If/Else
+  BASIC_AST_TEST(
+    R"(
+        if(1) {
+        } else {
+        }
+    )",
+    R"(
+Block=[
+  ConditionalSequence=[
+    IfBlock=(
+      Condition=(Num(value="1"))
+      Block=[]
+    ),
+    ElseBlock=(
+      Block=[]
+    )
+  ]
+]
+    )"
+  );
+
+  // Nested
+  BASIC_AST_TEST(
+    R"(
+        if(1) {
+        } else {
+          if(1) {
+          } else if(2) {
+          } else if(3) {
+          } else {
+            1 + 1
+          }
+        }
+    )",
+    R"(
+Block=[
+  ConditionalSequence=[
+    IfBlock=(
+      Condition=(Num(value="1"))
+      Block=[]
+    ),
+    ElseBlock=(
+      Block=[
+        ConditionalSequence=[
+          IfBlock=(
+            Condition=(Num(value="1"))
+            Block=[]
+          ),
+          ElseIfBlock=(
+            Condition=(Num(value="2"))
+            Block=[]
+          ),
+          ElseIfBlock=(
+            Condition=(Num(value="3"))
+            Block=[]
+          ),
+          ElseBlock=(
+            Block=[
+              Add(
+                left=Num(value="1"), 
+                right=Num(value="1")
+              )
+            ]
+          )
+        ]
+      ]
+    )
+  ]
 ]
     )"
   );

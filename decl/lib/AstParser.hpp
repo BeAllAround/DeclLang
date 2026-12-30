@@ -135,6 +135,8 @@ namespace AstParser {
     WHILE_BLOCK,
     CONDITIONAL_SEQUENCE,
     IF_BLOCK,
+    ELSE_IF_BLOCK,
+    ELSE_BLOCK,
     FUNCTION,
     DECL,
 
@@ -902,6 +904,63 @@ namespace AstParser {
 
   };
 
+  class NodeElseIfBlock : public ASTNode
+  {
+    public:
+      SmartASTNode condition;
+      SharedParamNode body;
+
+      NodeElseIfBlock(const Token& token) : ASTNode(NodeType::ELSE_IF_BLOCK, token)
+      {
+        body = make_node<ListType>();
+      }
+
+      void push_back(SmartASTNode&& ast_node) {
+
+        ListType* list = node_cast<ListType*>(body.get());
+
+        list->push_back(
+          std::move(ast_node)
+        );
+
+      }
+
+      void set_condition(SmartASTNode&& ast_node) {
+        condition = std::move(ast_node);
+      }
+
+      void set_body(SharedParamNode&& param_node) {
+        body = std::move(param_node);
+      }
+
+  };
+
+  class NodeElseBlock : public ASTNode
+  {
+    public:
+      SharedParamNode body;
+
+      NodeElseBlock(const Token& token) : ASTNode(NodeType::ELSE_BLOCK, token)
+      {
+        body = make_node<ListType>();
+      }
+
+      void push_back(SmartASTNode&& ast_node) {
+
+        ListType* list = node_cast<ListType*>(body.get());
+
+        list->push_back(
+          std::move(ast_node)
+        );
+
+      }
+
+      void set_body(SharedParamNode&& param_node) {
+        body = std::move(param_node);
+      }
+
+  };
+
   class NodeFunction : public ASTNode
   {
     public:
@@ -1340,6 +1399,55 @@ namespace AstParser {
       return result;
     }
 
+    std::string else_if_node_to_string(ASTNode* node_ptr, const size_t indent_count) {
+      NodeElseIfBlock* node_block = node_cast<NodeElseIfBlock *>(node_ptr);
+
+      std::string indent_string = repeat_string(" ", indent_count);
+
+      std::string result = "ElseIfBlock=(";
+
+      result += "\n" + indent_string;
+      result += "Condition=(";
+      result += _node_to_string(node_block->condition.get(), indent_count + indent_level);
+      result += ")";
+
+      result += "\n" + indent_string;
+
+      // START: Format the Block
+      result += block_node_to_string<NodeElseIfBlock*>(node_block, indent_count + indent_level);
+      // END: Format the Block
+
+
+      // Enclose WhileBlock
+      // Closing backwards indent_count - indent_level
+      result += "\n" + repeat_string(" ", indent_count - indent_level);
+      result += ")";
+
+      return result;
+    }
+
+    std::string else_node_to_string(ASTNode* node_ptr, const size_t indent_count) {
+      NodeIfBlock* node_block = node_cast<NodeIfBlock *>(node_ptr);
+
+      std::string indent_string = repeat_string(" ", indent_count);
+
+      std::string result = "ElseBlock=(";
+
+      result += "\n" + indent_string;
+
+      // START: Format the Block
+      result += block_node_to_string<NodeElseBlock*>(node_block, indent_count + indent_level);
+      // END: Format the Block
+
+
+      // Enclose WhileBlock
+      // Closing backwards indent_count - indent_level
+      result += "\n" + repeat_string(" ", indent_count - indent_level);
+      result += ")";
+
+      return result;
+    }
+
     std::string try_catch_node_to_string(ASTNode* node_ptr, const size_t indent_count) {
       NodeTryCatchBlock* node_try_catch_block = node_cast<NodeTryCatchBlock *>(node_ptr);
 
@@ -1556,6 +1664,12 @@ namespace AstParser {
       }
       case NodeType::IF_BLOCK: {
         return if_node_to_string(node_ptr, indent_count);
+      }
+      case NodeType::ELSE_IF_BLOCK: {
+        return else_if_node_to_string(node_ptr, indent_count);
+      }
+      case NodeType::ELSE_BLOCK: {
+        return else_node_to_string(node_ptr, indent_count);
       }
       case NodeType::CALL_FUNC:
       {
@@ -3314,17 +3428,26 @@ namespace AstParser {
       return block_node;
     }
 
-    SmartASTNode parse_if_branch_block(Lexer::Peekable& keyword_token, BlockType branch_type) {
+    template<class BranchBlockT>
+    SmartASTNode parse_branch_block(Lexer::Peekable& keyword_token, BlockType branch_type) {
       assert(
         keyword_token.get_type() == TokenType::KEYWORD_IF ||
         keyword_token.get_type() == TokenType::KEYWORD_ELSE_IF
       );
 
+      std::string branch_name;
 
-      // Consume "If" or "else if" or "else"
+      if(branch_type == BlockType::IF) {
+        branch_name = "If";
+      }
+      if(branch_type == BlockType::ELSE_IF) {
+        branch_name = "Else If";
+      }
+
+      // Consume "If" or "else if"
       lexer.eat_peekable(keyword_token);
 
-      // Parsing Criteria: "IF(CONDITIONAL) + '{' body_entry '}'"
+      // Parsing Criteria: "BRANCH(CONDITIONAL) + '{' body_entry '}'"
 
 
       // Extract the (conditional) via Lexer
@@ -3355,8 +3478,8 @@ namespace AstParser {
 
             NodeBlock *raw_recursive_node_block = node_cast<NodeBlock *>(recursive_node_block.get());
 
-            SmartASTNode if_node_block = make_node<NodeIfBlock>(keyword_token.token);
-            NodeIfBlock *raw_if_node_block = node_cast<NodeIfBlock *>(if_node_block.get());
+            SmartASTNode if_node_block = make_node<BranchBlockT>(keyword_token.token);
+            BranchBlockT *raw_if_node_block = node_cast<BranchBlockT *>(if_node_block.get());
 
             raw_if_node_block->set_condition(std::move(expression_node));
             raw_if_node_block->set_body(std::move(raw_recursive_node_block->body));
@@ -3382,7 +3505,7 @@ namespace AstParser {
           }
           else
           {
-            std::string err_message = "The If keyword missing body";
+            std::string err_message = "The " + branch_name + " keyword missing body";
 
             error_queue.push_back(
                 SyntaxError(
@@ -3401,7 +3524,7 @@ namespace AstParser {
       }
       else
       {
-        std::string err_message = file_name + ':' + std::to_string(open_cond.get_line()) + ':' + std::to_string(open_cond.get_col()) + " Error: Expected conditional expression for the If Statement";
+        std::string err_message = file_name + ':' + std::to_string(open_cond.get_line()) + ':' + std::to_string(open_cond.get_col()) + " Error: Expected conditional expression for the " + branch_name + " Statement";
 
         error_queue.push_back(
             SyntaxError(
@@ -3412,18 +3535,14 @@ namespace AstParser {
 
     }
 
-    SmartASTNode parse_else_branch_block(Lexer::Peekable& keyword_token, BlockType branch_type) {
+    SmartASTNode parse_else_branch_block(Lexer::Peekable& keyword_token) {
       assert(
         keyword_token.get_type() == TokenType::KEYWORD_ELSE
       );
 
 
-      // Consume "If" or "else if" or "else"
+      // Consume "else"
       lexer.eat_peekable(keyword_token);
-
-      // Parsing Criteria: "IF(CONDITIONAL) + '{' body_entry '}'"
-
-
 
           Lexer::Peekable open_block = lexer.peek_token(TokenGroup::SYMBOL);
 
@@ -3432,17 +3551,15 @@ namespace AstParser {
             lexer.eat_peekable(open_block);
 
             block_stack.push_back(
-                BlockFrame(branch_type)
+                BlockFrame(BlockType::ELSE)
             );
             SmartASTNode recursive_node_block = parse_block(true);
             block_stack.pop_back();
 
             NodeBlock *raw_recursive_node_block = node_cast<NodeBlock *>(recursive_node_block.get());
 
-            SmartASTNode if_node_block = make_node<NodeIfBlock>(keyword_token.token);
-            NodeIfBlock *raw_if_node_block = node_cast<NodeIfBlock *>(if_node_block.get());
-
-            raw_if_node_block->set_condition(make_node<NodeNum>(keyword_token.token));
+            SmartASTNode if_node_block = make_node<NodeElseBlock>(keyword_token.token);
+            NodeElseBlock *raw_if_node_block = node_cast<NodeElseBlock *>(if_node_block.get());
 
             raw_if_node_block->set_body(std::move(raw_recursive_node_block->body));
 
@@ -3467,7 +3584,7 @@ namespace AstParser {
           }
           else
           {
-            std::string err_message = "The If keyword missing body";
+            std::string err_message = "The Else keyword missing body";
 
             error_queue.push_back(
                 SyntaxError(
@@ -3493,7 +3610,7 @@ namespace AstParser {
       NodeConditionalSequence* raw_conditional_sequence_block = node_cast<NodeConditionalSequence*>(conditional_sequence_block.get());
 
       // THE "IF/ELSE IF/ELSE BRANCH" BLOCK MUST START WITH AN IF STATEMENT
-      SmartASTNode if_node_block = parse_if_branch_block(keyword_token, BlockType::IF);
+      SmartASTNode if_node_block = parse_branch_block<NodeIfBlock>(keyword_token, BlockType::IF);
 
       raw_conditional_sequence_block->push_back(std::move(if_node_block));
 
@@ -3501,7 +3618,7 @@ namespace AstParser {
         Lexer::Peekable else_if_token = lexer.peek_token(TokenGroup::KEYWORD);
 
         if(else_if_token.get_type() == TokenType::KEYWORD_ELSE_IF) {
-          SmartASTNode else_if_node_block = parse_if_branch_block(else_if_token, BlockType::ELSE_IF);
+          SmartASTNode else_if_node_block = parse_branch_block<NodeElseIfBlock>(else_if_token, BlockType::ELSE_IF);
           raw_conditional_sequence_block->push_back(std::move(else_if_node_block));
 
         } else {
@@ -3513,7 +3630,7 @@ namespace AstParser {
       Lexer::Peekable else_token = lexer.peek_token(TokenGroup::KEYWORD);
 
       if(else_token.get_type() == TokenType::KEYWORD_ELSE) {
-        SmartASTNode else_node_block = parse_else_branch_block(else_token, BlockType::ELSE);
+        SmartASTNode else_node_block = parse_else_branch_block(else_token);
         raw_conditional_sequence_block->push_back(std::move(else_node_block));
       }
 
