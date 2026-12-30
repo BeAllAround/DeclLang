@@ -783,6 +783,18 @@ namespace LexAnalysis
             stream.advance(1);
           } while (is_digit(stream.read_as_pointer()));
 
+          if(stream.read_char() == '.') {
+            val += '.';
+            stream.advance(1);
+
+            // TODO: Make both parts required.
+            do
+            {
+              val += stream.read_char();
+              stream.advance(1);
+            } while (is_digit(stream.read_as_pointer()));
+          }
+
           return constructToken(std::move(val), TokenType::CONST_NUM);
         }
       }

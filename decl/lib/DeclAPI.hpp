@@ -3483,7 +3483,7 @@ namespace DeclAPI {
 
                 // This is the temporary fix for the 1e+08 notation.
 
-                if(try_double_to_int(value.num.n, &result)) {
+                if(try_double_to_long(value.num.n, &result)) {
                     O << result;
                 } else {
                     O << std::to_string(value.num.n);

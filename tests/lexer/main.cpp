@@ -361,6 +361,7 @@ int main() {
             ?
             :
             lambda
+            10.1
         )";
         // NOTE: NOTE THAT WE ARE NOT GETTING STRING LITERAL AS A TOKEN - I MADE THE DECISION TO PARSE THE STRING AT THE AstParser::AstGenerator LEVEL
 
@@ -474,6 +475,8 @@ int main() {
             Token(":", TokenType::COLON, 78, 13),
 
             Token("lambda", TokenType::KEYWORD_LAMBDA, 79, 13),
+
+            Token("10.1", TokenType::CONST_NUM, 80, 17),
         };
 
         std::vector<Token> tokens = Lexer::generate_tokens(source.c_str());
