@@ -1610,6 +1610,16 @@ TEST_DECL_PROGRAM_AND_COMPARE(R"(
 
         )", makeNull(), compareValues);
 
+        // While Loop if jump_to is zero
+        // This is the JUMP_BACKWARDS edge case
+        TEST_DECL_PROGRAM_AND_COMPARE(R"(
+
+          while (1) {
+            break
+          }
+
+        )", makeNull(), compareValues);
+
         TEST_DECL_PROGRAM_AND_COMPARE(R"(
           decl i = 0;
 
