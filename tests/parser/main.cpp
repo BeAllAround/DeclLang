@@ -7194,6 +7194,37 @@ Block=[
   }
 
 
+  TEST_BLOCK("If/Else Chain/Branches") {
+
+  BASIC_AST_TEST(
+    R"(
+        if(1) {
+        } else if(2) {
+        } else {
+        }
+    )",
+    R"(
+Block=[
+  HashTableExpr(
+    Keys=(
+      Num(value="1"),
+      String(value="A")
+    ), 
+    Values=(
+      Num(value="2"),
+      Add(
+        left=Num(value="1"), 
+        right=Num(value="1")
+      )
+    )
+]
+    )"
+  );
+
+
+  }
+
+
 
 
 

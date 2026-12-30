@@ -62,7 +62,7 @@ namespace LexAnalysis
     return *s == '>';
   }
 
-  // NOTE: Rely on "Short-circuit evaluation" so as not to advance if not necessary
+  // NOTE: Rely on "Short-circuit evaluation" so as to stop when the respective token doesn't match
   inline bool is_eqgreaterthan(const char *s)
   {
     return *s == '>' && *(s + 1) == '=';
@@ -126,6 +126,19 @@ namespace LexAnalysis
 
   inline bool is_keyword_if(const char* s) {
     return *s == 'i' && *(s+1) == 'f' && keyword_end(s+2);
+  }
+
+  inline bool is_keyword_else_if(const char* s) {
+    return *s == 'e' && *(s+1) == 'l' && *(s+2) == 's' && *(s+3) == 'e' &&
+     *(s+4) == ' ' &&
+     *(s+5) == 'i' &&
+     *(s+6) == 'f' &&
+     keyword_end(s+7);
+  }
+
+  inline bool is_keyword_else(const char* s) {
+    return *s == 'e' && *(s+1) == 'l' && *(s+2) == 's' && *(s+3) == 'e' &&
+     keyword_end(s+4);
   }
 
   inline bool is_keyword_return(const char* s) {
@@ -277,7 +290,6 @@ namespace LexAnalysis
 
     // Keywords
     KEYWORD_FUNC,
-    KEYWORD_IF,
     KEYWORD_WHILE,
     KEYWORD_RETURN,
     KEYWORD_DECL,
@@ -290,6 +302,10 @@ namespace LexAnalysis
     KEYWORD_TRY,
     KEYWORD_CATCH,
     KEYWORD_LAMBDA,
+
+    KEYWORD_IF,
+    KEYWORD_ELSE_IF,
+    KEYWORD_ELSE,
 
     // Invalid
     INVALID,
@@ -724,6 +740,14 @@ namespace LexAnalysis
           return constructToken("if", TokenType::KEYWORD_IF);
         }
 
+        if(is_keyword_else_if(stream.read_as_pointer())) {
+          return constructToken("else if", TokenType::KEYWORD_ELSE_IF);
+        }
+
+        if(is_keyword_else(stream.read_as_pointer())) {
+          return constructToken("else", TokenType::KEYWORD_ELSE);
+        }
+
         if(is_keyword_return(stream.read_as_pointer())) {
           return constructToken("return", TokenType::KEYWORD_RETURN);
         }
@@ -1019,6 +1043,14 @@ TODO: Only the case for TokenGroup::ANY
         }
         case TokenType::KEYWORD_IF: {
           stream.advance(strlen("if"));
+          break;
+        }
+        case TokenType::KEYWORD_ELSE_IF: {
+          stream.advance(strlen("else if"));
+          break;
+        }
+        case TokenType::KEYWORD_ELSE: {
+          stream.advance(strlen("else"));
           break;
         }
         case TokenType::KEYWORD_RETURN: {
