@@ -2290,7 +2290,7 @@ make: *** [Makefile:22: run_api_tests] Error 1
             return makeNumber(
                 duration_cast<milliseconds>(
                     system_clock::now().time_since_epoch()
-                ).count() / (long double)1000
+                ).count() / static_cast<long double>(1000)
             );
         }
 
