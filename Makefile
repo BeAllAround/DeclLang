@@ -99,6 +99,7 @@ check_leak:
 _decl:
 	g++ decl.cpp -o decl.out -I ~/Project -I./ -Wunreachable-code -Wold-style-cast -Wall -Wextra --std=c++11 -O3 && valgrind -s ./decl.out program.decl
 
+# Ship it with the sanitizer on so that we don't have to keep checking any UBs or memory leaks with valgrind
 _san_decl:
 	g++ -g decl.cpp -o decl.out -I ~/Project -I./ -Wunreachable-code -Wold-style-cast $(SAN) -Wall -Wextra --std=c++11 && ./decl.out program.decl
 

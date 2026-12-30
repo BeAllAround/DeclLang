@@ -784,38 +784,6 @@ namespace ByteCodeEval {
 
     }
 
-  inline Value valueAsBoolean(const Value& value) {
-    ValueType t = value.type;
-
-    switch(t) {
-        case ValueType::Number: {
-            return makeBoolean(value.num.n >= 1);
-        }
-        case ValueType::Boolean: {
-            return value;
-        }
-        case ValueType::Array: {
-            // TODO: arr.size() != 0
-            return makeBoolean(true);
-        }
-        case ValueType::String: {
-            ObjString* str =  obj_cast<ObjString*>(value.obj.get_ptr());
-
-            return makeBoolean(str->size() != 0);
-        }
-        case ValueType::Namespace: {
-            return makeBoolean(true);
-        }
-        case ValueType::ByteCodeSectionFunc: {
-            return makeBoolean(true);
-        }
-        default: {
-            break;
-        }
-    }
-
-    return makeBoolean(false);
-  }
 
   inline bool valueAsPrimitiveBoolean(const Value& value) {
     return valueAsBoolean(value).boolean._bool;

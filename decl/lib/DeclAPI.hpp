@@ -256,6 +256,17 @@ namespace DeclExceptions {
 
     };
 
+    class AssertionError : public Exception {
+
+        public:
+        AssertionError() = delete;
+
+
+        AssertionError(const std::string& message) : Exception(message) {
+
+        }
+    };
+
 }
 
 
@@ -2197,6 +2208,40 @@ make: *** [Makefile:22: run_api_tests] Error 1
         return getMember(message, value, cacl_member_offset(member_const_char));
     }
     */
+  inline Value valueAsBoolean(const Value& value) {
+    ValueType t = value.type;
+
+    switch(t) {
+        case ValueType::Number: {
+            return makeBoolean(value.num.n >= 1);
+        }
+        case ValueType::Boolean: {
+            return value;
+        }
+        case ValueType::Array: {
+            // TODO: arr.size() != 0
+            return makeBoolean(true);
+        }
+        case ValueType::String: {
+            ObjString* str =  obj_cast<ObjString*>(value.obj.get_ptr());
+
+            return makeBoolean(str->size() != 0);
+        }
+        case ValueType::Namespace: {
+            return makeBoolean(true);
+        }
+        case ValueType::ByteCodeSectionFunc: 
+        case ValueType::Lambda:
+        {
+            return makeBoolean(true);
+        }
+        default: {
+            break;
+        }
+    }
+
+    return makeBoolean(false);
+  }
 
     // NOTE: Function Pointers for the built-in namespace references such sys.stdout, sys.getcwd, etc.
     namespace NamespaceFunctions {
@@ -2230,6 +2275,18 @@ make: *** [Makefile:22: run_api_tests] Error 1
             // TODO: Decide if we want to return 0 in this case ...
             return makeNumber(0);
             // return Null();
+        }
+
+        Value decl_assert(ObjFunction* _this, func_args args) {
+            assert(args.size() == 1); // TODO: Throw an exception
+
+            const Value& item = DECL_ARGS_GET(args, 0);
+
+            if(!valueAsBoolean(item).boolean._bool) {
+                throw AssertionError("Assertion Failed");
+            }
+
+            return makeBoolean(true);
         }
 
         Value create_namespace(ObjFunction* _this, func_args args) {
@@ -2377,7 +2434,7 @@ make: *** [Makefile:22: run_api_tests] Error 1
         }
 
         // DEPRICATED: Making strings OPERATIONS immutable for Decl Design Reasons
-        // NEVER USE THIS FUNCTION AND REMOVE IT FROM THE API TESTS
+        // TODO: NEVER USE THIS FUNCTION AND REMOVE IT FROM THE API TESTS
         Value string_append(const char* message, ObjBase* obj_base, func_args args) {
             if(args.size() != 1) {
                 // TODO: THROW message
@@ -2554,6 +2611,11 @@ make: *** [Makefile:22: run_api_tests] Error 1
         );
 
         builtins.add_func(
+            "assert",
+            context->makeSharedFunction(NamespaceFunctions::decl_assert)
+        );
+
+        builtins.add_func(
             "get_clock",
             context->makeSharedFunction(NamespaceFunctions::get_clock)
         );
@@ -2667,6 +2729,13 @@ make: *** [Makefile:22: run_api_tests] Error 1
             context->insert_if_not_and_get_symbol_offset("print"),
             obj_cast<ObjFunction*>(
                 builtins.get_func("stdout").get_ptr()
+            )
+        );
+
+        builtins.add_sym(
+            context->insert_if_not_and_get_symbol_offset("assert"),
+            obj_cast<ObjFunction*>(
+                builtins.get_func("assert").get_ptr()
             )
         );
 
