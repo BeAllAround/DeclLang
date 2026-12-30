@@ -10,20 +10,28 @@ function array(...args) {
 
 let source = `
 
-    decl out = array()
-    decl h = array(0)
+    decl r = array()
+    decl i = 0
 
-    h[0] = lambda(n) {
-      if (n < 5) {
-        out.push(n)
-        h[0](n + 1)
+    while (i < 10) {
+      try {
+        if (i == 4) {
+          break
+        } else if (i == 2) {
+          throw i
+        }
+
+        r.push(i)
+      } catch (e) {
+        r.push(100 + e)
       }
+
+      i = i + 1
     }
 
+    r.push(i)
+    r
 
-    decl r = h[0](0)
-
-    array(r, out)
 
 `;
 

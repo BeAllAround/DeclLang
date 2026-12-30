@@ -46,6 +46,13 @@ namespace ByteCodeGenerator {
     LogicalNot,
 
 
+    // USED AT THE START OF EACH SECTION SO THAT THE "assert(jump_to != 0)" rule goes
+    // But, however, technically, jump_to CAN BE A ZERO and can jump to zero, which would be the ByteCodeSection::get_start_of_bytecode()
+    // Plus, we would have one instruction less.
+    // TODO: Get rid of "Resume" at some point once we have the extensive test coverage
+    Resume,
+
+
     Call,
 
 
@@ -77,6 +84,15 @@ namespace ByteCodeGenerator {
 
     START_IF_BLOCK,
     END_IF_BLOCK,
+
+
+    START_ELSE_IF_BLOCK,
+    END_ELSE_IF_BLOCK,
+
+    START_ELSE_BLOCK,
+    END_ELSE_BLOCK,
+
+    LEAVE_BRANCH_AND_CLEAN_UP,
 
     // START: While loop
     START_WHILE_BLOCK,
@@ -170,6 +186,10 @@ namespace ByteCodeGenerator {
         return "Divide";
       }
 
+      case InstructionOpCode::Resume: {
+        return "Resume";
+      }
+
       case InstructionOpCode::Return: {
         return "Return";
       }
@@ -231,6 +251,22 @@ namespace ByteCodeGenerator {
       }
       case InstructionOpCode::END_IF_BLOCK: {
         return "END_IF_BLOCK";
+      }
+
+      case InstructionOpCode::START_ELSE_IF_BLOCK: {
+        return "START_ELSE_IF_BLOCK";
+      }
+
+      case InstructionOpCode::END_ELSE_IF_BLOCK: {
+        return "END_ELSE_IF_BLOCK";
+      }
+
+      case InstructionOpCode::START_ELSE_BLOCK: {
+        return "START_ELSE_BLOCK";
+      }
+
+      case InstructionOpCode::END_ELSE_BLOCK: {
+        return "END_ELSE_BLOCK";
       }
 
       case InstructionOpCode::START_WHILE_BLOCK: {
@@ -324,6 +360,10 @@ namespace ByteCodeGenerator {
         return "MAKE_HASH_TABLE_EXPR";
       }
 
+      case InstructionOpCode::LEAVE_BRANCH_AND_CLEAN_UP: {
+        return "LEAVE_BRANCH_AND_CLEAN_UP";
+      }
+
 
       default: {
         return ""; // nullptr
@@ -369,6 +409,7 @@ namespace ByteCodeGenerator {
         code == InstructionOpCode::JUMP_WHILE_IF_FALSE ||
         code == InstructionOpCode::TRY_NO_THROW_JUMP   ||
         code == InstructionOpCode::TERNARY_JUMP_IF_FALSE ||
+        code == InstructionOpCode::LEAVE_BRANCH_AND_CLEAN_UP ||
         code == InstructionOpCode::JUMP
       ) {
         return "(jump to " + std::to_string(jump_to) + ")";
@@ -610,11 +651,23 @@ namespace ByteCodeGenerator {
 
         current_program_segment = "main";
 
+        ByteCodeBuffer bytecode = ByteCodeBuffer();
+
+        bytecode.push_back(
+          Instruction(
+            InstructionOpCode::Resume,
+            bytecode.size()
+          )
+        );
+
         program_segment[current_program_segment] = ByteCodeSection(
           "main",
-          ByteCodeBuffer(),
+          std::move(bytecode),
           ByteCodeSectionType::MAIN
         );
+
+
+
 
         return generateByteCode(node.get(), true);
       }
@@ -631,9 +684,21 @@ namespace ByteCodeGenerator {
 
             NodeFunction* node_func = node_cast<NodeFunction* >(node);
 
+
+            // RESUME 0
+            ByteCodeBuffer section_bytecode = ByteCodeBuffer();
+
+            section_bytecode.push_back(
+              Instruction(
+                InstructionOpCode::Resume,
+                section_bytecode.size()
+              )
+            );
+            // RESUME 0
+
             ByteCodeSection bytecodesection = ByteCodeSection(
               node_func->function_name,
-              ByteCodeBuffer(),
+              std::move(section_bytecode),
               ByteCodeSectionType::FUNC
             );
 
@@ -720,73 +785,207 @@ namespace ByteCodeGenerator {
             
             ListType* seq_list = conditional_seq->body.get();
 
-            std::vector<size_t> jump_tos_indexes;
+            std::vector<size_t> leave_branch_indexes;
+
+            assert(seq_list->size() != 0);
 
             // Note that the conditional sequence always starts with the if statement
-            if(seq_list->size() != 0) {
-              ASTNode* node_conditional_block = seq_list->at(0).get();
+            for(size_t i = 0; i < seq_list->size(); i++) {
 
-              // NodeType type = node_conditional_block->node_type;
+              ASTNode* node_conditional_block = seq_list->at(i).get();
 
-              NodeIfBlock* node_if_block = node_cast<NodeIfBlock*>(node_conditional_block);
+              if(node_conditional_block->node_type == NodeType::IF_BLOCK) {
 
-              ListType* body_list = node_if_block->body.get();
+                // NodeType type = node_conditional_block->node_type;
+
+                NodeIfBlock* node_if_block = node_cast<NodeIfBlock*>(node_conditional_block);
+
+                ListType* body_list = node_if_block->body.get();
 
 
 
+                /* The most efficient order would be:
+                  CONDITION
+                  JUMP_IF_FALSE
+                  START_IF_BLOCK
+                  BUT this poses other issues with END_IF_BLOCK so we need to jump OVER it.
+                */
 
-              // Generate Bytecode for the if condition
-              generateByteCode(
-                node_if_block->condition.get(),
-                false
-              );
-
-              // Scope should be pushed onto the top after the condition bytecode
-              // This generates more efficient code in terms of the lookup of variables that are part of the condition.
-              // That way, we are not adding extra level-up to look up variables from.
-              bytecode.push_back(Instruction(
-                  InstructionOpCode::START_IF_BLOCK,
-                  bytecode.size()
-                )
-              );
-
-              offset_type offset = bytecode.size();
-
-              Instruction instr = Instruction(
-                InstructionOpCode::JUMP_IF_FALSE,
-                offset
-              );
-
-              bytecode.push_back(
-                std::move(instr)
-              );
-
-              // The reason why we cannot grab the instr pointer is due to the bytecode buffer reallocation and resulting in UB.
-              // MUST USE the size_t instruction index
-              // size_t jump_if_false_instr_index = bytecode.size() - 1; // Just pushed back
-
-              jump_tos_indexes.push_back(bytecode.size() - 1);
-
-              for(size_t block_i = 0; block_i < body_list->size(); block_i++) {
-                generateByteCode(
-                  body_list->at(block_i).get(),
-                  true // Considered another scope/block at this point
+                // TODO: Scope should be pushed onto the top after the condition bytecode
+                // This generates more efficient code in terms of the lookup of variables that are part of the condition.
+                // That way, we are not adding extra level-up to look up variables from.
+                bytecode.push_back(Instruction(
+                    InstructionOpCode::START_IF_BLOCK,
+                    bytecode.size()
+                  )
                 );
+
+                // Generate Bytecode for the if condition
+                generateByteCode(
+                  node_if_block->condition.get(),
+                  false
+                );
+
+                offset_type offset = bytecode.size();
+
+                Instruction instr = Instruction(
+                  InstructionOpCode::JUMP_IF_FALSE,
+                  offset
+                );
+
+                bytecode.push_back(
+                  std::move(instr)
+                );
+
+                // The reason why we cannot grab the instr pointer is due to the bytecode buffer reallocation and resulting in UB.
+                // MUST USE the size_t instruction index
+                // size_t jump_if_false_instr_index = bytecode.size() - 1; // Just pushed back
+
+                size_t jump_to_index = bytecode.size() - 1;
+
+                for(size_t block_i = 0; block_i < body_list->size(); block_i++) {
+                  generateByteCode(
+                    body_list->at(block_i).get(),
+                    true // Considered another scope/block at this point
+                  );
+                }
+
+                Instruction leave_branch = Instruction(
+                  InstructionOpCode::LEAVE_BRANCH_AND_CLEAN_UP,
+                  bytecode.size()
+                );
+
+                size_t leave_branch_inx = bytecode.size();
+
+                leave_branch_indexes.push_back(leave_branch_inx);
+
+
+                bytecode.push_back(
+                  std::move(leave_branch)
+                );
+
+                bytecode.at(jump_to_index).jump_to = bytecode.size(); // Jumping to END_BLOCK essentially
+
+                bytecode.push_back(Instruction(
+                    InstructionOpCode::END_IF_BLOCK,
+                    bytecode.size()
+                  )
+                );
+
               }
 
-              bytecode.at(jump_tos_indexes.back()).jump_to = bytecode.size(); // Jumping to END_BLOCK essentially
+              if(node_conditional_block->node_type == NodeType::ELSE_IF_BLOCK) {
 
-              bytecode.push_back(Instruction(
-                  InstructionOpCode::END_IF_BLOCK,
+                // NodeType type = node_conditional_block->node_type;
+
+                NodeElseIfBlock* node_if_block = node_cast<NodeElseIfBlock*>(node_conditional_block);
+
+                ListType* body_list = node_if_block->body.get();
+
+
+                // TODO: Scope should be pushed onto the top after the condition bytecode
+                // This generates more efficient code in terms of the lookup of variables that are part of the condition.
+                // That way, we are not adding extra level-up to look up variables from.
+                bytecode.push_back(Instruction(
+                    InstructionOpCode::START_ELSE_IF_BLOCK,
+                    bytecode.size()
+                  )
+                );
+
+                // Generate Bytecode for the if condition
+                generateByteCode(
+                  node_if_block->condition.get(),
+                  false
+                );
+
+                offset_type offset = bytecode.size();
+
+                Instruction instr = Instruction(
+                  InstructionOpCode::JUMP_IF_FALSE,
+                  offset
+                );
+
+                bytecode.push_back(
+                  std::move(instr)
+                );
+
+                // The reason why we cannot grab the instr pointer is due to the bytecode buffer reallocation and resulting in UB.
+                // MUST USE the size_t instruction index
+                // size_t jump_if_false_instr_index = bytecode.size() - 1; // Just pushed back
+
+                size_t jump_to_index = bytecode.size() - 1;
+
+                for(size_t block_i = 0; block_i < body_list->size(); block_i++) {
+                  generateByteCode(
+                    body_list->at(block_i).get(),
+                    true // Considered another scope/block at this point
+                  );
+                }
+
+                Instruction leave_branch = Instruction(
+                  InstructionOpCode::LEAVE_BRANCH_AND_CLEAN_UP,
                   bytecode.size()
-                )
-              );
-                  
-              return ByteCodeEntry();
+                );
 
+                size_t leave_branch_inx = bytecode.size();
+
+                leave_branch_indexes.push_back(leave_branch_inx);
+
+
+                bytecode.push_back(
+                  std::move(leave_branch)
+                );
+
+                bytecode.at(jump_to_index).jump_to = bytecode.size(); // Jumping to END_BLOCK essentially
+
+                bytecode.push_back(Instruction(
+                    InstructionOpCode::END_ELSE_IF_BLOCK,
+                    bytecode.size()
+                  )
+                );
+
+              }
+
+              if(node_conditional_block->node_type == NodeType::ELSE_BLOCK) {
+
+                // NodeType type = node_conditional_block->node_type;
+
+                NodeElseBlock* node_else_block = node_cast<NodeElseBlock*>(node_conditional_block);
+
+                ListType* body_list = node_else_block->body.get();
+
+
+                // TODO: Scope should be pushed onto the top after the condition bytecode
+                // This generates more efficient code in terms of the lookup of variables that are part of the condition.
+                // That way, we are not adding extra level-up to look up variables from.
+                bytecode.push_back(Instruction(
+                    InstructionOpCode::START_ELSE_BLOCK,
+                    bytecode.size()
+                  )
+                );
+
+
+                for(size_t block_i = 0; block_i < body_list->size(); block_i++) {
+                  generateByteCode(
+                    body_list->at(block_i).get(),
+                    true // Considered another scope/block at this point
+                  );
+                }
+
+                bytecode.push_back(Instruction(
+                    InstructionOpCode::END_ELSE_BLOCK,
+                    bytecode.size()
+                  )
+                );
+
+              }
 
             }
 
+            // If any of the branches' conditions evalutes to true, jump over the end of the entire branch
+            for(size_t leave_branch_inx : leave_branch_indexes) {
+              bytecode.at(leave_branch_inx).jump_to = bytecode.size();
+            }
 
             return ByteCodeEntry();
           }
@@ -1913,9 +2112,20 @@ namespace ByteCodeGenerator {
             node_lambda->name = lambda_name;
             node_lambda->symbol_ref = context->insert_if_not_and_get_symbol_offset(lambda_name);
 
+            // RESUME 0
+            ByteCodeBuffer section_bytecode = ByteCodeBuffer();
+
+            section_bytecode.push_back(
+              Instruction(
+                InstructionOpCode::Resume,
+                section_bytecode.size()
+              )
+            );
+            // RESUME 0
+
             ByteCodeSection bytecodesection = ByteCodeSection(
               lambda_name,
-              ByteCodeBuffer(),
+              std::move(section_bytecode),
               ByteCodeSectionType::LAMBDA
             );
 

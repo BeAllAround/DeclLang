@@ -828,9 +828,13 @@ namespace ByteCodeEval {
   // THE ENUM THAT USED TO IDENTIFY A SCOPE FROM THE std::vector<RuntimeScopeFrame> runtime_scope_stack
   enum class RuntimeScopeWhence {
     TOP_LEVEL, // Main Scope (Global) variables, functions, and built-in vars, namespaces and functions
-    IF,
-    WHILE,
     FUNCTION,
+
+    WHILE,
+
+    IF,
+    ELSE_IF,
+    ELSE,
 
     TRY,
     CATCH,
@@ -1202,6 +1206,12 @@ namespace ByteCodeEval {
                 InstructionOpCode instr_op_code = bytecode_instruction->code;
 
                 switch(instr_op_code) {
+                
+                   case InstructionOpCode::Resume: {
+                    // Ignored
+                    // TODO: Get rid of "Resume" at some point once we have the extensive test coverage
+                    break;
+                   }
                    case InstructionOpCode::Call: {
 
                     assert_dbg(
@@ -1798,7 +1808,7 @@ namespace ByteCodeEval {
                             size_t break_jump_to = runtime_scope.instruction->jump_to;
 
                             assert_dbg(
-                                break_jump_to != 0 // Jump destination can never really be 0
+                                break_jump_to != 0 // jump_to CAN BE A ZERO and can jump to zero, which would be the ByteCodeSection::get_start_of_bytecode()
                             );
 
                             current_vmframe->current_bytecode_pos = current_vmframe->get_start_of_bytecode() + break_jump_to;
@@ -1863,7 +1873,50 @@ namespace ByteCodeEval {
 
                    // END: WHILE SCOPE
 
-                   // START: IF SCOPE
+                   // START: BRANCH CONDITIONAL INSTRUCTIONS
+                   case InstructionOpCode::JUMP_IF_FALSE: {
+
+                    size_t jump_to = current_vmframe->current_bytecode_pos->jump_to;
+
+                    assert_dbg(jump_to != 0);
+
+                    Value evaluated = stack_machine->pop_and_ret();
+
+                    if(!valueAsPrimitiveBoolean(evaluated)) {
+                        current_vmframe->current_bytecode_pos = current_vmframe->get_start_of_bytecode() + jump_to;
+                        // Prevent further the advancing of current_bytecode_pos
+                        goto RESUME;
+
+                    } 
+
+
+                    break;
+                   }
+
+                   case InstructionOpCode::LEAVE_BRANCH_AND_CLEAN_UP: {
+                    size_t jump_to = current_vmframe->current_bytecode_pos->jump_to;
+
+                    assert_dbg(jump_to != 0);
+
+                    // MUST BE IF or ELSE IF
+                    assert_dbg(
+                        scope_stack.size() != 0 &&
+                        (
+                            scope_stack.back().scope_whence == RuntimeScopeWhence::IF ||
+                            scope_stack.back().scope_whence == RuntimeScopeWhence::ELSE_IF
+                        )
+                    );
+
+                    // MUST POP OFF THE BLOCK SINCE IT JUMPS OVER THE END_IF OR END_ELSE_IF BLOCK/SCOPE
+                    scope_stack.pop_back();
+
+                    current_vmframe->current_bytecode_pos = current_vmframe->get_start_of_bytecode() + jump_to;
+
+                    goto RESUME;
+
+                   }
+
+
                    case InstructionOpCode::START_IF_BLOCK: {
                     scope_stack.push_back(
                         RuntimeScopeFrame(
@@ -1884,25 +1937,46 @@ namespace ByteCodeEval {
                     break;
                    }
 
-                   case InstructionOpCode::JUMP_IF_FALSE: {
-
-                    size_t jump_to = current_vmframe->current_bytecode_pos->jump_to;
-
-                    assert_dbg(jump_to != 0);
-
-                    Value evaluated = stack_machine->pop_and_ret();
-
-                    if(!valueAsPrimitiveBoolean(evaluated)) {
-                        current_vmframe->current_bytecode_pos = current_vmframe->get_start_of_bytecode() + jump_to;
-                        // Prevent further the advancing of current_bytecode_pos
-                        goto RESUME;
-
-                    } 
-
-
+                   case InstructionOpCode::START_ELSE_IF_BLOCK: {
+                    scope_stack.push_back(
+                        RuntimeScopeFrame(
+                            RuntimeScopeWhence::ELSE_IF
+                        )
+                    );
                     break;
                    }
-                   // END: IF SCOPE
+                   case InstructionOpCode::END_ELSE_IF_BLOCK: {
+                    // MUST BE OK due to the linear execution OF LIFO
+                    assert_dbg(
+                        scope_stack.size() != 0 &&
+                        scope_stack.back().scope_whence == RuntimeScopeWhence::ELSE_IF
+                    );
+
+                    // Clean up and garbage-collect scope of the If statement
+                    scope_stack.pop_back();
+                    break;
+                   }
+
+                   case InstructionOpCode::START_ELSE_BLOCK: {
+                    scope_stack.push_back(
+                        RuntimeScopeFrame(
+                            RuntimeScopeWhence::ELSE
+                        )
+                    );
+                    break;
+                   }
+                   case InstructionOpCode::END_ELSE_BLOCK: {
+                    // MUST BE OK due to the linear execution OF LIFO
+                    assert_dbg(
+                        scope_stack.size() != 0 &&
+                        scope_stack.back().scope_whence == RuntimeScopeWhence::ELSE
+                    );
+
+                    // Clean up and garbage-collect scope of the If statement
+                    scope_stack.pop_back();
+                    break;
+                   }
+                   // END: BRANCH CONDITIONAL INSTRUCTIONS
 
                    case InstructionOpCode::Decl: {
 

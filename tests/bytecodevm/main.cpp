@@ -394,6 +394,8 @@ int main() {
 
     }
 
+
+
     TEST_BLOCK("ByteCodeEval | VMEval OK")
     {
 
@@ -7701,6 +7703,7 @@ TEST_BLOCK("Lambda | VM | Globals Are Not Captured") {
 
   // TODO: DO THIS FOR THE REST OF THE TESTS
   #include "builtin_expressions.hpp"
+  #include "branch_conditionals.hpp"
 
 
     /*
