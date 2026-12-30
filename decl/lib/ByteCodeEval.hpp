@@ -2753,8 +2753,8 @@ namespace ByteCodeEval {
                 );
 
                 // START: Stack Trace
-                std::cout << runtime_scope.instruction->ast_node->token.to_string() << std::endl;
-                std::cout << (func_vm_frame.current_bytecode_pos-1)->to_string_readable() << std::endl;
+                // std::cout << runtime_scope.instruction->ast_node->token.to_string() << std::endl;
+                // std::cout << (func_vm_frame.current_bytecode_pos-1)->to_string_readable() << std::endl;
                 // END: Stack Trace
 
                 // Pop the function VM frame
