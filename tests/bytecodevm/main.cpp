@@ -7732,6 +7732,50 @@ TEST_BLOCK("Lambda | VM | Globals Are Not Captured") {
 
 }
 
+
+TEST_BLOCK("Lambda Nested Tests and Variable Overshadowing") {
+
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+  decl arr = array()
+
+func func1() {
+
+  decl d = 7
+
+
+  ;(lambda() {
+
+    arr.push(d)
+
+    print(d)
+
+    ;(lambda() {
+
+      decl d = 1
+      arr.push(d)
+
+      decl l = lambda() {
+        decl d = 2
+        arr.push(d)
+        return d
+      }
+
+      l()
+
+    })();
+
+  })();
+
+
+  return arr
+}
+
+    func1()
+  )", make_arr({num(7), num(1), num(2)}), compareValues);
+
+
+}
+
   // TODO: DO THIS FOR THE REST OF THE TESTS
   #include "builtin_expressions.hpp"
   #include "branch_conditionals.hpp"

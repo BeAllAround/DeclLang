@@ -3853,7 +3853,7 @@ namespace AstParser {
 
             lexer.eat_peekable(op_token);
             
-            ASTNode* left_node = left.get();
+            // ASTNode* left_node = left.get();
 
             // TODO: MAP OUT THE DIFFERENCE BETWEEN STORE_BINARY_SUBSCRIPT AND STORE_MEMBER_SUBSCRIPT
             // TODO: STORE_BINARY_SUBSCRIPT FOR A HASH TABLE
@@ -5085,6 +5085,10 @@ namespace AstParser {
           );
 
           NodeId* node_id = node_cast<NodeId*>(start->get());
+
+          assert(
+            node_id->look_up_type == VarLookUpType::LOCAL
+          );
 
 
           assert(i != 0);

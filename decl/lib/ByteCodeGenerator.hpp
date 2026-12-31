@@ -2192,6 +2192,11 @@ namespace ByteCodeGenerator {
 
               NodeId* node_id = node_cast<NodeId *> (start->get());
 
+              // Never captures a global variable
+              assert(
+                node_id->look_up_type == VarLookUpType::LOCAL
+              );
+
               size_t offset = bytecode.size();
 
               Instruction instr = Instruction(InstructionOpCode::CaptureVar, offset);
