@@ -115,6 +115,7 @@ namespace AstParser {
     OP_LOGICAL_OR,
     OP_LOGICAL_NOT,
     OP_ASSIGNMENT,
+    SUM_ASSIGNMENT,
 
     OP_UNARY_PLUS,
     OP_UNARY_MINUS,
@@ -620,6 +621,28 @@ namespace AstParser {
     SmartASTNode right;
 
     NodeAssignment(const Token& token) : ASTNode(NodeType::OP_ASSIGNMENT, token)
+    {
+    }
+
+    void insert_left(SmartASTNode &&ast_node)
+    {
+      left = std::move(ast_node);
+    }
+
+    void insert_right(SmartASTNode &&ast_node)
+    {
+      right = std::move(ast_node);
+    }
+
+  };
+
+  class NodeSumAssignment : public ASTNode
+  {
+  public:
+    SmartASTNode left;
+    SmartASTNode right;
+
+    NodeSumAssignment(const Token& token) : ASTNode(NodeType::SUM_ASSIGNMENT, token)
     {
     }
 
@@ -2048,6 +2071,30 @@ namespace AstParser {
 
         break;
       }
+      case NodeType::SUM_ASSIGNMENT:
+      {
+        NodeSumAssignment *node_assignment = node_cast<NodeSumAssignment*>(node_ptr);
+
+        std::string indent_string = repeat_string(" ", indent_count);
+
+        std::string ASSIGNMENT_result = "SumAssignmentExpression(";
+
+        ASSIGNMENT_result += "\n" + indent_string;
+        ASSIGNMENT_result += "left=";
+        ASSIGNMENT_result += _node_to_string(node_assignment->left.get(), indent_count + indent_level);
+
+        ASSIGNMENT_result += ", \n" + indent_string;
+        ASSIGNMENT_result += "right=";
+        ASSIGNMENT_result += _node_to_string(node_assignment->right.get(), indent_count + indent_level);
+
+        // Closing backwards indent_count - indent_level
+        ASSIGNMENT_result += "\n" + repeat_string(" ", indent_count - indent_level);
+        ASSIGNMENT_result += ")";
+
+        result += ASSIGNMENT_result;
+
+        break;
+      }
       case NodeType::OP_LOGICAL_NOT:
       {
         NodeLogicalNot *node_logical_not = node_cast<NodeLogicalNot*>(node_ptr);
@@ -3288,12 +3335,11 @@ namespace AstParser {
 
             BlockFrame& block_frame = block_stack.back();
 
-            // Since node_id must be moved - create another NodeId for the lambda capture
-            SmartASTNode node_id = make_node_id(decl_name.token, VarLookUpType::LOCAL);
+            size_t decl_symbol_ref = context->insert_if_not_and_get_symbol_offset(
+              decl_name.get_val()
+            );
 
-            NodeId* raw_node_id = node_cast<NodeId*>(node_id.get());
-
-            block_frame.insert_var(raw_node_id->symbol_ref);
+            block_frame.insert_var(decl_symbol_ref);
 
           }
           // END: VAR SCOPE INSERTION
@@ -3793,6 +3839,53 @@ namespace AstParser {
 
               left = std::move(left_assign);
             }
+
+            break;
+          }
+          case TokenType::SUM_ASSIGNMENT: {
+
+
+            if(determineNodeValue(left) == ValueCategory::RVALUE) {
+              error_queue.push_back(
+                SyntaxError("RValue not assignable at " + op_token.get_loc())
+              );
+            }
+
+            lexer.eat_peekable(op_token);
+            
+            ASTNode* left_node = left.get();
+
+            // TODO: MAP OUT THE DIFFERENCE BETWEEN STORE_BINARY_SUBSCRIPT AND STORE_MEMBER_SUBSCRIPT
+            // TODO: STORE_BINARY_SUBSCRIPT FOR A HASH TABLE
+
+            /*
+             Trasforming "a.b" -> GetMember(
+                          obj_or_expr=Id(value="a"),
+                          member_id="Id(value=b)
+                        )
+                        INTO
+                        "a.b = 1" -> StoreMember(
+                          obj_or_expr=Id(value="a"), 
+                          subscript_member_id=Id(value="b"), 
+                          expr_to_store=Num(value="1")
+                        )
+                        // This is the case because these are two entirely separate operations in order to avoid double lookup problem and creating an in-memory place holder entry, that is non-existent.
+                        // This is a widely known issue of C++ operator[] for hash table implementations
+                        // For more, see: https://en.cppreference.com/cpp/container/unordered_map/operator_at
+                        // Also, see Material/01.py for more examples.
+             )
+            */
+              // Ensure the recursion right associativity since the assignment expressions should be evaluated from left to right
+              SmartASTNode right = assignment_expression();
+
+              SmartASTNode left_assign = make_node<NodeSumAssignment>(op_token.token);
+
+              NodeSumAssignment* raw_left = node_cast<NodeSumAssignment*>(left_assign.get());
+
+              raw_left->insert_left(std::move(left));
+              raw_left->insert_right(std::move(right));
+
+              left = std::move(left_assign);
 
             break;
           }

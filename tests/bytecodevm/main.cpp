@@ -1610,15 +1610,36 @@ TEST_DECL_PROGRAM_AND_COMPARE(R"(
 
         )", makeNull(), compareValues);
 
-        // While Loop if jump_to is zero
-        // This is the JUMP_BACKWARDS edge case
-        TEST_DECL_PROGRAM_AND_COMPARE(R"(
+        TEST_BLOCK("JUMP_BACKWARDS Edge Case") {
 
-          while (1) {
-            break
-          }
+          // While Loop if jump_to is zero #1
+          TEST_DECL_PROGRAM_AND_COMPARE(R"(
+            while (1) {
+              break
+            }
+          )", makeNull(), compareValues);
+          // While Loop if jump_to is zero #2
+          TEST_DECL_PROGRAM_AND_COMPARE(R"(
+            func func1() {
+              while (1) {
+                break
+              }
+            }
+            func1()
+          )", makeNull(), compareValues);
+          // While Loop if jump_to is zero #3
+          TEST_DECL_PROGRAM_AND_COMPARE(R"(
+            decl l1 = lambda() {
+              while(1) {
+                break
+              }
+            }
 
-        )", makeNull(), compareValues);
+            l1()
+          )", makeNull(), compareValues);
+
+        }
+
 
         TEST_DECL_PROGRAM_AND_COMPARE(R"(
           decl i = 0;
