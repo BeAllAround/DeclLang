@@ -1,4 +1,9 @@
 
+// Entire Decl Programs
+
+TEST_BLOCK("Decl Programs") {
+
+
   TEST_BLOCK("Lambda Yield Generator") {
 
     // Replicating yield using lambdas
@@ -104,3 +109,6 @@ arr
 
 
   }
+
+
+}
