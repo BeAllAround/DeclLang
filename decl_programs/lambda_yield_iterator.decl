@@ -1,0 +1,50 @@
+
+// Replicating yield using lambdas
+
+
+func generator() {
+
+  // Or use namespace, preferbly
+  decl state_vars = {
+    "i": 0,
+  }
+
+  // Snapshot of variables used within the lambda: Saving/Capturing the state_vars with lambda
+  decl yield_iterate = lambda() {
+
+    while(state_vars["i"] < 10) {
+
+      // tmp
+      decl tmp = state_vars["i"]
+
+      state_vars["i"] = state_vars["i"] + 1
+
+      // Essentially, yield
+      return { "value": tmp, "done": false }
+    }
+
+    // Essentially, yield done
+    return { "value": null, "done": true }
+
+  }
+  
+
+  return yield_iterate
+}
+
+decl gen = generator()
+
+
+decl next = gen()
+
+decl arr = array()
+
+while(next["done"] != true) {
+
+  arr.push(next["value"])
+
+  next = gen()
+}
+
+print(arr)
+

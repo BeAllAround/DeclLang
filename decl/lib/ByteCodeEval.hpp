@@ -318,7 +318,13 @@ namespace ByteCodeEval {
 
       switch(t) {
           case ValueType::Boolean: {
-              break;
+              if(right.type != ValueType::Boolean) {
+                return makeBoolean(true);
+              }
+
+              return makeBoolean(
+                left.boolean._bool != right.boolean._bool
+              );
           }
           case ValueType::Null: {
               break;

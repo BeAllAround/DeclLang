@@ -890,9 +890,6 @@ void DeclAlloc<T>::deallocate(T* p, std::size_t /* n = 0 */) noexcept
         explicit Boolean(bool _bool) : _bool{_bool} {}
 
 
-
-        Boolean(const Boolean& other) : _bool{other._bool} {}
-
     };
 
     class Number {
