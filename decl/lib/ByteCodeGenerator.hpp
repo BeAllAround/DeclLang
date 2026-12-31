@@ -66,6 +66,9 @@ namespace ByteCodeGenerator {
     Assign,
     GlobalAssign,
 
+    SumAssign,
+    GlobalSumAssign,
+
     Decl,
 
     EqualsTo,
@@ -204,6 +207,12 @@ namespace ByteCodeGenerator {
       }
       case InstructionOpCode::GlobalAssign: {
         return "GlobalAssign";
+      }
+      case InstructionOpCode::SumAssign: {
+        return "SumAssign";
+      }
+      case InstructionOpCode::GlobalSumAssign: {
+        return "GlobalSumAssign";
       }
       case InstructionOpCode::Decl: {
         return "Decl";
@@ -1980,6 +1989,44 @@ namespace ByteCodeGenerator {
             }
             else {
               instr = Instruction(InstructionOpCode::Assign, offset);
+            }
+
+
+            instr.set_ast_node(node_assignment);
+
+            bytecode.push_back(std::move(instr));
+
+
+            // In Decl, (a = 1) evaluates to 1 so that's why explicit discarding is needed
+            IF_DISCARD_EXPR;
+
+            return ByteCodeEntry();
+          }
+          case NodeType::SUM_ASSIGNMENT: {
+            // Assignment Expression is evaluted from right to left
+            NodeSumAssignment* node_assignment = node_cast<NodeSumAssignment*>(node);
+
+            generateByteCode(
+              node_assignment->right.get(),
+              false
+            );
+
+            assert(
+              node_assignment->left.get()->node_type ==
+              NodeType::CONST_ID
+            );
+
+            NodeId* node_id = node_cast<NodeId*>(node_assignment->left.get());
+
+            offset_type offset = bytecode.size();
+
+            Instruction instr;
+
+            if(node_id->look_up_type == VarLookUpType::GLOBAL) {
+              instr = Instruction(InstructionOpCode::GlobalSumAssign, offset);
+            }
+            else {
+              instr = Instruction(InstructionOpCode::SumAssign, offset);
             }
 
 
