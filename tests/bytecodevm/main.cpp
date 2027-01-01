@@ -7733,7 +7733,7 @@ TEST_BLOCK("Lambda | VM | Globals Are Not Captured") {
 }
 
 
-TEST_BLOCK("Lambda Nested Tests and Variable Overshadowing") {
+TEST_BLOCK("Lambda Deeply-Parent-Child Nested Tests and Variable Overshadowing") {
 
   TEST_DECL_PROGRAM_AND_COMPARE(R"(
   decl arr = array()
@@ -7772,6 +7772,47 @@ func func1() {
 
     func1()
   )", make_arr({num(7), num(1), num(2)}), compareValues);
+
+  // Deeply Nested Sibling lambdas: the parent captures the parents/childrens all the way up the capture tree.
+  // Child merges with the the parent and the parent becomes the child up the tree.
+  TEST_DECL_PROGRAM_AND_COMPARE(R"(
+    decl arr = array();
+
+      func func1() {
+        decl a = 1;
+        decl b = 2;
+        decl c = 3;
+        decl d = 44;
+
+        decl l1 = lambda() {
+          return lambda () {
+
+            arr.push(lambda () { return a })
+
+            arr.push(lambda () { return b })
+
+            arr.push(lambda () { return c })
+
+            arr.push(lambda () {
+              return lambda() { return d }
+            })
+
+          }
+        }
+        l1()()
+
+        return arr
+      }
+
+      func1()
+
+      array(
+        arr[0](),
+        arr[1](),
+        arr[2](),
+        arr[3]()()
+      )
+  )", make_arr({ num(1), num(2), num(3), num(44) }), compareValues);
 
 
 }
