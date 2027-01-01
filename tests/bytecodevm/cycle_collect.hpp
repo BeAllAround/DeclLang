@@ -574,6 +574,48 @@ array(n, my_instance.get_i())
     r
   )", makeNumber(20), compareValues);
 
+  // 15. Mutual recursion between two lambdas held in one captured array, a thousand levels deep
+  TEST_DECL_CIRCULAR_PROGRAM_AND_COMPARE(R"(
+    func parity(n) {
+      decl h = array(0, 0)
+
+      h[0] = lambda(k) {
+        if (k < 1) {
+          return 1
+        }
+        return h[1](k - 1)
+      }
+
+      h[1] = lambda(k) {
+        if (k < 1) {
+          return 0
+        }
+        return h[0](k - 1)
+      }
+
+      return h[0](n)
+    }
+
+    array(parity(0), parity(1), parity(10), parity(101), parity(1000))
+  )", make_arr({num(1), num(0), num(1), num(0), num(1)}), compareValues);
+
+
+  // 28. A reference cycle through a lambda (o holds a lambda that returns o), walked several times
+  TEST_DECL_CIRCULAR_PROGRAM_AND_COMPARE(R"(
+    func cyc() {
+      decl o = array()
+
+      o.push(lambda() { return o })
+      o.push(7)
+
+      return o
+    }
+
+    decl o = cyc()
+
+    array(o[0]()[1], o[0]()[0]()[1], o[0]()[0]()[0]()[1], o.size())
+  )", make_arr({num(7), num(7), num(7), num(2)}), compareValues);
+
   }
 
 }

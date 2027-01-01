@@ -7814,6 +7814,8 @@ func func1() {
       )
   )", make_arr({ num(1), num(2), num(3), num(44) }), compareValues);
 
+  #include "lambda_complex.hpp"
+
 
 }
 
