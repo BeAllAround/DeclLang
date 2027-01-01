@@ -7583,6 +7583,33 @@ Block=[
 
 
 
+  TEST_BLOCK("Array Expression OK") {
+
+
+  BASIC_AST_TEST(
+    R"(
+    [1, 2, 3, 4]
+
+    )",
+    R"(
+Block=[
+  ArrayExpr(
+    Values=(
+      Num(value="1"),
+      Num(value="2"),
+      Num(value="3"),
+      Num(value="4")
+    )
+]
+    )"
+  );
+
+
+
+  }
+
+
+
 
 
   /*

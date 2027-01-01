@@ -2315,7 +2315,58 @@ namespace ByteCodeEval {
 
                         break;
                     }
+
+                    case InstructionOpCode::MAKE_ARRAY_EXPR: {
+                        assert_dbg(
+                            bytecode_instruction->ast_node != nullptr
+                        );
+
+                        NodeArrayExpression* node_expr = node_cast<NodeArrayExpression*>(
+                            bytecode_instruction->ast_node
+                        );
+
+                        Array array = context->makeArray();
+
+                        ObjArray* obj_array = obj_cast<ObjArray* >(array.obj.get_ptr());
+
+                        size_t array_size = node_expr->values.get()->size();
+
+                        // [1, 2, 3] is the length of 3 so the following is an optimization
+                        obj_array->reserve(array_size);
+
+
+                        // Popping gives us values from the back of the stack so make sure to line it in the right order.
+                        std::vector<Value> v;
+
+                        v.reserve(array_size);
+
+                        for(size_t i = 0; i < array_size; i++) {
+                            Value value = stack_machine->pop_and_ret();
+
+                            v.push_back(
+                                std::move(value)
+                            );
+
+                        }
+
+                        for(auto it = v.rbegin(); it != v.rend(); it++) {
+                            obj_array->push(
+                                *it
+                            );
+                        }
+
+
+
+                        stack_machine->push(
+                            std::move(array) // Value(Array&&)
+                        );
+
+
+                        break;
+                    }
+
                     // END: Expression Literals
+
 
                     // START: VARIABLE LOAD AND LOOKUP
                     case InstructionOpCode::LoadVar: {

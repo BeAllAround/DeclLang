@@ -162,10 +162,11 @@ int main() {
         // } else {
         // }
 
-        decl s = 0
+        // decl s = 0
 
-        s += 1
+        // s += 1
 
+        [1, 2, 3, array(0)]
 
       )";
 

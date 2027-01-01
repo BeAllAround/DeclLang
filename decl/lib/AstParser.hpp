@@ -163,6 +163,7 @@ namespace AstParser {
     LAMBDA,
 
     HashTableExpr,
+    ArrayExpr,
 
 
     INVALID,
@@ -1321,6 +1322,23 @@ namespace AstParser {
 
   };
 
+  class NodeArrayExpression : public ASTNode
+  {
+    public:
+
+      SharedParamNode values;
+
+      NodeArrayExpression(const Token& token) : ASTNode(NodeType::ArrayExpr, token)
+      {
+        values = make_node<ListType>();
+      }
+
+      void push_value(SmartASTNode&& value) {
+        values.get()->push_back(std::move(value));
+      }
+
+  };
+
   class NodeParser
   {
   public:
@@ -2464,6 +2482,30 @@ namespace AstParser {
 
         break;
       }
+
+      case NodeType::ArrayExpr:
+      {
+        NodeArrayExpression* node_expr = node_cast<NodeArrayExpression*>(node_ptr);
+
+        std::string _result = "ArrayExpr(";
+
+        std::string indent_string = repeat_string(" ", indent_count);
+
+
+        _result += "\n" + indent_string;
+
+        _result += list_to_string(
+          node_expr->values.get(),
+          indent_count + indent_level,
+          "Values"
+        );
+
+
+        result += _result;
+
+        break;
+      }
+
       default:
       {
         result += "Node(Invalid)";
@@ -4742,6 +4784,43 @@ namespace AstParser {
           } else if(closing_token.get_type() != TokenType::SYM_CLOSE_B) {
             error_queue.push_back(
               SyntaxError("Error HASH #2")
+            );
+            break; // while(1)
+          }
+
+
+        }
+
+        return node_expr;
+
+      }
+      case TokenType::SYM_OPEN_SQ_B: {
+        lexer.eat_peekable(p_token);
+        
+        SmartASTNode node_expr = make_node<NodeArrayExpression>(p_token.token);
+        NodeArrayExpression* raw_node_expr = node_cast<NodeArrayExpression*>(node_expr.get());
+
+
+        while(1) {
+          Lexer::Peekable next_token = lexer.peek_token(TokenGroup::SYMBOL);
+
+          if(next_token.get_type() == TokenType::SYM_CLOSE_SQ_B) {
+            lexer.eat_peekable(next_token);
+            break;
+          }
+
+          SmartASTNode value_expr = assignment_expression();
+
+          raw_node_expr->push_value(std::move(value_expr));
+
+          Lexer::Peekable closing_token = lexer.peek_token(TokenGroup::SYMBOL);
+
+          if(closing_token.get_type() == TokenType::SYM_COMMA) {
+            lexer.eat_peekable(closing_token);
+            continue;
+          } else if(closing_token.get_type() != TokenType::SYM_CLOSE_SQ_B) {
+            error_queue.push_back(
+              SyntaxError("Error ARRAY EXPR #1")
             );
             break; // while(1)
           }
