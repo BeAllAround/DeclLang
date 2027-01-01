@@ -233,10 +233,23 @@ namespace AstParser {
     GLOBAL,
   };
 
+  struct VarSlot {
+    // (depth, index)
+    size_t scope_inx { 0 };
+
+    size_t var_inx = { 0 };
+
+    bool slot_found { false }; // This means variable is not defined
+
+
+  };
+
   class NodeId : public ASTNode
   {
 
   public:
+
+    VarSlot var_slot;
 
     size_t symbol_ref {0}; // NOTE: If symbol_ref is zero, that means it is NOT ASSIGNED SINCE THE SYMBOL INCREMENTAL STARTS FROM 1
 
@@ -247,6 +260,10 @@ namespace AstParser {
 
     void set_symbol_ref(size_t symbol_ref) {
       this->symbol_ref = symbol_ref;
+    }
+
+    void set_var_slot(VarSlot&& slot) {
+      var_slot = std::move(slot);
     }
 
   };
@@ -2500,10 +2517,13 @@ namespace AstParser {
 
   class BlockFrame {
     public:
-      std::unordered_set<size_t> scope;
+      std::unordered_map<size_t, size_t> scope;
 
       BlockType block_type {BlockType::INVALID};
       ASTNode* node {nullptr};
+
+      // Variable Slot for the current frame
+      size_t var_scope_inx  {0};
 
 
       BlockFrame() = default;
@@ -2514,7 +2534,12 @@ namespace AstParser {
       BlockFrame(BlockType blocktype, ASTNode* node) : block_type {blocktype}, node{node} {}
 
       void insert_var(size_t sym_ref) {
-        scope.insert(sym_ref);
+        auto it = scope.find(sym_ref);
+
+        if(it == scope.end()) {
+          scope.insert({ sym_ref, var_scope_inx++ });
+        }
+
       }
 
       bool is_var_defined(size_t sym_ref) {
