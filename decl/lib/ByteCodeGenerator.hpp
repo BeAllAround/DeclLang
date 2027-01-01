@@ -146,6 +146,7 @@ namespace ByteCodeGenerator {
     CaptureVar,
 
     MAKE_HASH_TABLE_EXPR,
+    MAKE_ARRAY_EXPR,
 
     Invalid,
   };
@@ -367,6 +368,10 @@ namespace ByteCodeGenerator {
 
       case InstructionOpCode::MAKE_HASH_TABLE_EXPR: {
         return "MAKE_HASH_TABLE_EXPR";
+      }
+
+      case InstructionOpCode::MAKE_ARRAY_EXPR: {
+        return "MAKE_ARRAY_EXPR";
       }
 
       case InstructionOpCode::LEAVE_BRANCH_AND_CLEAN_UP: {
@@ -2283,6 +2288,39 @@ namespace ByteCodeGenerator {
 
             return ByteCodeEntry();
           }
+
+          case NodeType::ArrayExpr: {
+            NodeArrayExpression* node_expr = node_cast<NodeArrayExpression* >(node);
+
+            ListType* values_list = node_expr->values.get();
+
+
+            for(size_t i = 0; i < values_list->size(); i++) {
+
+              generateByteCode(
+                values_list->at(i).get(),
+                false
+              );
+
+            }
+
+            Instruction instr = Instruction(
+                InstructionOpCode::MAKE_ARRAY_EXPR,
+                bytecode.size()
+            );
+
+            instr.set_ast_node(node_expr);
+
+            bytecode.push_back(
+              std::move(instr)
+            );
+
+
+            IF_DISCARD_EXPR;
+
+            return ByteCodeEntry();
+          }
+
           default: {
             assert(
               "Invalid Instruction" && 0

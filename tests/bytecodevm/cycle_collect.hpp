@@ -22,7 +22,13 @@
 
   )", makeNull(), [](const Value&, const Value&) { return true; });
 
+  // 31. A literal that contains itself
+  TEST_DECL_CIRCULAR_PROGRAM_AND_COMPARE(R"(
+    decl a = [1]
+    a.push(a)
 
+    array(a[1][1][0], a.size(), a[1].size())
+  )", make_arr({num(1), num(2), num(2)}), compareValues);
 
   // Self-Referencing | Cycle Collector?
   TEST_DECL_CIRCULAR_PROGRAM_AND_COMPARE(R"(
