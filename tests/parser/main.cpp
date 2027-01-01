@@ -5279,6 +5279,208 @@ Block=[
     )"
   );
 
+
+  // Deeply Nested Sibling lambdas: the parent captures the parents/childrens all the way up the capture tree.
+  // Child merges with the the parent and the parent becomes the child up the tree.
+  BASIC_AST_TEST(
+    R"(
+      func func1() {
+        decl a = 0;
+        decl b = 0;
+        decl c = 0;
+        lambda() {
+          lambda () {
+            lambda () { a }
+            lambda () { b }
+            lambda () { c }
+          }
+        }
+      }
+    )",
+    R"(
+Block=[
+  FuncDef=(
+    Name="func1",
+    Params=(),
+    Body=[
+      Decl(
+        Name="a",
+        Init=Num(value="0")
+      ),
+      Decl(
+        Name="b",
+        Init=Num(value="0")
+      ),
+      Decl(
+        Name="c",
+        Init=Num(value="0")
+      ),
+      LambdaExpression=(
+        Captured=(
+          Id(value="a"),
+          Id(value="b"),
+          Id(value="c")
+        ),
+        Params=(),
+        Body=[
+          LambdaExpression=(
+            Captured=(
+              Id(value="a"),
+              Id(value="b"),
+              Id(value="c")
+            ),
+            Params=(),
+            Body=[
+              LambdaExpression=(
+                Captured=(
+                  Id(value="a")
+                ),
+                Params=(),
+                Body=[
+                  Id(value="a")
+                ]
+              ),
+              LambdaExpression=(
+                Captured=(
+                  Id(value="b")
+                ),
+                Params=(),
+                Body=[
+                  Id(value="b")
+                ]
+              ),
+              LambdaExpression=(
+                Captured=(
+                  Id(value="c")
+                ),
+                Params=(),
+                Body=[
+                  Id(value="c")
+                ]
+              )
+            ]
+          )
+        ]
+      )
+    ]
+  )
+]
+    )"
+  );
+
+  BASIC_AST_TEST(
+    R"(
+      func func1() {
+        decl a = 0;
+        decl b = 0;
+        decl c = 0;
+        decl d = 0;
+        lambda() {
+          lambda () {
+            lambda () { a }
+            lambda () { b }
+            lambda () { c }
+            lambda () {
+              lambda() { d }
+            }
+          }
+        }
+      }
+    )",
+    R"(
+Block=[
+  FuncDef=(
+    Name="func1",
+    Params=(),
+    Body=[
+      Decl(
+        Name="a",
+        Init=Num(value="0")
+      ),
+      Decl(
+        Name="b",
+        Init=Num(value="0")
+      ),
+      Decl(
+        Name="c",
+        Init=Num(value="0")
+      ),
+      Decl(
+        Name="d",
+        Init=Num(value="0")
+      ),
+      LambdaExpression=(
+        Captured=(
+          Id(value="a"),
+          Id(value="b"),
+          Id(value="c"),
+          Id(value="d")
+        ),
+        Params=(),
+        Body=[
+          LambdaExpression=(
+            Captured=(
+              Id(value="a"),
+              Id(value="b"),
+              Id(value="c"),
+              Id(value="d")
+            ),
+            Params=(),
+            Body=[
+              LambdaExpression=(
+                Captured=(
+                  Id(value="a")
+                ),
+                Params=(),
+                Body=[
+                  Id(value="a")
+                ]
+              ),
+              LambdaExpression=(
+                Captured=(
+                  Id(value="b")
+                ),
+                Params=(),
+                Body=[
+                  Id(value="b")
+                ]
+              ),
+              LambdaExpression=(
+                Captured=(
+                  Id(value="c")
+                ),
+                Params=(),
+                Body=[
+                  Id(value="c")
+                ]
+              ),
+              LambdaExpression=(
+                Captured=(
+                  Id(value="d")
+                ),
+                Params=(),
+                Body=[
+                  LambdaExpression=(
+                    Captured=(
+                      Id(value="d")
+                    ),
+                    Params=(),
+                    Body=[
+                      Id(value="d")
+                    ]
+                  )
+                ]
+              )
+            ]
+          )
+        ]
+      )
+    ]
+  )
+]
+    )"
+  );
+
   // 8. The outer lambda's own parameter is captured by the inner lambda,
   //    so the outer one captures nothing
   BASIC_AST_TEST(
