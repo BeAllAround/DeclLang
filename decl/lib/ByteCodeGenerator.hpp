@@ -642,22 +642,17 @@ namespace ByteCodeGenerator {
       ProgramSegment program_segment;
       std::string current_program_segment {"main"};
 
-      size_t lambda_suffix {0};
-
-      Context* context { nullptr };
+      // Context* context { nullptr };
 
       Generator() = default;
 
 
-      void attach_context(Context* context) {
-        assert(context != nullptr);
+      void attach_context(Context* /* context */) {
+        // assert(context != nullptr);
 
-        this->context = context;
+        // this->context = context;
       }
 
-      std::string generate_lambda_name() {
-        return "lambda_" + std::to_string(lambda_suffix++);
-      }
 
       // evaluateProgramNode means that we are evaluting the entire program - not a single expression or similar
       ByteCodeEntry generateProgram(const SmartASTNode& node) {
@@ -2155,15 +2150,9 @@ namespace ByteCodeGenerator {
 
           case NodeType::LAMBDA: {
 
-            assert(context != nullptr);
-
             NodeLambdaExpression* node_lambda = node_cast<NodeLambdaExpression* >(node);
 
-            std::string lambda_name = generate_lambda_name();
-
-            node_lambda->name = lambda_name;
-            node_lambda->symbol_ref = context->insert_if_not_and_get_symbol_offset(lambda_name);
-
+            const std::string& lambda_name = node_lambda->name;
             // RESUME 0
             ByteCodeBuffer section_bytecode = ByteCodeBuffer();
 

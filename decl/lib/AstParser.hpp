@@ -1201,9 +1201,11 @@ namespace AstParser {
   class NodeLambdaExpression : public ASTNode
   {
     public:
-      std::string name; // Used by ByteCodeGenerator
+      // ("lambda_" + (const void*) ptr) gives it uniqueness and doesn't conflict with the user-defined functions/variables
+      // This is possible because the syntax of the language won't allow ".lambda_0x60726f1552d0"
+      std::string name;
 
-      size_t symbol_ref {0}; // Used by ByteCodeGenerator
+      size_t symbol_ref {0};
 
       SharedParamNode params;
       SharedParamNode body;
@@ -4819,6 +4821,12 @@ namespace AstParser {
               SmartASTNode lambda_node = make_node<NodeLambdaExpression>(open_cond.token);
 
               NodeLambdaExpression* raw_lambda_node = node_cast<NodeLambdaExpression *>(lambda_node.get());
+
+              raw_lambda_node->name = "lambda_" + ptr_to_string(raw_lambda_node);
+
+              raw_lambda_node->symbol_ref = context->insert_if_not_and_get_symbol_offset(
+                raw_lambda_node->name
+              );
 
 
               BlockFrame block_frame = BlockFrame(BlockType::LAMBDA, raw_lambda_node);
