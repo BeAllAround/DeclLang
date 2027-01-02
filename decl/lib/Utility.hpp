@@ -6,6 +6,8 @@
 #ifndef DECL_UTILITY_H
 #define DECL_UTILITY_H
 
+#include <sstream>
+
 #include <string>
 
 #include <climits>
@@ -149,6 +151,15 @@ bool try_double_to_long(const double val, long *out) { // TODO: LONG INT?
 
     *out = static_cast<long>(val);
     return true;
+}
+
+
+std::string ptr_to_string(const void* ptr) {
+  std::ostringstream ss;
+
+  ss << ptr;
+
+  return ss.str();
 }
 
 #endif
